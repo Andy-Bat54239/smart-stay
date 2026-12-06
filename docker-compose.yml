@@ -1,0 +1,26 @@
+# Local services for the SmartStay backend: `docker compose up -d`
+name: smartstay
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: smartstay
+      POSTGRES_USER: smartstay
+      POSTGRES_PASSWORD: smartstay   # local development only
+    ports:
+      - "5442:5432"   # 5442: 5432-5434 are used by Homebrew Postgres / other projects on this machine
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U smartstay -d smartstay"]
+      interval: 5s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit
+    ports:
+      - "1025:1025"   # SMTP
+      - "8025:8025"   # web inbox: http://localhost:8025
+
+volumes:
+  pgdata:
