@@ -27,6 +27,12 @@ import ga.lephilo.smartstay.auth.UserStatus;
 import ga.lephilo.smartstay.guests.Guest;
 import ga.lephilo.smartstay.guests.GuestRepository;
 import ga.lephilo.smartstay.messaging.OutboundMessageRepository;
+import ga.lephilo.smartstay.rooms.Room;
+import ga.lephilo.smartstay.rooms.RoomRepository;
+import ga.lephilo.smartstay.rooms.RoomStatus;
+import ga.lephilo.smartstay.rooms.RoomType;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import jakarta.servlet.http.Cookie;
 
 /** Base for API tests: real PostgreSQL, MockMvc with the session filter, helpers to sign in. */
@@ -50,6 +56,10 @@ public abstract class ApiTestSupport {
 	protected PasswordEncoder encoder;
 	@Autowired
 	protected OutboundMessageRepository messages;
+	@Autowired
+	protected RoomRepository rooms;
+
+	private static final AtomicInteger ROOM_NUMBERS = new AtomicInteger((int) (Math.random() * 100_000));
 
 	protected static String uniqueEmail(String prefix) {
 		return prefix + "-" + UUID.randomUUID().toString().substring(0, 8) + "@test.ga";
@@ -65,6 +75,19 @@ public abstract class ApiTestSupport {
 			u.setGuestId(guests.save(new Guest("Guest tester", u.getEmail(), u.getPhone(), "Gabon")).getId());
 		}
 		return users.save(u);
+	}
+
+	/** A room with the demo price for its type and a unique number. */
+	protected Room room(RoomType type, RoomStatus status) {
+		long price = switch (type) { case SOLO -> 49995; case DUO -> 69995; case VIP -> 79995; case STANDARD -> 99990; };
+		int capacity = switch (type) { case SOLO -> 1; case STANDARD -> 3; default -> 2; };
+		Room r = new Room("T" + ROOM_NUMBERS.incrementAndGet(), type, 2, price, capacity, List.of("WiFi"), "Garden", "Jardin");
+		r.setStatus(status);
+		return rooms.save(r);
+	}
+
+	protected Guest guestRecord(String name) {
+		return guests.save(new Guest(name, uniqueEmail("g"), "+241 06 11 22 33", "Gabon"));
 	}
 
 	protected static MockHttpServletRequestBuilder postJson(String url, String json) {
