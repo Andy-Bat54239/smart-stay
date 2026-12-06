@@ -28,6 +28,7 @@ import ga.lephilo.smartstay.guests.IdType;
  */
 @Component
 @Profile("dev")
+@org.springframework.core.annotation.Order(1)
 public class DevDataSeeder implements ApplicationRunner {
 
 	private static final Logger log = LoggerFactory.getLogger(DevDataSeeder.class);
