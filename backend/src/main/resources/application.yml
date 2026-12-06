@@ -40,6 +40,9 @@ springdoc:
 
 smartstay:
   version: '@project.version@'
+  timezone: Africa/Libreville  # "today" for arrivals, check-ins and past-date checks
+  pricing:
+    tax-rate: 0.10             # from the prototype's invoices; to confirm with the client
   session:
     secure-cookie: false       # set true when the API is served over HTTPS
   messaging:
