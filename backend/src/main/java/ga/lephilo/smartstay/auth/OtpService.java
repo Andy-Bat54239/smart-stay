@@ -36,14 +36,21 @@ public class OtpService {
 		this.notifications = notifications;
 	}
 
-	/** Creates a code for the user and sends it on the channel; returns the challenge. */
+	/**
+	 * Creates a code for the user and sends it on the channel; returns the challenge. Within the
+	 * cooldown, {@code reuseRecent} returns the code just sent (a repeated sign-in) instead of
+	 * failing with {@code resend-too-soon} (an explicit "resend code").
+	 */
 	@Transactional
-	public OtpChallenge issue(AppUser user, OtpPurpose purpose, Channel channel) {
-		challenges.findFirstByUserIdAndPurposeOrderByCreatedAtDesc(user.getId(), purpose)
-				.filter(last -> last.getCreatedAt().isAfter(Instant.now().minus(RESEND_COOLDOWN)))
-				.ifPresent(last -> {
-					throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "resend-too-soon", "Wait a few seconds before asking for a new code");
-				});
+	public OtpChallenge issue(AppUser user, OtpPurpose purpose, Channel channel, boolean reuseRecent) {
+		var recent = challenges.findFirstByUserIdAndPurposeOrderByCreatedAtDesc(user.getId(), purpose)
+				.filter(last -> last.getCreatedAt().isAfter(Instant.now().minus(RESEND_COOLDOWN)));
+		if (recent.isPresent()) {
+			if (reuseRecent && recent.get().isOpen(Instant.now())) {
+				return recent.get();
+			}
+			throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "resend-too-soon", "Wait a few seconds before asking for a new code");
+		}
 		challenges.findByUserIdAndPurposeAndConsumedAtIsNull(user.getId(), purpose).forEach(OtpChallenge::consume);
 
 		String code = String.format("%06d", random.nextInt(1_000_000));
