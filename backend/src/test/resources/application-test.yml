@@ -1,0 +1,5 @@
+smartstay:
+  messaging:
+    store-body: true     # tests read sign-in codes from outbound_message
+    email:
+      provider: log
