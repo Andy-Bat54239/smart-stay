@@ -62,7 +62,7 @@ public final class AuthDtos {
 			IdType idType,
 			@Size(max = 40) String idNumber,
 			List<@Size(max = 60) String> preferences,
-			boolean marketing,
+			Boolean marketing,
 			Channel verifyBy,
 			Lang lang) {
 	}

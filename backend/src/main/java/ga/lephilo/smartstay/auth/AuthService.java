@@ -150,7 +150,7 @@ public class AuthService {
 		guest.setIdType(r.idType());
 		guest.setIdNumber(r.idNumber());
 		guest.setPreferences(r.preferences());
-		guest.setMarketing(r.marketing());
+		guest.setMarketing(Boolean.TRUE.equals(r.marketing()));
 		user.setPasswordHash(encoder.encode(r.password()));
 		user.setLang(r.lang());
 		user = users.save(user);
