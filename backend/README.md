@@ -16,7 +16,8 @@ docker compose up -d          # from the repo root: PostgreSQL on 5442, Mailpit 
 
 ## Demo accounts (dev profile)
 
-On an empty database the `dev` profile creates the frontend's demo users (`DevDataSeeder`). They all use the
+On an empty database the `dev` profile creates the frontend's demo users (`DevDataSeeder`) and its demo hotel
+(`DevHotelSeeder`: 12 rooms, 10 guests, 16 bookings dated relative to today, refs LP-4810…). They all use the
 password in `smartstay.dev.password` (`application-dev.yml`).
 
 | Email | Role | Notes |
@@ -43,6 +44,27 @@ Emails (staff invitations) go to Mailpit at http://localhost:8025.
 - The session is the `SMARTSTAY_SESSION` cookie (HttpOnly, SameSite=Lax), stored in PostgreSQL by Spring Session.
 - `GET /api/auth/me` returns the user and their row of the permission matrix. Endpoints declare the module and level they need with `@RequiresPermission`; the matrix is edited with `PUT /api/permissions/{role}/{module}`.
 - Every change and every sign-in is written to the audit log (`GET /api/audit`, filters `cat`, `risk`, `q`, `from`, `to`).
+
+## Rooms, guests and bookings
+
+| Endpoint | Who | What |
+|---|---|---|
+| `GET /api/availability?from&to` | public | free units, lowest price and capacity per room type |
+| `GET /api/add-ons`, `GET /api/quote?roomType&from&to&adults&addOns` | public | add-on catalogue and stay price (room × nights + add-ons + 10 % tax) |
+| `GET /api/rooms`, `GET /api/rooms/free?from&to` | rooms: view | rooms; rooms bookable on all those nights |
+| `PATCH /api/rooms/{id}/status` | rooms: edit | housekeeping and front-desk status changes ("occupied" only comes from a check-in) |
+| `GET/POST /api/guests`, `PATCH /api/guests/{id}` | guests | directory (ID numbers masked), walk-in registration, edits |
+| `POST/DELETE /api/guests/{id}/blacklist`, `POST /api/guests/{id}/reveal-id`, `GET /api/guests/export.csv` | guests | audited actions |
+| `GET /api/me/guest` | a guest | their own profile |
+| `GET/POST /api/reservations`, `POST /api/reservations/{id}/assign`, `POST /api/reservations/{id}/status` | reservations | bookings, room assignment, pending → confirmed → checked-in → checked-out (cancel from pending/confirmed) |
+| `GET /api/activity` | staff with dashboard | activity feed |
+
+- A room can never be booked twice for the same night: the service checks first, and a PostgreSQL exclusion
+  constraint (`reservation_no_overlap`) rejects any overlap that slips through (answered as `room-unavailable`).
+- Guests only see their own bookings, always book for themselves without choosing a room, and can only cancel before arrival.
+- Check-in needs an assigned room that is available or reserved; it makes the room occupied. Check-out makes it dirty.
+- Prices are worked out on the server; the room rate and add-on prices are kept on the booking as they were when booked.
+- "Today" is the auberge's date (`smartstay.timezone`, Africa/Libreville).
 
 ## Test
 
