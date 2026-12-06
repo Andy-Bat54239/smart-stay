@@ -24,12 +24,6 @@ spring:
 
 server:
   port: 8088  # 8080/8081 are taken by other local projects
-  servlet:
-    session:
-      cookie:
-        name: SMARTSTAY_SESSION
-        http-only: true
-        same-site: lax
 
 management:
   health:
@@ -46,6 +40,8 @@ springdoc:
 
 smartstay:
   version: '@project.version@'
+  session:
+    secure-cookie: false       # set true when the API is served over HTTPS
   messaging:
     from: SmartStay · Auberge Le Philo <no-reply@lephilo.ga>
     store-body: false          # bodies contain sign-in codes: only kept in dev/test

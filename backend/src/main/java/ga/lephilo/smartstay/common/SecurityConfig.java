@@ -1,5 +1,6 @@
 package ga.lephilo.smartstay.common;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
@@ -10,6 +11,8 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.session.web.http.CookieSerializer;
+import org.springframework.session.web.http.DefaultCookieSerializer;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
 
@@ -40,6 +43,22 @@ public class SecurityConfig {
 				.authenticationEntryPoint((req, res, e) -> write(res, json, HttpStatus.UNAUTHORIZED, "unauthenticated", "Sign in first"))
 				.accessDeniedHandler((req, res, e) -> write(res, json, HttpStatus.FORBIDDEN, "forbidden", "You don't have access to this")));
 		return http.build();
+	}
+
+	/**
+	 * The session cookie written by Spring Session (it does not use server.servlet.session.cookie.*):
+	 * HttpOnly so scripts can't read it, SameSite=Lax against cross-site requests, Secure when served
+	 * over HTTPS ({@code smartstay.session.secure-cookie}).
+	 */
+	@Bean
+	CookieSerializer cookieSerializer(@Value("${smartstay.session.secure-cookie:false}") boolean secure) {
+		DefaultCookieSerializer c = new DefaultCookieSerializer();
+		c.setCookieName("SMARTSTAY_SESSION");
+		c.setCookiePath("/");
+		c.setUseHttpOnlyCookie(true);
+		c.setSameSite("Lax");
+		c.setUseSecureCookie(secure);
+		return c;
 	}
 
 	/** Sessions hold the security context; {@code SessionManager} saves it at sign-in. */
