@@ -3,6 +3,7 @@ package ga.lephilo.smartstay.common;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -37,6 +38,7 @@ public class SecurityConfig {
 			.authorizeHttpRequests(auth -> auth
 				.requestMatchers("/api/auth/csrf", "/api/auth/login", "/api/auth/mfa", "/api/auth/resend",
 						"/api/auth/register", "/api/auth/register/verify", "/api/auth/activate").permitAll()
+				.requestMatchers(HttpMethod.GET, "/api/availability", "/api/add-ons", "/api/quote").permitAll()
 				.requestMatchers("/api/meta", "/actuator/health", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
 				.anyRequest().authenticated())
 			.exceptionHandling(ex -> ex
