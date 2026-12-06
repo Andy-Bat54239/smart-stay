@@ -1,4 +1,4 @@
-# Local development. Demo data loading arrives with the domain tables.
+# Local development: demo accounts (DevDataSeeder), message bodies kept, debug logging.
 logging:
   level:
     ga.lephilo.smartstay: debug
@@ -6,3 +6,5 @@ logging:
 smartstay:
   messaging:
     store-body: true   # see codes in the outbound_message table as well as in the log
+  dev:
+    password: LePhilo-dev-2026   # every demo account (DevDataSeeder); local development only
