@@ -46,3 +46,10 @@ springdoc:
 
 smartstay:
   version: '@project.version@'
+  messaging:
+    from: SmartStay · Auberge Le Philo <no-reply@lephilo.ga>
+    store-body: false          # bodies contain sign-in codes: only kept in dev/test
+    sms:
+      provider: log            # log = write to the application log (no SMS provider yet)
+    email:
+      provider: smtp           # smtp = spring.mail.* (Mailpit locally)

@@ -2,3 +2,7 @@
 logging:
   level:
     ga.lephilo.smartstay: debug
+
+smartstay:
+  messaging:
+    store-body: true   # see codes in the outbound_message table as well as in the log
