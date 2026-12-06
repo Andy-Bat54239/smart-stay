@@ -1,0 +1,4 @@
+# Local development. Demo data loading arrives with the domain tables.
+logging:
+  level:
+    ga.lephilo.smartstay: debug

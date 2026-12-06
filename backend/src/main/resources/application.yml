@@ -1,0 +1,48 @@
+spring:
+  application:
+    name: smartstay-backend
+  datasource:
+    url: jdbc:postgresql://localhost:5442/smartstay
+    username: smartstay
+    password: ${DB_PASSWORD:smartstay}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    locations: classpath:db/migration
+  session:
+    jdbc:
+      initialize-schema: never  # tables come from Flyway (V1)
+    timeout: 8h
+  mail:
+    host: localhost
+    port: 1025  # Mailpit in docker-compose.yml
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  port: 8088  # 8080/8081 are taken by other local projects
+  servlet:
+    session:
+      cookie:
+        name: SMARTSTAY_SESSION
+        http-only: true
+        same-site: lax
+
+management:
+  health:
+    mail:
+      enabled: false  # an SMTP outage must not mark the API as down
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+smartstay:
+  version: '@project.version@'
