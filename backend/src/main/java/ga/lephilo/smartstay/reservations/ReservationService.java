@@ -20,6 +20,10 @@ import ga.lephilo.smartstay.audit.AuditCat;
 import ga.lephilo.smartstay.audit.AuditService;
 import ga.lephilo.smartstay.audit.AuditService.Text;
 import ga.lephilo.smartstay.auth.CurrentUser;
+import ga.lephilo.smartstay.billing.FolioService;
+import ga.lephilo.smartstay.common.Money;
+import ga.lephilo.smartstay.messaging.GuestNotifier;
+import ga.lephilo.smartstay.messaging.Template;
 import ga.lephilo.smartstay.auth.SessionUser;
 import ga.lephilo.smartstay.common.ApiException;
 import ga.lephilo.smartstay.common.HotelClock;
@@ -27,8 +31,6 @@ import ga.lephilo.smartstay.guests.Guest;
 import ga.lephilo.smartstay.guests.GuestRepository;
 import ga.lephilo.smartstay.pricing.AddOn;
 import ga.lephilo.smartstay.pricing.AddOnRepository;
-import ga.lephilo.smartstay.pricing.PricingService;
-import ga.lephilo.smartstay.pricing.PricingService.Extra;
 import ga.lephilo.smartstay.reservations.ReservationDtos.NewReservation;
 import ga.lephilo.smartstay.reservations.ReservationDtos.ReservationDto;
 import ga.lephilo.smartstay.rooms.Room;
@@ -57,19 +59,24 @@ public class ReservationService {
 	private final GuestRepository guests;
 	private final AddOnRepository addOns;
 	private final AvailabilityService availability;
-	private final PricingService pricing;
 	private final ActivityService activity;
 	private final AuditService audit;
 	private final HotelClock clock;
+	private final ReservationAccess access;
+	private final FolioService folios;
+	private final GuestNotifier notifier;
 
 	public ReservationService(ReservationRepository reservations, RoomRepository rooms, GuestRepository guests, AddOnRepository addOns,
-			AvailabilityService availability, PricingService pricing, ActivityService activity, AuditService audit, HotelClock clock) {
+			AvailabilityService availability, ActivityService activity, AuditService audit, HotelClock clock,
+			ReservationAccess access, FolioService folios, GuestNotifier notifier) {
+		this.access = access;
+		this.notifier = notifier;
+		this.folios = folios;
 		this.reservations = reservations;
 		this.rooms = rooms;
 		this.guests = guests;
 		this.addOns = addOns;
 		this.availability = availability;
-		this.pricing = pricing;
 		this.activity = activity;
 		this.audit = audit;
 		this.clock = clock;
@@ -157,12 +164,17 @@ public class ReservationService {
 		}
 		r = reservations.saveAndFlush(r);
 
+		ReservationDto dto = toDto(r);
+		notifier.send(guest.getId(), Template.BOOKING_CONFIRMATION, Map.of("ref", r.getRef(),
+				"room", room != null ? r.getRoomType().wire() + " " + room.getNumber() : r.getRoomType().wire(),
+				"checkIn", GuestNotifier.date(r.getCheckIn()), "checkOut", GuestNotifier.date(r.getCheckOut()),
+				"nights", Integer.toString(r.nights()), "total", Money.fcfa(dto.total())));
 		activity.log(ActivityKind.BOOKING, "New booking " + r.getRef() + " for " + guest.getName(),
 				"Nouvelle réservation " + r.getRef() + " pour " + guest.getName());
 		audit.record(AuditCat.RESERVATION, "reservation.create", r.getRef(),
 				new Text("Created booking " + r.getRef() + " (" + guest.getName() + ", " + r.nights() + " night(s))",
 						"Réservation " + r.getRef() + " créée (" + guest.getName() + ", " + r.nights() + " nuit(s))"), null);
-		return toDto(r);
+		return dto;
 	}
 
 	private Guest bookingGuest(NewReservation n) {
@@ -297,17 +309,11 @@ public class ReservationService {
 	// ── Helpers ──────────────────────────────────────────────────────────────
 
 	private Reservation find(UUID id) {
-		return reservations.findById(id).orElseThrow(() -> ApiException.notFound("Reservation"));
+		return access.find(id);
 	}
 
-	/** A reservation the signed-in user may see: staff see all, guests only their own (404 otherwise). */
 	private Reservation visible(UUID id) {
-		SessionUser me = CurrentUser.require();
-		Reservation r = find(id);
-		if (!me.role().isStaff() && !r.getGuestId().equals(me.guestId())) {
-			throw ApiException.notFound("Reservation");
-		}
-		return r;
+		return access.visible(id);
 	}
 
 	private static void checkRoomFits(Room room, int adults) {
@@ -324,11 +330,6 @@ public class ReservationService {
 		return guests.findById(r.getGuestId()).map(Guest::getName).orElse("—");
 	}
 
-	public long total(Reservation r) {
-		List<Extra> extras = r.getAddOns().stream().map(a -> new Extra(a.getUnitPrice(), a.getPer())).toList();
-		return pricing.quote(r.getNightlyRate(), r.nights(), r.getAdults(), extras, 0).total();
-	}
-
 	private ReservationDto toDto(Reservation r) {
 		return toDtos(List.of(r)).getFirst();
 	}
@@ -338,12 +339,14 @@ public class ReservationService {
 				.collect(Collectors.toMap(Guest::getId, Guest::getName));
 		Map<UUID, String> numbers = rooms.findAllById(list.stream().map(Reservation::getRoomId).filter(java.util.Objects::nonNull).collect(Collectors.toSet()))
 				.stream().collect(Collectors.toMap(Room::getId, Room::getNumber));
+		Map<UUID, FolioService.Summary> money = folios.summaries(list);
 		List<ReservationDto> out = new ArrayList<>(list.size());
 		for (Reservation r : list) {
+			FolioService.Summary f = money.get(r.getId());
 			out.add(new ReservationDto(r.getId(), r.getRef(), r.getGuestId(), names.get(r.getGuestId()), r.getRoomId(),
 					r.getRoomId() == null ? null : numbers.get(r.getRoomId()), r.getRoomType(), r.getCheckIn(), r.getCheckOut(),
 					r.nights(), r.getAdults(), r.getStatus(), r.getChannel(),
-					r.getAddOns().stream().map(BookedAddOn::getAddOnId).toList(), r.getNightlyRate(), total(r), r.getNote(), r.getCreatedAt()));
+					r.getAddOns().stream().map(BookedAddOn::getAddOnId).toList(), r.getNightlyRate(), f.total(), f.paid(), f.balance(), r.getNote(), r.getCreatedAt()));
 		}
 		return out;
 	}

@@ -20,10 +20,13 @@ public final class ReservationDtos {
 	private ReservationDtos() {
 	}
 
-	/** Frontend {@code Reservation}, plus names and the server-computed total. */
+	/**
+	 * Frontend {@code Reservation}, plus names and the server-computed folio totals: {@code total} is the
+	 * stay, extra charges and discounts with tax; {@code paid} is net of refunds; {@code balance} = total − paid.
+	 */
 	public record ReservationDto(UUID id, String ref, UUID guestId, String guestName, UUID roomId, String roomNumber,
 			RoomType roomType, LocalDate checkIn, LocalDate checkOut, int nights, int adults, ResStatus status,
-			BookingChannel channel, List<String> addOns, long nightlyRate, long total, String note, Instant createdAt) {
+			BookingChannel channel, List<String> addOns, long nightlyRate, long total, long paid, long balance, String note, Instant createdAt) {
 	}
 
 	/** A guest created with the booking (walk-in, phone). */
