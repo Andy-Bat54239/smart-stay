@@ -24,7 +24,19 @@ public enum Template {
 			"Hello {name},\n\nAn account was created for you on SmartStay, Auberge Le Philo's management system.\n"
 					+ "Your activation code is {code}. Use it with your email to choose a password. It expires in {minutes} min.\n\nSmartStay · Auberge Le Philo",
 			"Bonjour {name},\n\nUn compte a été créé pour vous sur SmartStay, le système de gestion de l'Auberge Le Philo.\n"
-					+ "Votre code d'activation est {code}. Utilisez-le avec votre e-mail pour choisir un mot de passe. Il expire dans {minutes} min.\n\nSmartStay · Auberge Le Philo");
+					+ "Votre code d'activation est {code}. Utilisez-le avec votre e-mail pour choisir un mot de passe. Il expire dans {minutes} min.\n\nSmartStay · Auberge Le Philo"),
+	BOOKING_CONFIRMATION(
+			"Your booking {ref} at Auberge Le Philo",
+			"Votre réservation {ref} à l'Auberge Le Philo",
+			"Hello {name}, your booking {ref} at Auberge Le Philo is registered: {room}, {checkIn} to {checkOut} ({nights} night(s)). "
+					+ "Total {total}. See you soon in Port-Gentil!",
+			"Bonjour {name}, votre réservation {ref} à l'Auberge Le Philo est enregistrée : {room}, du {checkIn} au {checkOut} ({nights} nuit(s)). "
+					+ "Total {total}. À bientôt à Port-Gentil !"),
+	PAYMENT_RECEIPT(
+			"Payment receipt {payRef} · {ref}",
+			"Reçu de paiement {payRef} · {ref}",
+			"Auberge Le Philo: we received {amount} by {method} for booking {ref} (receipt {payRef}). Balance due: {balance}. Thank you!",
+			"Auberge Le Philo : nous avons reçu {amount} par {method} pour la réservation {ref} (reçu {payRef}). Reste à payer : {balance}. Merci !");
 
 	private final String subjectEn;
 	private final String subjectFr;

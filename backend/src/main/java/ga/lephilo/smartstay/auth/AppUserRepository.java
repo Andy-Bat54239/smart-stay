@@ -14,6 +14,8 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
 	@Query("select u from AppUser u where lower(u.email) = lower(?1)")
 	Optional<AppUser> findByEmail(String email);
 
+	Optional<AppUser> findFirstByGuestId(UUID guestId);
+
 	List<AppUser> findByRoleNotOrderByName(Role role);
 
 	long countByRoleAndStatus(Role role, UserStatus status);
