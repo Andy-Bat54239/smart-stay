@@ -20,4 +20,8 @@ public class HotelClock {
 	public LocalDate today() {
 		return LocalDate.now(clock);
 	}
+
+	public ZoneId zone() {
+		return clock.getZone();
+	}
 }
