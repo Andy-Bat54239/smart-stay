@@ -55,7 +55,8 @@ public class GuestNotifier {
 		Lang lang = users.findFirstByGuestId(guestId).map(AppUser::getLang).orElse(Lang.FR);
 		Map<String, String> all = new java.util.HashMap<>(vars);
 		all.putIfAbsent("name", g.getName());
-		all.replaceAll((k, v) -> v.startsWith("date:") ? date(LocalDate.parse(v.substring(5)), lang) : v);
+		all.replaceAll((k, v) -> v.startsWith("date:") ? date(LocalDate.parse(v.substring(5)), lang)
+				: v.startsWith(BOTH) ? v.substring(BOTH.length()).split("\u0000", 2)[lang == Lang.FR ? 1 : 0] : v);
 		afterCommit(() -> {
 			try {
 				notifications.send(channel, to, lang, template, all);
@@ -64,6 +65,13 @@ public class GuestNotifier {
 				log.warn("{} for guest {} not sent: {}", template, guestId, ex.getMessage());
 			}
 		});
+	}
+
+	private static final String BOTH = "both:";
+
+	/** A variable with English and French text; the recipient's language is used. */
+	public static String text(String en, String fr) {
+		return BOTH + en + "\u0000" + fr;
 	}
 
 	/** A date variable, written in the recipient's language. */

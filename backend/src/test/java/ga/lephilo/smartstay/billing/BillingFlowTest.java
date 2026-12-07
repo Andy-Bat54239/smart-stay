@@ -118,7 +118,9 @@ class BillingFlowTest extends ApiTestSupport {
 		assertThat((String) read(folio(desk, resId), "$.status")).isEqualTo("paid");
 		assertThat((String) read(post(desk, "/payments", "{\"method\":\"cash\",\"amount\":1}"), "$.code")).isEqualTo("amount-exceeds-balance");
 
-		assertThat(messages.findAll()).anyMatch(m -> guest.getEmail().equals(m.getRecipient()) && m.getTemplate() == Template.PAYMENT_RECEIPT);
+		// guests without an account get French messages, method included
+		assertThat(messages.findAll()).anyMatch(m -> guest.getEmail().equals(m.getRecipient()) && m.getTemplate() == Template.PAYMENT_RECEIPT
+				&& m.getBody().contains("par espèces"));
 	}
 
 	@Test

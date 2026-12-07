@@ -220,7 +220,7 @@ public class BillingService {
 		}
 		long balance = Math.max(0, folios.summary(r).balance());
 		notifier.send(r.getGuestId(), Template.PAYMENT_RECEIPT, Map.of("ref", r.getRef(), "payRef", p.getRef(), "amount", Money.fcfa(p.getAmount()),
-				"method", p.getMethod().en(), "balance", Money.fcfa(balance)));
+				"method", GuestNotifier.text(p.getMethod().en(), p.getMethod().fr()), "balance", Money.fcfa(balance)));
 	}
 
 	/** Refuses a payment larger than what is still due. */
