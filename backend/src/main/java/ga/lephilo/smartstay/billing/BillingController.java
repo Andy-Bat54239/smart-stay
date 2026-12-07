@@ -1,0 +1,97 @@
+package ga.lephilo.smartstay.billing;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import ga.lephilo.smartstay.access.Module;
+import ga.lephilo.smartstay.access.Perm;
+import ga.lephilo.smartstay.access.RequiresPermission;
+import ga.lephilo.smartstay.billing.BillingDtos.ChargeDto;
+import ga.lephilo.smartstay.billing.BillingDtos.FolioDto;
+import ga.lephilo.smartstay.billing.BillingDtos.NewCharge;
+import ga.lephilo.smartstay.billing.BillingDtos.NewDiscount;
+import ga.lephilo.smartstay.billing.BillingDtos.NewPayment;
+import ga.lephilo.smartstay.billing.BillingDtos.NewRefund;
+import ga.lephilo.smartstay.billing.BillingDtos.PaymentDto;
+import ga.lephilo.smartstay.billing.BillingDtos.PromoDto;
+import ga.lephilo.smartstay.billing.BillingDtos.Reconciliation;
+import ga.lephilo.smartstay.payments.MobileMoneyService;
+import jakarta.validation.Valid;
+
+/**
+ * Folios and the payment ledger. The folio is also open to guests for their own bookings, so it is
+ * checked in {@link BillingAccess} rather than with {@code @RequiresPermission}.
+ */
+@RestController
+public class BillingController {
+
+	private final BillingService billing;
+	private final MobileMoneyService mobileMoney;
+
+	public BillingController(BillingService billing, MobileMoneyService mobileMoney) {
+		this.billing = billing;
+		this.mobileMoney = mobileMoney;
+	}
+
+	@GetMapping("/api/reservations/{id}/folio")
+	public FolioDto folio(@PathVariable UUID id) {
+		return billing.folio(id);
+	}
+
+	@PostMapping("/api/reservations/{id}/charges")
+	@ResponseStatus(HttpStatus.CREATED)
+	@RequiresPermission(module = Module.BILLING, level = Perm.EDIT)
+	public ChargeDto charge(@PathVariable UUID id, @Valid @RequestBody NewCharge body) {
+		return billing.addCharge(id, body);
+	}
+
+	@PostMapping("/api/reservations/{id}/discounts")
+	@ResponseStatus(HttpStatus.CREATED)
+	@RequiresPermission(module = Module.BILLING, level = Perm.EDIT)
+	public ChargeDto discount(@PathVariable UUID id, @Valid @RequestBody NewDiscount body) {
+		return billing.addDiscount(id, body);
+	}
+
+	@PostMapping("/api/reservations/{id}/payments")
+	@ResponseStatus(HttpStatus.CREATED)
+	@RequiresPermission(module = Module.BILLING, level = Perm.EDIT)
+	public PaymentDto pay(@PathVariable UUID id, @Valid @RequestBody NewPayment body) {
+		return billing.recordPayment(id, body);
+	}
+
+	@PostMapping("/api/reservations/{id}/refunds")
+	@ResponseStatus(HttpStatus.CREATED)
+	@RequiresPermission(module = Module.BILLING, level = Perm.EDIT)
+	public PaymentDto refund(@PathVariable UUID id, @Valid @RequestBody NewRefund body) {
+		return billing.refund(id, body);
+	}
+
+	@GetMapping("/api/payments")
+	@RequiresPermission(module = Module.BILLING)
+	public List<PaymentDto> ledger(@RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to,
+			@RequestParam(required = false) PayMethod method) {
+		return billing.ledger(from, to, method);
+	}
+
+	@GetMapping("/api/billing/reconciliation")
+	@RequiresPermission(module = Module.BILLING)
+	public Reconciliation reconciliation(@RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to) {
+		return billing.reconciliation(from, to, mobileMoney.pendingCount());
+	}
+
+	@GetMapping("/api/promo-codes")
+	@RequiresPermission(module = Module.BILLING)
+	public List<PromoDto> promoCodes() {
+		return billing.promoCodes();
+	}
+}

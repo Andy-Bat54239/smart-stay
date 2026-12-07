@@ -31,7 +31,7 @@ public class SecurityConfig {
 	SecurityFilterChain api(HttpSecurity http, JsonMapper json, SecurityContextRepository contexts) throws Exception {
 		http
 			.securityContext(c -> c.securityContextRepository(contexts))
-			.csrf(csrf -> csrf.spa())
+			.csrf(csrf -> csrf.spa().ignoringRequestMatchers("/api/payments/callback/**"))
 			.formLogin(AbstractHttpConfigurer::disable)
 			.httpBasic(AbstractHttpConfigurer::disable)
 			.logout(AbstractHttpConfigurer::disable)
@@ -39,6 +39,7 @@ public class SecurityConfig {
 				.requestMatchers("/api/auth/csrf", "/api/auth/login", "/api/auth/mfa", "/api/auth/resend",
 						"/api/auth/register", "/api/auth/register/verify", "/api/auth/activate").permitAll()
 				.requestMatchers(HttpMethod.GET, "/api/availability", "/api/add-ons", "/api/quote").permitAll()
+				.requestMatchers(HttpMethod.POST, "/api/payments/callback/*").permitAll()
 				.requestMatchers("/api/meta", "/actuator/health", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
 				.anyRequest().authenticated())
 			.exceptionHandling(ex -> ex
