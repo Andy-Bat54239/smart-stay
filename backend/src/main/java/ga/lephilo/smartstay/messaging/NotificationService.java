@@ -40,7 +40,7 @@ public class NotificationService {
 		String provider = channel == Channel.SMS ? sms.provider() : email.provider();
 		OutboundMessage msg = new OutboundMessage(channel, recipient, template, lang, props.storeBody() ? body : null, provider);
 		try {
-			String ref = channel == Channel.SMS ? sms.send(recipient, body) : email.send(recipient, template.subject(lang), body);
+			String ref = channel == Channel.SMS ? sms.send(recipient, body) : email.send(recipient, render(template.subject(lang), vars), body);
 			msg.sent(ref);
 			return messages.save(msg);
 		}
