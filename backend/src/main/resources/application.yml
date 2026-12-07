@@ -52,3 +52,11 @@ smartstay:
       provider: log            # log = write to the application log (no SMS provider yet)
     email:
       provider: smtp           # smtp = spring.mail.* (Mailpit locally)
+  payments:
+    mobile-money:
+      provider: sandbox        # sandbox = simulated Airtel/Moov (no money moves); real providers plug in later
+      intent-ttl: 2m           # time the payer has to enter their PIN
+      sweep: true              # settle pending requests in the background
+    sandbox:
+      approve-after: 4s        # simulated PIN entry; phone ending 00 = no funds, 98 = cancelled, 99 = no answer
+      secret: ${SANDBOX_CALLBACK_SECRET:dev-sandbox-secret}
