@@ -66,6 +66,48 @@ Emails (staff invitations) go to Mailpit at http://localhost:8025.
 - Prices are worked out on the server; the room rate and add-on prices are kept on the booking as they were when booked.
 - "Today" is the auberge's date (`smartstay.timezone`, Africa/Libreville).
 
+## Billing and mobile money
+
+A folio is computed on the server the same way as `folio()` in the frontend: room × nights at the rate kept on
+the booking, add-ons, extra charges and discounts, then 10 % tax (`smartstay.pricing.tax-rate`), minus payments.
+Bookings carry `total`, `paid` and `balance` from it. Amounts sent by the client are always checked against it.
+
+| Endpoint | Who | Notes |
+|---|---|---|
+| `GET /api/reservations/{id}/folio` | billing view; guests for their own bookings | lines, tax, payments, balance, `paid`/`partial`/`unpaid` |
+| `POST /api/reservations/{id}/charges` | billing edit | `service`, `fnb` or `damage` |
+| `POST /api/reservations/{id}/discounts` | billing edit | promo `code` or `pct` (1–50) of the subtotal; audited medium, high above 15 % |
+| `POST /api/reservations/{id}/payments` | billing edit | cash, card, bank; at most the balance |
+| `POST /api/reservations/{id}/refunds` | finance, manager, admin | at most what was paid; audited medium |
+| `POST /api/payments/mobile-money` | billing edit; guests for their own bookings | Airtel/Moov push request; optional `Idempotency-Key` header |
+| `GET /api/payments/intents/{id}` | same | poll until `succeeded`, `failed` or `expired` |
+| `POST /api/payments/callback/{provider}` | public, signed | provider callback; no session or CSRF |
+| `GET /api/payments`, `GET /api/billing/reconciliation`, `GET /api/promo-codes` | billing view | ledger, totals by method, active codes |
+
+Mobile money goes through the `MobileMoneyGateway` interface (`payments/`). Each succeeded request becomes exactly
+one payment: settling locks the request row and only acts while it is pending, and `payment.intent_id` is unique.
+Requests are settled by whichever comes first: a poll, the provider's callback, or the background sweep
+(every 15 s), which also expires requests nobody answered within `intent-ttl` (2 min).
+
+Until a provider is chosen, `smartstay.payments.mobile-money.provider: sandbox` simulates the guest's answer
+after 4 s, by the phone number's last two digits:
+
+| Phone ends in | Result |
+|---|---|
+| 00 | fails, `insufficient-funds` |
+| 98 | fails, `cancelled-by-user` |
+| 99 | never answers (expires) |
+| anything else | succeeds |
+
+Sandbox callbacks are signed: header `X-Sandbox-Signature` = hex HMAC-SHA256 of the body with
+`smartstay.payments.sandbox.secret`. Body: `{"providerRef":"…","status":"succeeded|failed","reason":"…","operatorRef":"…"}`.
+A real provider's callbacks need a public URL, so testing one locally will need a tunnel.
+
+Guests get a booking confirmation and a receipt for each payment (email, else SMS), sent after the change
+commits; a failed send never undoes it. The language is the guest's account language, or French without an account.
+
+In dev, `DevBillingSeeder` adds the frontend's demo payments and charges to bookings LP-4810…LP-4825.
+
 ## Test
 
 Tests run against a real PostgreSQL 18 started by Testcontainers, so Docker must be running.
