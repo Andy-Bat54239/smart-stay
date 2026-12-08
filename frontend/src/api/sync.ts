@@ -1,0 +1,159 @@
+// API mode: load the store's core slices from the backend, and send store actions to it.
+// Housekeeping stock, lost & found, notices, broadcasts, rules, reports, forecasting and the assistant
+// have no backend yet and stay on the demo data.
+import type { Role, Session } from '@/context/SessionContext';
+import type { Guest } from '@/data/seed';
+import { MODULES, type AuditEntry, type Module, type Perm } from '@/data/seed2';
+import type { Action, StoreData } from '@/data/store';
+import { api, ApiError } from './client';
+import { isoDay, stubGuest, toActivity, toAudit, toCharge, toGuest, toPayment, toReservation, toRoom, toStaff } from './mappers';
+import type { ActivityDto, AuditDto, ChargeDto, GuestDto, Page, PaymentDto, ReservationDto, RoomDto, StaffDto } from './types';
+
+const ROLES: Role[] = ['guest', 'receptionist', 'housekeeping', 'finance', 'manager', 'admin'];
+
+/** GET that answers undefined when the role may not read it, instead of failing the whole load. */
+async function maybe<T>(allowed: boolean, path: string, query?: Record<string, string | number>): Promise<T | undefined> {
+  if (!allowed) return undefined;
+  try {
+    return await api<T>(path, { query });
+  } catch (err) {
+    if (err instanceof ApiError && (err.status === 403 || err.status === 404)) return undefined;
+    throw err;
+  }
+}
+
+/** Everything the signed-in role can see, as store slices. */
+export async function loadCore(session: Session): Promise<StoreData> {
+  const can = (m: Module) => (session.permissions?.[m] ?? 'none') !== 'none';
+  const staff = session.role !== 'guest';
+  const [rooms, guests, myGuest, reservations, charges, payments, users, matrix, audit, activity] = await Promise.all([
+    maybe<RoomDto[]>(can('rooms'), '/rooms'),
+    maybe<GuestDto[]>(staff && can('guests'), '/guests'),
+    maybe<GuestDto>(!staff, '/me/guest'),
+    maybe<ReservationDto[]>(can('reservations') || !staff, '/reservations'),
+    maybe<ChargeDto[]>(staff && can('billing'), '/charges'),
+    maybe<PaymentDto[]>(staff && can('billing'), '/payments'),
+    maybe<StaffDto[]>(can('security'), '/staff'),
+    maybe<Record<Role, Record<Module, Perm>>>(can('security'), '/permissions'),
+    maybe<Page<AuditDto>>(can('security'), '/audit', { size: 300 }),
+    maybe<ActivityDto[]>(staff && can('dashboard'), '/activity', { limit: 40 }),
+  ]);
+
+  const res = (reservations ?? []).map(toReservation);
+  const guestList: Guest[] = (guests ?? (myGuest ? [myGuest] : [])).map(toGuest);
+  // Name-only guests for bookings whose guest record this role can't read.
+  const known = new Set(guestList.map((g) => g.id));
+  for (const r of res) {
+    if (!known.has(r.guestId)) {
+      guestList.push(stubGuest(r.guestId, r.guestName ?? '—'));
+      known.add(r.guestId);
+    }
+  }
+
+  return {
+    rooms: (rooms ?? []).map(toRoom),
+    guests: guestList,
+    reservations: res,
+    charges: (charges ?? []).map(toCharge),
+    payments: (payments ?? []).map(toPayment),
+    users: (users ?? []).map(toStaff),
+    permissions: matrix ?? ownRow(session),
+    audit: (audit?.items ?? []).map(toAudit),
+    activity: (activity ?? []).map(toActivity),
+  };
+}
+
+/** Without the security module only our own row of the matrix is known; other roles see nothing. */
+function ownRow(session: Session): Record<Role, Record<Module, Perm>> {
+  const none = Object.fromEntries(MODULES.map((m) => [m.id, 'none'])) as Record<Module, Perm>;
+  const out = Object.fromEntries(ROLES.map((r) => [r, { ...none }])) as Record<Role, Record<Module, Perm>>;
+  out[session.role] = { ...none, ...session.permissions };
+  return out;
+}
+
+/** Actions with a backend endpoint. The rest change the demo data in the browser only. */
+const SENT = new Set<Action['type']>(['assign', 'status', 'room', 'create', 'charge', 'pay', 'guest', 'guest-add', 'user-add', 'user', 'perm']);
+export const isSent = (a: Action) => SENT.has(a.type);
+
+/** Sends one store action to the API; the caller reloads the store afterwards. */
+export async function send(a: Action, data: StoreData): Promise<void> {
+  switch (a.type) {
+    case 'assign':
+      return void (await api(`/reservations/${a.resId}/assign`, { method: 'POST', body: { roomId: a.roomId } }));
+    case 'status':
+      return void (await api(`/reservations/${a.resId}/status`, { method: 'POST', body: { status: a.status } }));
+    case 'room':
+      return void (await api(`/rooms/${a.roomId}/status`, { method: 'PATCH', body: { status: a.status } }));
+    case 'create': {
+      const g = a.guest;
+      return void (await api('/reservations', {
+        method: 'POST',
+        body: {
+          guestId: g ? undefined : a.res.guestId,
+          guest: g ? { name: g.name, email: g.email || undefined, phone: g.phone || undefined, nationality: g.nationality || undefined } : undefined,
+          roomType: a.res.roomType,
+          roomId: a.res.roomId ?? undefined,
+          checkIn: isoDay(a.res.checkIn),
+          checkOut: isoDay(a.res.checkOut),
+          adults: a.res.adults,
+          channel: a.res.channel,
+          addOns: a.res.addOns,
+          note: a.res.note,
+        },
+      }));
+    }
+    case 'charge': {
+      const c = a.charge;
+      if (c.kind === 'discount') throw new ApiError(400, 'use-discount', 'Discounts go through the discount endpoint');
+      return void (await api(`/reservations/${c.resId}/charges`, { method: 'POST', body: { kind: c.kind, en: c.en, fr: c.fr, amount: c.amount } }));
+    }
+    case 'pay': {
+      const p = a.payment;
+      if (p.amount < 0) {
+        return void (await api(`/reservations/${p.resId}/refunds`, { method: 'POST', body: { method: p.method, amount: -p.amount, reason: p.payer } }));
+      }
+      return void (await api(`/reservations/${p.resId}/payments`, { method: 'POST', body: { method: p.method, amount: p.amount, kind: p.kind, payer: p.payer } }));
+    }
+    case 'guest': {
+      const { blacklisted, ...rest } = a.patch;
+      const before = data.guests.find((g) => g.id === a.id);
+      if ('blacklisted' in a.patch) {
+        if (blacklisted) await api(`/guests/${a.id}/blacklist`, { method: 'POST', body: { reason: blacklisted.reason } });
+        else if (before?.blacklisted) await api(`/guests/${a.id}/blacklist`, { method: 'DELETE' });
+      }
+      const fields = pick(rest, ['name', 'email', 'phone', 'nationality', 'address', 'idType', 'idNumber', 'preferences', 'notes', 'vip', 'marketing']);
+      if (Object.keys(fields).length) await api(`/guests/${a.id}`, { method: 'PATCH', body: fields });
+      return;
+    }
+    case 'guest-add': {
+      const g = a.guest;
+      return void (await api('/guests', {
+        method: 'POST',
+        body: {
+          name: g.name, email: g.email || undefined, phone: g.phone || undefined, nationality: g.nationality || undefined,
+          address: g.address || undefined, idType: g.idType, idNumber: g.idNumber || undefined, preferences: g.preferences,
+          notes: g.notes, vip: g.vip, marketing: g.marketing,
+        },
+      }));
+    }
+    case 'user-add': {
+      const u = a.user;
+      return void (await api('/staff', { method: 'POST', body: { name: u.name, email: u.email, role: u.role, shift: u.shift, mfa: u.mfa } }));
+    }
+    case 'user':
+      return void (await api(`/staff/${a.id}`, { method: 'PATCH', body: pick(a.patch, ['role', 'status', 'shift', 'mfa']) }));
+    case 'perm':
+      return void (await api(`/permissions/${a.role}/${a.module}`, { method: 'PUT', body: { perm: a.perm } }));
+    default:
+      return;
+  }
+}
+
+function pick<T extends object>(o: T, keys: string[]): Partial<T> {
+  return Object.fromEntries(Object.entries(o).filter(([k, v]) => keys.includes(k) && v !== undefined)) as Partial<T>;
+}
+
+/** Keeps audit entries written in the browser (actions with no backend yet) next to the server's. */
+export function mergeAudit(local: AuditEntry[], server: AuditEntry[]): AuditEntry[] {
+  return [...local, ...server].sort((x, y) => +y.at - +x.at);
+}
