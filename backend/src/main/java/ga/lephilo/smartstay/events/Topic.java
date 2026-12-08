@@ -1,0 +1,41 @@
+package ga.lephilo.smartstay.events;
+
+import java.util.Set;
+
+import ga.lephilo.smartstay.access.Module;
+import ga.lephilo.smartstay.access.Perm;
+import ga.lephilo.smartstay.access.PermissionService;
+import ga.lephilo.smartstay.access.Role;
+import ga.lephilo.smartstay.common.WireEnum;
+
+/**
+ * What changed, pushed to open pages over {@code /api/events} so they reload that data. A topic is
+ * sent to a role only when it can view the module the data belongs to (guests also get their own
+ * bookings and bills).
+ */
+public enum Topic implements WireEnum {
+	ROOMS(Module.ROOMS),
+	RESERVATIONS(Module.RESERVATIONS),
+	GUESTS(Module.GUESTS),
+	BILLING(Module.BILLING),
+	HOUSEKEEPING(Module.HOUSEKEEPING),
+	STOCK(Module.HOUSEKEEPING),
+	LOST(Module.HOUSEKEEPING);
+
+	private static final Set<Topic> GUEST_OWN = Set.of(RESERVATIONS, BILLING);
+
+	private final Module module;
+
+	Topic(Module module) {
+		this.module = module;
+	}
+
+	public boolean visibleTo(Role role, PermissionService permissions) {
+		return permissions.allows(role, module, Perm.VIEW) || (role == Role.GUEST && GUEST_OWN.contains(this));
+	}
+
+	@Override
+	public String wire() {
+		return name().toLowerCase();
+	}
+}

@@ -1,0 +1,38 @@
+package ga.lephilo.smartstay.events;
+
+import java.util.EnumSet;
+import java.util.Set;
+
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionalEventListener;
+
+/**
+ * Tells open pages that data changed. Call it inside the change's transaction: the event is pushed
+ * only after the commit, so a page never reloads before the data is there (and never for a change
+ * that rolled back).
+ */
+@Component
+public class Live {
+
+	/** Spring application event carrying the changed topics. */
+	public record Changed(Set<Topic> topics) {
+	}
+
+	private final ApplicationEventPublisher publisher;
+	private final LiveHub hub;
+
+	public Live(ApplicationEventPublisher publisher, LiveHub hub) {
+		this.publisher = publisher;
+		this.hub = hub;
+	}
+
+	public void changed(Topic first, Topic... more) {
+		publisher.publishEvent(new Changed(EnumSet.of(first, more)));
+	}
+
+	@TransactionalEventListener(fallbackExecution = true)
+	void afterCommit(Changed event) {
+		hub.changed(event.topics());
+	}
+}
