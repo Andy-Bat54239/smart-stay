@@ -75,6 +75,12 @@ public class Broadcast {
 	public int getFailed() { return failed; }
 	public String getByName() { return byName; }
 
+	/** Sending now: {@code recipients} is how many are expected until it is sent. */
+	public void sending(int recipients) {
+		this.status = BroadcastStatus.SENDING;
+		this.recipients = recipients;
+	}
+
 	public void sent(int recipients, int delivered, int failed) {
 		this.status = BroadcastStatus.SENT;
 		this.sentAt = Instant.now();

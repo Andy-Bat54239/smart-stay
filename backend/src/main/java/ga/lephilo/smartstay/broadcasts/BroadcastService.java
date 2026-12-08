@@ -13,6 +13,8 @@ import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.task.TaskExecutor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -69,9 +71,12 @@ public class BroadcastService {
 	private final HotelClock clock;
 	private final JdbcClient jdbc;
 	private final TransactionTemplate tx;
+	private final TaskExecutor background;
 
 	public BroadcastService(BroadcastRepository broadcasts, GuestRepository guests, GuestNotifier notifier, NotificationService notifications,
-			NoticeService notices, AuditService audit, Live live, HotelClock clock, JdbcClient jdbc, PlatformTransactionManager txm) {
+			NoticeService notices, AuditService audit, Live live, HotelClock clock, JdbcClient jdbc, PlatformTransactionManager txm,
+			@Qualifier("applicationTaskExecutor") TaskExecutor background) {
+		this.background = background;
 		this.broadcasts = broadcasts;
 		this.guests = guests;
 		this.notifier = notifier;
@@ -100,7 +105,11 @@ public class BroadcastService {
 		});
 	}
 
-	/** Saves the broadcast and, without a time, sends it now. Managers and administrators. */
+	/**
+	 * Saves the broadcast. Without a time it starts sending at once, in the background: it comes back
+	 * "sending" with the expected number of recipients, and a live update follows when it is sent.
+	 * Managers and administrators.
+	 */
 	public BroadcastDto create(NewBroadcast n) {
 		SessionUser me = AutomationService.requireManager();
 		String title = n.title() == null ? "" : n.title().strip();
@@ -131,7 +140,12 @@ public class BroadcastService {
 		}
 		boolean later = at != null && at.isAfter(now);
 		Broadcast saved = tx.execute(s -> {
-			Broadcast b = broadcasts.save(new Broadcast(title, body, kind, n.audience(), channels, later ? at : now, me.id(), me.name()));
+			Broadcast b = new Broadcast(title, body, kind, n.audience(), channels, later ? at : now, me.id(), me.name());
+			if (!later) {
+				b.sending(n.audience() == Audience.STAFF ? staffCount()
+						: recipients(n.audience(), kind, channels.stream().map(Channel::valueOf).toList()).size());
+			}
+			b = broadcasts.save(b);
 			String what = (kind == BroadcastKind.PROMO ? "Promotion" : "Notice") + " “" + title + "” to " + n.audience().wire();
 			String quoi = (kind == BroadcastKind.PROMO ? "Promotion" : "Annonce") + " « " + title + " » à " + n.audience().wire();
 			audit.record(AuditCat.SETTINGS, later ? "broadcast.schedule" : "broadcast.send", b.getId().toString(),
@@ -140,7 +154,10 @@ public class BroadcastService {
 			live.changed(Topic.MESSAGING);
 			return b;
 		});
-		return later ? toDto(saved) : dispatch(saved.getId());
+		if (!later) {
+			background.execute(() -> send(saved.getId()));
+		}
+		return toDto(saved);
 	}
 
 	/** Cancels a broadcast that has not gone out yet. */
@@ -166,14 +183,18 @@ public class BroadcastService {
 		return due.size();
 	}
 
-	/**
-	 * Sends a scheduled broadcast once: it is taken (SCHEDULED → SENDING) first, so two passes never
-	 * both send it. Each message is logged in its own transaction ({@link NotificationService}).
-	 */
-	BroadcastDto dispatch(UUID id) {
-		Broadcast b = tx.execute(s -> broadcasts.claim(id) == 1 ? broadcasts.findById(id).orElseThrow() : null);
-		if (b == null) {
-			return tx.execute(s -> broadcasts.findById(id).map(BroadcastService::toDto).orElse(null));
+	/** Sends a scheduled broadcast once: it is taken (SCHEDULED → SENDING) first, so two passes never both send it. */
+	void dispatch(UUID id) {
+		if (tx.execute(s -> broadcasts.claim(id)) == 1) {
+			send(id);
+		}
+	}
+
+	/** Sends a broadcast that is SENDING. Each message is logged in its own transaction ({@link NotificationService}). */
+	private void send(UUID id) {
+		Broadcast b = tx.execute(s -> broadcasts.findById(id).orElse(null));
+		if (b == null || b.getStatus() != BroadcastStatus.SENDING) {
+			return;
 		}
 		int recipients = 0;
 		int delivered = 0;
@@ -206,14 +227,11 @@ public class BroadcastService {
 		int r = recipients;
 		int d = delivered;
 		int f = failed;
-		BroadcastDto out = tx.execute(s -> {
-			Broadcast fresh = broadcasts.findById(id).orElseThrow();
-			fresh.sent(r, d, f);
+		tx.executeWithoutResult(s -> {
+			broadcasts.findById(id).orElseThrow().sent(r, d, f);
 			live.changed(Topic.MESSAGING);
-			return toDto(fresh);
 		});
 		log.info("Broadcast {} sent: {} recipients, {} delivered, {} failed", id, r, d, f);
-		return out;
 	}
 
 	/** The guests of an audience who accept this kind of message on one of these channels (and have the details). */

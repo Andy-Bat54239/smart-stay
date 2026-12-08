@@ -223,6 +223,19 @@ class AutomationsTest extends ApiTestSupport {
 		return mvc.perform(postJson("/api/broadcasts", json).cookie(who)).andReturn();
 	}
 
+	/** Sent now, it goes out in the background: waits until it is sent. */
+	private void awaitSent(MvcResult created) throws Exception {
+		String id = read(created, "$.id");
+		for (int i = 0; i < 100; i++) {
+			String status = jdbc.sql("SELECT status FROM broadcast WHERE id = ?::uuid").params(id).query(String.class).single();
+			if (status.equals("SENT")) {
+				return;
+			}
+			Thread.sleep(50);
+		}
+		throw new AssertionError("Broadcast " + id + " not sent");
+	}
+
 	private Guest inHouse(String name, boolean marketing) {
 		Guest g = guestRecord(name);
 		g.setMarketing(marketing);
@@ -242,13 +255,14 @@ class AutomationsTest extends ApiTestSupport {
 		MvcResult promo = broadcast(manager, """
 				{"title":"Fête des pères","body":"Dîner à 49 990 FCFA","kind":"promo","audience":"inhouse","channels":["email","sms"]}""");
 		assertThat(promo.getResponse().getStatus()).isEqualTo(200);
-		assertThat((String) read(promo, "$.status")).isEqualTo("sent");
+		assertThat((String) read(promo, "$.status")).isEqualTo("sending");
+		awaitSent(promo);
 		assertThat(sent(yes)).containsExactly("BROADCAST:EMAIL");
 		assertThat(lastBody(yes)).contains("Fête des pères").contains("49 990");
 		assertThat(sent(no)).isEmpty();
 
-		broadcast(manager, """
-				{"title":"Coupure d'eau","body":"De 14h à 15h","kind":"notice","audience":"inhouse","channels":["sms"]}""");
+		awaitSent(broadcast(manager, """
+				{"title":"Coupure d'eau","body":"De 14h à 15h","kind":"notice","audience":"inhouse","channels":["sms"]}"""));
 		assertThat(sent(no)).containsExactly("BROADCAST:SMS");
 		assertThat(sent(yes)).containsExactly("BROADCAST:EMAIL", "BROADCAST:SMS");
 		assertThat(sent(banned)).isEmpty();
@@ -286,8 +300,9 @@ class AutomationsTest extends ApiTestSupport {
 		String title = "Réunion " + UUID.randomUUID().toString().substring(0, 6);
 		MvcResult r = broadcast(manager, """
 				{"title":"%s","body":"Lundi 9h","audience":"staff"}""".formatted(title));
-		assertThat((String) read(r, "$.status")).isEqualTo("sent");
+		assertThat((String) read(r, "$.status")).isEqualTo("sending");
 		assertThat((String) read(r, "$.kind")).isEqualTo("notice");
+		awaitSent(r);
 		MvcResult mine = mvc.perform(get("/api/notices").cookie(desk)).andReturn();
 		List<Map<String, Object>> notices = read(mine, "$");
 		assertThat(notices).anyMatch(n -> ((String) n.get("en")).startsWith(title));
