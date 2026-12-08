@@ -9,6 +9,12 @@ public final class Csv {
 
 	private final StringBuilder sb = new StringBuilder("﻿");
 
+	/** A header row: plain names, written as they are. */
+	public Csv header(String... names) {
+		sb.append(String.join(",", names)).append('\n');
+		return this;
+	}
+
 	public Csv row(Object... cells) {
 		sb.append(Arrays.stream(cells).map(c -> cell(c == null ? null : String.valueOf(c))).collect(Collectors.joining(","))).append('\n');
 		return this;

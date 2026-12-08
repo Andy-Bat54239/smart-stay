@@ -91,14 +91,14 @@ public class HousekeepingReports {
 		ZoneId zone = clock.zone();
 		Map<UUID, TaskService.TaskDto> open = taskService.open().stream()
 				.collect(Collectors.toMap(TaskService.TaskDto::roomId, Function.identity()));
-		Csv csv = new Csv().row("Room", "Type", "Floor", "Status", "Cleaning stage", "Assigned to", "Maintenance note");
+		Csv csv = new Csv().header("Room", "Type", "Floor", "Status", "Cleaning stage", "Assigned to", "Maintenance note");
 		List<Room> all = rooms.findAllByOrderByNumber();
 		for (Room r : all) {
 			var t = open.get(r.getId());
 			csv.row(r.getNumber(), r.getType().wire(), r.getFloor(), r.getStatus().wire(), t == null ? "" : t.stage().wire(),
 					t == null ? "" : t.assignee(), r.getMaintenanceNote());
 		}
-		csv.row().row("Item", "Qty", "Par", "Unit", "Use per day", "Days left");
+		csv.row().header("Item", "Qty", "Par", "Unit", "Use per day", "Days left");
 		for (StockDto s : stock.list()) {
 			csv.row(s.en(), s.qty(), s.par(), s.unit(), s.usePerDay(), s.daysLeft());
 		}
@@ -107,7 +107,7 @@ public class HousekeepingReports {
 		Map<UUID, String> names = taskService.names(done.stream()
 				.flatMap(t -> java.util.stream.Stream.of(t.getAssigneeId(), t.getInspectedBy())).collect(Collectors.toCollection(HashSet::new)));
 		Map<UUID, String> numbers = all.stream().collect(Collectors.toMap(Room::getId, Room::getNumber));
-		csv.row().row("Room", "Cleaned by", "Started", "Cleaned", "Inspected", "Inspected by", "Minutes");
+		csv.row().header("Room", "Cleaned by", "Started", "Cleaned", "Inspected", "Inspected by", "Minutes");
 		for (HousekeepingTask t : done) {
 			csv.row(numbers.get(t.getRoomId()), names.get(t.getAssigneeId()), stamp(t.getStartedAt(), zone), stamp(t.getCleanedAt(), zone),
 					stamp(t.getDoneAt(), zone), names.get(t.getInspectedBy()), minutes(t));

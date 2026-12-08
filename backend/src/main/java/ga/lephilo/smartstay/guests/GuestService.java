@@ -157,7 +157,7 @@ public class GuestService {
 	@Transactional
 	public byte[] exportCsv() {
 		List<Guest> all = guests.findAll(Sort.by("name"));
-		Csv csv = new Csv().row("name", "email", "phone", "nationality", "loyalty", "stays", "vip");
+		Csv csv = new Csv().header("name", "email", "phone", "nationality", "loyalty", "stays", "vip");
 		for (Guest g : all) {
 			csv.row(g.getName(), g.getEmail(), g.getPhone(), g.getNationality(), g.getLoyalty(), g.getStays(), g.isVip() ? "yes" : "no");
 		}
