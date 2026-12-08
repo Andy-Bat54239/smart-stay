@@ -1,0 +1,358 @@
+package ga.lephilo.smartstay.reservations;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import ga.lephilo.smartstay.activity.ActivityKind;
+import ga.lephilo.smartstay.activity.ActivityService;
+import ga.lephilo.smartstay.audit.AuditCat;
+import ga.lephilo.smartstay.audit.AuditService;
+import ga.lephilo.smartstay.audit.AuditService.Text;
+import ga.lephilo.smartstay.auth.CurrentUser;
+import ga.lephilo.smartstay.billing.FolioService;
+import ga.lephilo.smartstay.common.Money;
+import ga.lephilo.smartstay.messaging.GuestNotifier;
+import ga.lephilo.smartstay.messaging.Template;
+import ga.lephilo.smartstay.auth.SessionUser;
+import ga.lephilo.smartstay.common.ApiException;
+import ga.lephilo.smartstay.common.HotelClock;
+import ga.lephilo.smartstay.guests.Guest;
+import ga.lephilo.smartstay.guests.GuestRepository;
+import ga.lephilo.smartstay.pricing.AddOn;
+import ga.lephilo.smartstay.pricing.AddOnRepository;
+import ga.lephilo.smartstay.reservations.ReservationDtos.NewReservation;
+import ga.lephilo.smartstay.reservations.ReservationDtos.ReservationDto;
+import ga.lephilo.smartstay.rooms.Room;
+import ga.lephilo.smartstay.rooms.RoomRepository;
+import ga.lephilo.smartstay.rooms.RoomStatus;
+
+/**
+ * Bookings: creation, room assignment and the status flow
+ * pending → confirmed → checked-in → checked-out (cancel from pending or confirmed), with the same
+ * room side effects as {@code core()} in frontend/src/data/store.tsx.
+ *
+ * <p>Guests only ever see and change their own reservations, and can only cancel them.
+ */
+@Service
+public class ReservationService {
+
+	private static final Map<ResStatus, Set<ResStatus>> NEXT = Map.of(
+			ResStatus.PENDING, Set.of(ResStatus.CONFIRMED, ResStatus.CHECKED_IN, ResStatus.CANCELLED),
+			ResStatus.CONFIRMED, Set.of(ResStatus.CHECKED_IN, ResStatus.CANCELLED),
+			ResStatus.CHECKED_IN, Set.of(ResStatus.CHECKED_OUT),
+			ResStatus.CHECKED_OUT, Set.of(),
+			ResStatus.CANCELLED, Set.of());
+
+	private final ReservationRepository reservations;
+	private final RoomRepository rooms;
+	private final GuestRepository guests;
+	private final AddOnRepository addOns;
+	private final AvailabilityService availability;
+	private final ActivityService activity;
+	private final AuditService audit;
+	private final HotelClock clock;
+	private final ReservationAccess access;
+	private final FolioService folios;
+	private final GuestNotifier notifier;
+
+	public ReservationService(ReservationRepository reservations, RoomRepository rooms, GuestRepository guests, AddOnRepository addOns,
+			AvailabilityService availability, ActivityService activity, AuditService audit, HotelClock clock,
+			ReservationAccess access, FolioService folios, GuestNotifier notifier) {
+		this.access = access;
+		this.notifier = notifier;
+		this.folios = folios;
+		this.reservations = reservations;
+		this.rooms = rooms;
+		this.guests = guests;
+		this.addOns = addOns;
+		this.availability = availability;
+		this.activity = activity;
+		this.audit = audit;
+		this.clock = clock;
+	}
+
+	// ── Reading ──────────────────────────────────────────────────────────────
+
+	/** Reservations overlapping [from, to) (any dates if absent), optionally by status and guest. */
+	@Transactional(readOnly = true)
+	public List<ReservationDto> list(LocalDate from, LocalDate to, ResStatus status, UUID guestId) {
+		SessionUser me = CurrentUser.require();
+		UUID onlyGuest = me.role().isStaff() ? guestId : me.guestId();
+		Specification<Reservation> spec = (r, q, cb) -> cb.conjunction();
+		if (from != null) {
+			spec = spec.and((r, q, cb) -> cb.greaterThan(r.get("checkOut"), from));
+		}
+		if (to != null) {
+			spec = spec.and((r, q, cb) -> cb.lessThan(r.get("checkIn"), to));
+		}
+		if (status != null) {
+			spec = spec.and((r, q, cb) -> cb.equal(r.get("status"), status));
+		}
+		if (onlyGuest != null) {
+			spec = spec.and((r, q, cb) -> cb.equal(r.get("guestId"), onlyGuest));
+		}
+		return toDtos(reservations.findAll(spec, Sort.by("checkIn", "ref")));
+	}
+
+	@Transactional(readOnly = true)
+	public ReservationDto get(UUID id) {
+		return toDto(visible(id));
+	}
+
+	// ── Creating ─────────────────────────────────────────────────────────────
+
+	@Transactional
+	public ReservationDto create(NewReservation n) {
+		SessionUser me = CurrentUser.require();
+		boolean staff = me.role().isStaff();
+		LocalDate today = clock.today();
+		AvailabilityService.checkRange(n.checkIn(), n.checkOut());
+		if (n.checkIn().isBefore(today)) {
+			throw ApiException.badRequest("date-in-past", "The arrival date is in the past");
+		}
+
+		Guest guest = staff ? bookingGuest(n) : guests.findById(me.guestId()).orElseThrow();
+		if (guest.getBlacklistReason() != null) {
+			throw ApiException.conflict("guest-blacklisted", guest.getName() + " is on the blacklist");
+		}
+
+		Room room = staff && n.roomId() != null ? rooms.findById(n.roomId()).orElseThrow(() -> ApiException.notFound("Room")) : null;
+		long rate;
+		if (room != null) {
+			checkRoomFits(room, n.adults());
+			if (!availability.isRoomFree(room.getId(), n.checkIn(), n.checkOut(), null)) {
+				throw roomUnavailable(room);
+			}
+			rate = room.getPrice();
+		}
+		else {
+			var type = availability.forType(n.roomType(), n.checkIn(), n.checkOut());
+			if (type.available() < 1) {
+				throw ApiException.conflict("sold-out", "No " + n.roomType().wire() + " room is free for these dates");
+			}
+			if (n.adults() > type.capacity()) {
+				throw ApiException.badRequest("room-too-small", n.roomType().wire() + " rooms sleep at most " + type.capacity());
+			}
+			rate = type.price();
+		}
+
+		BookingChannel channel = !staff ? BookingChannel.DIRECT : n.channel() == null ? BookingChannel.WALK_IN : n.channel();
+		Reservation r = new Reservation("LP-" + reservations.nextRef(), guest.getId(), room == null ? n.roomType() : room.getType(),
+				n.checkIn(), n.checkOut(), n.adults(), channel, rate, blank(n.note()));
+		for (String id : n.addOns() == null ? List.<String>of() : n.addOns().stream().distinct().toList()) {
+			AddOn a = addOns.findById(id).filter(AddOn::isActive)
+					.orElseThrow(() -> ApiException.badRequest("unknown-add-on", "Unknown add-on: " + id));
+			r.getAddOns().add(new BookedAddOn(a.getId(), a.getPrice(), a.getPer()));
+		}
+		if (room != null) {
+			r.setRoomId(room.getId());
+			r.setStatus(ResStatus.CONFIRMED);
+			if (n.checkIn().equals(today) && room.getStatus() == RoomStatus.AVAILABLE) {
+				room.setStatus(RoomStatus.RESERVED);
+			}
+		}
+		r = reservations.saveAndFlush(r);
+
+		ReservationDto dto = toDto(r);
+		notifier.send(guest.getId(), Template.BOOKING_CONFIRMATION, Map.of("ref", r.getRef(),
+				"room", room != null ? r.getRoomType().wire() + " " + room.getNumber() : r.getRoomType().wire(),
+				"checkIn", GuestNotifier.date(r.getCheckIn()), "checkOut", GuestNotifier.date(r.getCheckOut()),
+				"nights", Integer.toString(r.nights()), "total", Money.fcfa(dto.total())));
+		activity.log(ActivityKind.BOOKING, "New booking " + r.getRef() + " for " + guest.getName(),
+				"Nouvelle réservation " + r.getRef() + " pour " + guest.getName());
+		audit.record(AuditCat.RESERVATION, "reservation.create", r.getRef(),
+				new Text("Created booking " + r.getRef() + " (" + guest.getName() + ", " + r.nights() + " night(s))",
+						"Réservation " + r.getRef() + " créée (" + guest.getName() + ", " + r.nights() + " nuit(s))"), null);
+		return dto;
+	}
+
+	private Guest bookingGuest(NewReservation n) {
+		if (n.guestId() != null) {
+			return guests.findById(n.guestId()).orElseThrow(() -> ApiException.notFound("Guest"));
+		}
+		if (n.guest() == null) {
+			throw ApiException.badRequest("guest-required", "Choose a guest or enter the new guest's name");
+		}
+		Guest g = guests.save(new Guest(n.guest().name().trim(), blank(n.guest().email()), blank(n.guest().phone()), n.guest().nationality()));
+		audit.record(AuditCat.GUEST_DATA, "guest.create", g.getId().toString(),
+				new Text("Registered guest " + g.getName() + " with a booking", "Client " + g.getName() + " enregistré avec une réservation"), null);
+		return g;
+	}
+
+	// ── Room assignment ──────────────────────────────────────────────────────
+
+	@Transactional
+	public ReservationDto assign(UUID id, UUID roomId) {
+		Reservation r = find(id);
+		Room room = rooms.findById(roomId).orElseThrow(() -> ApiException.notFound("Room"));
+		if (room.getId().equals(r.getRoomId())) {
+			return toDto(r);
+		}
+		if (r.getStatus() == ResStatus.CHECKED_OUT || r.getStatus() == ResStatus.CANCELLED) {
+			throw ApiException.conflict("reservation-closed", r.getRef() + " is " + r.getStatus().wire());
+		}
+		if (!room.isBookable()) {
+			throw ApiException.conflict("room-in-maintenance", "Room " + room.getNumber() + " is in maintenance");
+		}
+		checkRoomFits(room, r.getAdults());
+		if (!availability.isRoomFree(room.getId(), r.getCheckIn(), r.getCheckOut(), r.getId())) {
+			throw roomUnavailable(room);
+		}
+
+		Room old = r.getRoomId() == null ? null : rooms.findById(r.getRoomId()).orElse(null);
+		LocalDate today = clock.today();
+		if (r.getStatus() == ResStatus.CHECKED_IN) { // moving an in-house guest
+			if (room.getStatus() != RoomStatus.AVAILABLE) {
+				throw ApiException.conflict("room-not-ready", "Room " + room.getNumber() + " is not ready (" + room.getStatus().wire() + ")");
+			}
+			room.setStatus(RoomStatus.OCCUPIED);
+			if (old != null) {
+				old.setStatus(RoomStatus.DIRTY);
+			}
+		}
+		else if (r.coversNight(today)) {
+			if (old != null && old.getStatus() == RoomStatus.RESERVED) {
+				old.setStatus(RoomStatus.AVAILABLE);
+			}
+			if (room.getStatus() == RoomStatus.AVAILABLE) {
+				room.setStatus(RoomStatus.RESERVED);
+			}
+		}
+		r.setRoomId(room.getId());
+		r.setRoomType(room.getType());
+		r.setNightlyRate(room.getPrice());
+		if (r.getStatus() == ResStatus.PENDING) {
+			r.setStatus(ResStatus.CONFIRMED);
+		}
+		reservations.flush();
+
+		String name = guestName(r);
+		String en = old == null ? name + " assigned to room " + room.getNumber() : "Moved " + name + " from " + old.getNumber() + " to " + room.getNumber();
+		String fr = old == null ? name + " assigné(e) à la chambre " + room.getNumber() : name + " déplacé(e) de la " + old.getNumber() + " à la " + room.getNumber();
+		activity.log(ActivityKind.ROOM, en, fr);
+		audit.record(AuditCat.RESERVATION, "reservation.assign", r.getRef(), new Text(r.getRef() + ": " + en, r.getRef() + " : " + fr), null);
+		return toDto(r);
+	}
+
+	// ── Status flow ──────────────────────────────────────────────────────────
+
+	@Transactional
+	public ReservationDto changeStatus(UUID id, ResStatus next) {
+		SessionUser me = CurrentUser.require();
+		Reservation r = me.role().isStaff() ? find(id) : visible(id);
+		ResStatus from = r.getStatus();
+		if (from == next) {
+			return toDto(r);
+		}
+		if (!me.role().isStaff()) {
+			if (next != ResStatus.CANCELLED) {
+				throw new ApiException(HttpStatus.FORBIDDEN, "forbidden", "Guests can only cancel their bookings");
+			}
+			if (r.getCheckIn().isBefore(clock.today())) {
+				throw ApiException.conflict("too-late-to-cancel", "This stay has started: contact the front desk");
+			}
+		}
+		if (!NEXT.get(from).contains(next)) {
+			throw ApiException.conflict("invalid-transition", r.getRef() + " can't go from " + from.wire() + " to " + next.wire());
+		}
+
+		Room room = r.getRoomId() == null ? null : rooms.findById(r.getRoomId()).orElse(null);
+		String name = guestName(r);
+		LocalDate today = clock.today();
+		switch (next) {
+			case CONFIRMED -> activity.log(ActivityKind.BOOKING, "Booking " + r.getRef() + " confirmed", "Réservation " + r.getRef() + " confirmée");
+			case CHECKED_IN -> {
+				if (room == null) {
+					throw ApiException.conflict("assign-room-first", "Assign a room to " + r.getRef() + " before check-in");
+				}
+				if (!r.coversNight(today)) {
+					throw ApiException.conflict("not-arrival-day", r.getRef() + " arrives on " + r.getCheckIn());
+				}
+				if (room.getStatus() != RoomStatus.AVAILABLE && room.getStatus() != RoomStatus.RESERVED) {
+					throw ApiException.conflict("room-not-ready", "Room " + room.getNumber() + " is not ready (" + room.getStatus().wire() + ")");
+				}
+				room.setStatus(RoomStatus.OCCUPIED);
+				activity.log(ActivityKind.CHECKIN, name + " checked in", name + " est arrivé(e)");
+			}
+			case CHECKED_OUT -> {
+				if (room != null) {
+					room.setStatus(RoomStatus.DIRTY);
+				}
+				guests.findById(r.getGuestId()).ifPresent(g -> g.setStays(g.getStays() + 1));
+				activity.log(ActivityKind.CHECKOUT, name + " checked out", name + " est parti(e)");
+			}
+			case CANCELLED -> {
+				if (room != null && room.getStatus() == RoomStatus.RESERVED && r.coversNight(today)) {
+					room.setStatus(RoomStatus.AVAILABLE);
+				}
+				activity.log(ActivityKind.BOOKING, "Booking " + r.getRef() + " cancelled", "Réservation " + r.getRef() + " annulée");
+			}
+			default -> { }
+		}
+		r.setStatus(next);
+		audit.record(AuditCat.RESERVATION, "reservation.status", r.getRef(),
+				new Text(r.getRef() + " (" + name + ") → " + next.wire(), r.getRef() + " (" + name + ") → " + next.wire()), null);
+		return toDto(r);
+	}
+
+	// ── Helpers ──────────────────────────────────────────────────────────────
+
+	private Reservation find(UUID id) {
+		return access.find(id);
+	}
+
+	private Reservation visible(UUID id) {
+		return access.visible(id);
+	}
+
+	private static void checkRoomFits(Room room, int adults) {
+		if (adults > room.getCapacity()) {
+			throw ApiException.badRequest("room-too-small", "Room " + room.getNumber() + " sleeps at most " + room.getCapacity());
+		}
+	}
+
+	private static ApiException roomUnavailable(Room room) {
+		return ApiException.conflict("room-unavailable", "Room " + room.getNumber() + " is already booked on some of these nights");
+	}
+
+	private String guestName(Reservation r) {
+		return guests.findById(r.getGuestId()).map(Guest::getName).orElse("—");
+	}
+
+	private ReservationDto toDto(Reservation r) {
+		return toDtos(List.of(r)).getFirst();
+	}
+
+	private List<ReservationDto> toDtos(List<Reservation> list) {
+		Map<UUID, String> names = guests.findAllById(list.stream().map(Reservation::getGuestId).collect(Collectors.toSet())).stream()
+				.collect(Collectors.toMap(Guest::getId, Guest::getName));
+		Map<UUID, String> numbers = rooms.findAllById(list.stream().map(Reservation::getRoomId).filter(java.util.Objects::nonNull).collect(Collectors.toSet()))
+				.stream().collect(Collectors.toMap(Room::getId, Room::getNumber));
+		Map<UUID, FolioService.Summary> money = folios.summaries(list);
+		List<ReservationDto> out = new ArrayList<>(list.size());
+		for (Reservation r : list) {
+			FolioService.Summary f = money.get(r.getId());
+			out.add(new ReservationDto(r.getId(), r.getRef(), r.getGuestId(), names.get(r.getGuestId()), r.getRoomId(),
+					r.getRoomId() == null ? null : numbers.get(r.getRoomId()), r.getRoomType(), r.getCheckIn(), r.getCheckOut(),
+					r.nights(), r.getAdults(), r.getStatus(), r.getChannel(),
+					r.getAddOns().stream().map(BookedAddOn::getAddOnId).toList(), r.getNightlyRate(), f.total(), f.paid(), f.balance(), r.getNote(), r.getCreatedAt()));
+		}
+		return out;
+	}
+
+	private static String blank(String s) {
+		return s == null || s.isBlank() ? null : s.trim();
+	}
+
+}

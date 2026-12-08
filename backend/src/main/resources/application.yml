@@ -1,0 +1,62 @@
+spring:
+  application:
+    name: smartstay-backend
+  datasource:
+    url: jdbc:postgresql://localhost:5442/smartstay
+    username: smartstay
+    password: ${DB_PASSWORD:smartstay}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    locations: classpath:db/migration
+  session:
+    jdbc:
+      initialize-schema: never  # tables come from Flyway (V1)
+    timeout: 8h
+  mail:
+    host: localhost
+    port: 1025  # Mailpit in docker-compose.yml
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  port: 8088  # 8080/8081 are taken by other local projects
+
+management:
+  health:
+    mail:
+      enabled: false  # an SMTP outage must not mark the API as down
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+smartstay:
+  version: '@project.version@'
+  timezone: Africa/Libreville  # "today" for arrivals, check-ins and past-date checks
+  pricing:
+    tax-rate: 0.10             # from the prototype's invoices; to confirm with the client
+  session:
+    secure-cookie: false       # set true when the API is served over HTTPS
+  messaging:
+    from: SmartStay · Auberge Le Philo <no-reply@lephilo.ga>
+    store-body: false          # bodies contain sign-in codes: only kept in dev/test
+    sms:
+      provider: log            # log = write to the application log (no SMS provider yet)
+    email:
+      provider: smtp           # smtp = spring.mail.* (Mailpit locally)
+  payments:
+    mobile-money:
+      provider: sandbox        # sandbox = simulated Airtel/Moov (no money moves); real providers plug in later
+      intent-ttl: 2m           # time the payer has to enter their PIN
+      sweep: true              # settle pending requests in the background
+    sandbox:
+      approve-after: 4s        # simulated PIN entry; phone ending 00 = no funds, 98 = cancelled, 99 = no answer
+      secret: ${SANDBOX_CALLBACK_SECRET:dev-sandbox-secret}

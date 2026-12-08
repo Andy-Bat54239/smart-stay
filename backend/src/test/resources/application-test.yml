@@ -1,0 +1,10 @@
+smartstay:
+  messaging:
+    store-body: true     # tests read sign-in codes from outbound_message
+    email:
+      provider: log
+  payments:
+    mobile-money:
+      sweep: false
+    sandbox:
+      approve-after: 0s
