@@ -82,7 +82,7 @@ Bookings carry `total`, `paid` and `balance` from it. Amounts sent by the client
 | `POST /api/payments/mobile-money` | billing edit; guests for their own bookings | Airtel/Moov push request; optional `Idempotency-Key` header |
 | `GET /api/payments/intents/{id}` | same | poll until `succeeded`, `failed` or `expired` |
 | `POST /api/payments/callback/{provider}` | public, signed | provider callback; no session or CSRF |
-| `GET /api/payments`, `GET /api/billing/reconciliation`, `GET /api/promo-codes` | billing view | ledger, totals by method, active codes |
+| `GET /api/payments`, `GET /api/charges`, `GET /api/billing/reconciliation`, `GET /api/promo-codes` | billing view | ledger, extra charges and discounts (`reservationId` optional), totals by method, active codes |
 
 Mobile money goes through the `MobileMoneyGateway` interface (`payments/`). Each succeeded request becomes exactly
 one payment: settling locks the request row and only acts while it is pending, and `payment.intent_id` is unique.

@@ -175,6 +175,17 @@ class BillingFlowTest extends ApiTestSupport {
 	}
 
 	@Test
+	void chargesCanBeListedByStaffOnly() throws Exception {
+		post(desk, "/charges", "{\"kind\":\"fnb\",\"en\":\"Bar\",\"fr\":\"Bar\",\"amount\":7000}");
+		MvcResult all = mvc.perform(get("/api/charges").cookie(desk)).andReturn();
+		assertThat(all.getResponse().getStatus()).isEqualTo(200);
+		assertThat((List<String>) read(all, "$[*].resId")).contains(resId);
+		MvcResult one = mvc.perform(get("/api/charges?reservationId=" + resId).cookie(desk)).andReturn();
+		assertThat((List<String>) read(one, "$[*].resId")).isNotEmpty().allMatch(resId::equals);
+		assertThat(mvc.perform(get("/api/charges").cookie(session(user(Role.HOUSEKEEPING, false)))).andReturn().getResponse().getStatus()).isEqualTo(403);
+	}
+
+	@Test
 	void newBookingsAreConfirmedToTheGuest() {
 		assertThat(messages.findAll()).anyMatch(m -> guest.getEmail().equals(m.getRecipient()) && m.getTemplate() == Template.BOOKING_CONFIRMATION
 				&& m.getBody().contains("Nadia Ella"));

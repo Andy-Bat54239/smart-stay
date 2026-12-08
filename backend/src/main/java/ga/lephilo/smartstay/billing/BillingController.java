@@ -83,6 +83,12 @@ public class BillingController {
 		return billing.ledger(from, to, method);
 	}
 
+	@GetMapping("/api/charges")
+	@RequiresPermission(module = Module.BILLING)
+	public List<ChargeDto> charges(@RequestParam(required = false) UUID reservationId) {
+		return billing.charges(reservationId);
+	}
+
 	@GetMapping("/api/billing/reconciliation")
 	@RequiresPermission(module = Module.BILLING)
 	public Reconciliation reconciliation(@RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to) {

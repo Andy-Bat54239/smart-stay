@@ -288,6 +288,14 @@ public class BillingService {
 		return new Reconciliation(start, end, byMethod, collected, refunds, deposits, collected - refunds, outstanding, pendingMobileMoney);
 	}
 
+	/** Every extra charge and discount, or one booking's, oldest first (the frontend builds folios from them). */
+	@Transactional(readOnly = true)
+	public List<ChargeDto> charges(UUID reservationId) {
+		access.requireStaff(CurrentUser.require(), Perm.VIEW);
+		List<Charge> list = reservationId == null ? charges.findAll(Sort.by("at")) : charges.findByReservationIdOrderByAt(reservationId);
+		return list.stream().map(ChargeDto::of).toList();
+	}
+
 	@Transactional(readOnly = true)
 	public List<PromoDto> promoCodes() {
 		access.requireStaff(CurrentUser.require(), Perm.VIEW);
