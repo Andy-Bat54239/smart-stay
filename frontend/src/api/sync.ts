@@ -6,7 +6,7 @@ import type { Guest } from '@/data/seed';
 import { MODULES, type AuditEntry, type Module, type Perm } from '@/data/seed2';
 import type { Action, StoreData } from '@/data/store';
 import { api, ApiError } from './client';
-import { isoDay, stubGuest, toActivity, toAudit, toCharge, toGuest, toPayment, toReservation, toRoom, toStaff } from './mappers';
+import { isoDay, stubGuest, stubRoom, toActivity, toAudit, toCharge, toGuest, toPayment, toReservation, toRoom, toStaff } from './mappers';
 import type { ActivityDto, AuditDto, ChargeDto, GuestDto, Page, PaymentDto, ReservationDto, RoomDto, StaffDto } from './types';
 
 const ROLES: Role[] = ['guest', 'receptionist', 'housekeeping', 'finance', 'manager', 'admin'];
@@ -50,8 +50,13 @@ export async function loadCore(session: Session): Promise<StoreData> {
     }
   }
 
+  // Without the room list (guests), rooms known from our own bookings, so "room 202" still shows.
+  const roomList = rooms
+    ? rooms.map(toRoom)
+    : [...new Map(res.filter((r) => r.roomId).map((r) => [r.roomId!, stubRoom(r)])).values()];
+
   return {
-    rooms: (rooms ?? []).map(toRoom),
+    rooms: roomList,
     guests: guestList,
     reservations: res,
     charges: (charges ?? []).map(toCharge),

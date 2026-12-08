@@ -89,3 +89,18 @@ export const toActivity = (a: ActivityDto): ActivityItem => ({ ...a, at: new Dat
 
 /** A name-only guest for bookings whose guest record the role can't read (housekeeping, a guest's own view). */
 export const stubGuest = (id: string, name: string): Guest => ({ id, name, email: '', phone: '', nationality: '', loyalty: 0, stays: 0, preferences: [] });
+
+/**
+ * A number-only room for a booking whose room this role can't read (a guest's own stay): enough for
+ * pages that show "room 202", not for room status.
+ */
+export const stubRoom = (r: Reservation): Room => ({
+  id: r.roomId!,
+  number: r.roomNumber ?? '—',
+  type: r.roomType,
+  floor: Number(r.roomNumber?.[0]) || 0,
+  price: r.nightlyRate ?? 0,
+  capacity: r.adults,
+  status: r.status === 'checked-in' ? 'occupied' : 'reserved',
+  amenities: [],
+});
