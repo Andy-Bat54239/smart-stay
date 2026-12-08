@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { format } from 'date-fns';
 import { AnimatePresence, motion } from 'motion/react';
-import { BedDouble, Check, CreditCard, Landmark, Minus, Plus, Smartphone, Sparkles, Wallet } from 'lucide-react';
+import { BedDouble, Check, CreditCard, Landmark, Loader2, Minus, Plus, Smartphone, Sparkles, Wallet, XCircle } from 'lucide-react';
+import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { useAI } from './ai/AIContext';
 import { Dialog, DialogContent } from './ui/dialog';
@@ -9,7 +10,14 @@ import { Button } from './ui/button';
 import { Badge } from './ui/badge';
 import { useLanguage } from '@/context/LanguageContext';
 import { useSession } from '@/context/SessionContext';
-import { availableRooms, quote, suggestRooms, useStore } from '@/data/store';
+import { quote, suggestRooms, useStore } from '@/data/store';
+import { useTypeAvailability } from '@/data/availability';
+import { api } from '@/api/client';
+import { PAY_FAILURES, useApiError } from '@/api/errors';
+import { toReservation } from '@/api/mappers';
+import { apiMode } from '@/api/mode';
+import { requestMobileMoney, useIntent } from '@/api/payments';
+import type { IntentDto, ReservationDto } from '@/api/types';
 import { ADD_ONS, ROOM_TYPE_INFO, TAX_RATE, type PayMethod, type Reservation, type RoomType } from '@/data/seed';
 import { cn, dayOffset, fcfa, fmtDate, nights } from '@/lib/utils';
 
@@ -42,15 +50,20 @@ export function BookingWizard() {
   const [addOns, setAddOns] = useState<string[]>(['shuttle']);
   const [pay, setPay] = useState<PayMethod>('airtel');
   const [done, setDone] = useState<Reservation | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [requested, setRequested] = useState<IntentDto | null>(null);
+  const [payNote, setPayNote] = useState<{ en: string; fr: string } | null>(null);
+  const fail = useApiError();
+  const navigate = useNavigate();
+  const intent = useIntent(requested, () => store.reload());
 
   const from = new Date(checkIn + 'T00:00');
   const to = new Date(checkOut + 'T00:00');
   const n = nights(from, to);
   const validDates = n > 0;
 
-  const free = useMemo(() => (validDates ? availableRooms(store.rooms, store.reservations, from, to) : []), [checkIn, checkOut, store.rooms, store.reservations]); // eslint-disable-line
-  const freeByType = (tp: RoomType) => free.filter((r) => r.type === tp && r.capacity >= adults);
-  const nightly = store.rooms.find((r) => r.id === roomId)?.price ?? store.rooms.find((r) => r.type === type)!.price;
+  const avail = useTypeAvailability(from, to, adults);
+  const nightly = store.rooms.find((r) => r.id === roomId)?.price ?? avail[type].price ?? 0;
   const q = quote(nightly, n, adults, addOns);
 
   const draft: Reservation = {
@@ -75,9 +88,57 @@ export function BookingWizard() {
     setRoomId(null);
     setGuestId(session?.guestId ?? '');
     setNewGuest({ name: '', phone: '', email: '' });
+    setRequested(null);
+    setPayNote(null);
+  };
+
+  /** API mode: the server creates the booking (and its ref); Airtel/Moov then gets a 30% deposit request. */
+  const confirmApi = async () => {
+    if (!session) {
+      toast(t('Sign in or create an account to book.', 'Connectez-vous ou créez un compte pour réserver.'));
+      setBookingOpen(false);
+      navigate('/login');
+      return;
+    }
+    setBusy(true);
+    try {
+      const existing = staff && guestId ? store.guest(guestId) : undefined;
+      const dto = await api<ReservationDto>('/reservations', {
+        method: 'POST',
+        body: {
+          guestId: staff ? guestId || undefined : undefined,
+          guest: staff && !guestId ? { name: newGuest.name.trim() || 'Walk-in guest', email: newGuest.email || undefined, phone: newGuest.phone || undefined } : undefined,
+          roomType: type,
+          roomId: staff ? roomId ?? undefined : undefined,
+          checkIn,
+          checkOut,
+          adults,
+          channel: staff ? 'walk-in' : 'direct',
+          addOns,
+        },
+      });
+      const res = toReservation(dto);
+      setDone(res);
+      toast.success(t(`Booking ${res.ref} created`, `Réservation ${res.ref} créée`));
+      store.reload();
+      if (pay === 'airtel' || pay === 'moov') {
+        const phone = staff ? (existing?.phone || newGuest.phone) : session.phone || store.guest(session.guestId ?? '')?.phone;
+        try {
+          setRequested(await requestMobileMoney({ reservationId: res.id, method: pay, amount: Math.round((res.total ?? q.total) * 0.3), kind: 'deposit', phone: phone || undefined }));
+        } catch (err) {
+          setPayNote({ en: 'The booking is saved, but the payment request could not be sent. Take the deposit from Billing.', fr: 'La réservation est enregistrée, mais la demande de paiement n’a pas pu être envoyée. Encaissez l’acompte depuis la facturation.' });
+          fail(err);
+        }
+      }
+    } catch (err) {
+      fail(err);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const confirm = () => {
+    if (apiMode) return void confirmApi();
     let gid = guestId;
     let guest;
     if (!gid) {
@@ -122,10 +183,20 @@ export function BookingWizard() {
             <p className="mt-4 font-mono text-2xl font-semibold text-ink">{done.ref}</p>
             <p className="mt-1 text-sm text-muted">
               {fmtDate(done.checkIn, lang, 'EEE d MMM')} → {fmtDate(done.checkOut, lang, 'EEE d MMM')} · {done.roomType}
-              {done.roomId ? ` · ${t('Room', 'Chambre')} ${store.room(done.roomId)?.number}` : ''}
+              {done.roomId ? ` · ${t('Room', 'Chambre')} ${done.roomNumber ?? store.room(done.roomId)?.number}` : ''}
             </p>
             <p className="mt-4 text-sm text-foreground">
-              {pay === 'airtel' || pay === 'moov'
+              {apiMode && intent ? (
+                intent.status === 'pending' ? (
+                  <span className="inline-flex items-center gap-2"><Loader2 className="size-4 animate-spin text-muted" />{t(`Deposit of ${fcfa(intent.amount)} requested on ${intent.phoneHint} — waiting for approval…`, `Acompte de ${fcfa(intent.amount)} demandé au ${intent.phoneHint} — en attente de validation…`)}</span>
+                ) : intent.status === 'succeeded' ? (
+                  <span className="inline-flex items-center gap-2 font-semibold text-ok"><Check className="size-4" />{t(`Deposit of ${fcfa(intent.amount)} received.`, `Acompte de ${fcfa(intent.amount)} reçu.`)}</span>
+                ) : (
+                  <span className="inline-flex items-center gap-2 text-bad"><XCircle className="size-4" />{t('Deposit not paid', 'Acompte non payé')}{intent.failureReason && PAY_FAILURES[intent.failureReason] ? ` — ${t(PAY_FAILURES[intent.failureReason].en, PAY_FAILURES[intent.failureReason].fr)}` : ''}. {t('The booking is kept.', 'La réservation est conservée.')}</span>
+                )
+              ) : apiMode && payNote ? (
+                t(payNote.en, payNote.fr)
+              ) : pay === 'airtel' || pay === 'moov'
                 ? t('A payment request was sent to the guest’s phone.', 'Une demande de paiement a été envoyée sur le téléphone du client.')
                 : t('Confirmation sent by email and SMS.', 'Confirmation envoyée par email et SMS.')}
             </p>
@@ -175,8 +246,7 @@ export function BookingWizard() {
                         <p className="mb-2 text-xs font-semibold text-muted">{t('Room type', 'Type de chambre')} · {n} {t('night(s)', 'nuit(s)')}</p>
                         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                           {(Object.keys(ROOM_TYPE_INFO) as RoomType[]).map((tp) => {
-                            const left = freeByType(tp).length;
-                            const price = store.rooms.find((r) => r.type === tp)!.price;
+                            const { left, price } = avail[tp];
                             const disabled = left === 0;
                             return (
                               <button
@@ -189,7 +259,7 @@ export function BookingWizard() {
                                   <span className="font-bold text-foreground">{tp}</span>
                                   <span className="size-2.5 rounded-full" style={{ background: ROOM_TYPE_INFO[tp].color }} />
                                 </div>
-                                <div className="mt-1 text-xs text-muted tabular">{fcfa(price)} / {t('night', 'nuit')}</div>
+                                <div className="mt-1 text-xs text-muted tabular">{price === undefined ? '…' : fcfa(price)} / {t('night', 'nuit')}</div>
                                 <div className={cn('mt-2 text-[11px] font-semibold', left <= 1 ? 'text-warn' : 'text-ok')}>
                                   {disabled ? (ROOM_TYPE_INFO[tp].capacity < adults ? t(`Max ${ROOM_TYPE_INFO[tp].capacity} guest(s)`, `${ROOM_TYPE_INFO[tp].capacity} pers. max`) : t('Sold out', 'Complet')) : `${left} ${t('left', 'libre(s)')}`}
                                 </div>
@@ -321,11 +391,11 @@ export function BookingWizard() {
               <div className="flex gap-2">
                 {step > 0 && <Button variant="ghost" onClick={() => setStep(step - 1)}>{t('Back', 'Retour')}</Button>}
                 {step < 2 ? (
-                  <Button onClick={() => setStep(step + 1)} disabled={!validDates || freeByType(type).length === 0 || (step === 1 && !guestValid && session?.role !== 'guest')}>
+                  <Button onClick={() => setStep(step + 1)} disabled={!validDates || avail[type].left === 0 || (step === 1 && !guestValid && session?.role !== 'guest')}>
                     {t('Continue', 'Continuer')}
                   </Button>
                 ) : (
-                  <Button variant="gold" onClick={confirm}>{t('Confirm booking', 'Confirmer')}</Button>
+                  <Button variant="gold" onClick={confirm} disabled={busy}>{busy ? t('Booking…', 'Réservation…') : t('Confirm booking', 'Confirmer')}</Button>
                 )}
               </div>
             </div>
