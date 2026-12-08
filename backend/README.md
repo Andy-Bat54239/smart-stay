@@ -103,10 +103,39 @@ Sandbox callbacks are signed: header `X-Sandbox-Signature` = hex HMAC-SHA256 of 
 `smartstay.payments.sandbox.secret`. Body: `{"providerRef":"…","status":"succeeded|failed","reason":"…","operatorRef":"…"}`.
 A real provider's callbacks need a public URL, so testing one locally will need a tunnel.
 
-Guests get a booking confirmation and a receipt for each payment (email, else SMS), sent after the change
-commits; a failed send never undoes it. The language is the guest's account language, or French without an account.
+Guests get a booking confirmation and a receipt for each payment, sent once after the change commits, on the
+first channel (email, SMS, WhatsApp) their contact preferences allow and they have details for; a failed send
+never undoes the change. The language is the guest's account language, or French without an account.
 
 In dev, `DevBillingSeeder` adds the frontend's demo payments and charges to bookings LP-4810…LP-4825.
+
+## Notifications and live updates
+
+| Endpoint | Who | Notes |
+|---|---|---|
+| `GET /api/events` | signed in | Server-Sent Events: `ready`, `change` (`{topics}`), `notice` (`{notice, mine}`), a comment every 25 s |
+| `GET /api/notices` | signed in | notices for my role (or me), last 30 days, newest first, with `read` per person |
+| `POST /api/notices/{id}/read`, `POST /api/notices/read-all` | signed in | |
+| `GET`/`PUT /api/me/notification-prefs` | guests | `{booking, reminders, promos} × {email, sms, whatsapp}` |
+| `GET`/`PUT /api/guests/{id}/notification-prefs` | guests view / edit (staff) | same; audited |
+| `GET /api/messaging/status` | notifications view (staff) | provider per channel, sent/failed in 30 days, open live streams |
+| `GET /api/messages` | notifications edit (staff) | messages sent, `guestId`/`channel` filters, paged; sign-in codes never shown |
+
+Live updates: services call `Live.changed(Topic…)` inside the change's transaction; after the commit
+`LiveHub` sends each open stream the topics its role can view (guests also get `reservations` and `billing`
+for their own data). Pages then reload through the normal endpoints, so the stream carries no data a role
+couldn't read. Notices (`NoticeService.post`) are pushed the same way to the roles they're for. An open stream
+keeps the session alive (it is a request), so an idle tab stays signed in until it is closed or the 8 h session ends.
+
+Notices posted today: web bookings and guest cancellations (front desk), check-ins (manager), check-outs (room to
+clean, housekeeping), room ready / back in service (front desk), maintenance (front desk and housekeeping,
+urgent), mobile-money requests that failed or expired (front desk and finance), gateway payments received
+(finance), accounts locked after 5 wrong passwords (admins, urgent).
+
+Contact preferences: unset pairs default to booking messages on every channel, reminders by SMS and WhatsApp,
+offers by email. Offers also need marketing consent: saving any offer channel on gives it, all off withdraws it.
+WhatsApp goes through `WhatsappSender`; `smartstay.messaging.whatsapp.provider: log` (the default) only writes it
+to the log.
 
 ## Test
 
@@ -121,7 +150,8 @@ Tests run against a real PostgreSQL 18 started by Testcontainers, so Docker must
 
 - Schema changes are Flyway migrations in `src/main/resources/db/migration` (`V<n>__<name>.sql`); Hibernate only validates (`ddl-auto: validate`).
 - Errors are RFC 9457 problems with a stable `code` property (`ApiException`, `ApiExceptionHandler`); the frontend maps `code` to EN/FR text.
-- Code is organised by module under `ga.lephilo.smartstay` (`common`, `meta`, `auth`, `access`, `audit`, `messaging`, `guests`, then `rooms`, `reservations`, `billing`, `payments`).
+- Code is organised by module under `ga.lephilo.smartstay` (`common`, `meta`, `auth`, `access`, `audit`, `messaging`, `events`, `notifications`, `guests`, then `rooms`, `reservations`, `billing`, `payments`).
+- A change other pages show calls `Live.changed(...)` (and `NoticeService.post(...)` if someone should be told) inside its transaction.
 - Enums implement `WireEnum`: JSON and query parameters use the frontend's lower-case values (`checked-in`, `guest-data`); the database stores the enum name.
 - Record changes in the audit log with `AuditService.record(...)` inside the same transaction as the change. Methods that must save a failed attempt (wrong password, wrong code) use `@Transactional(noRollbackFor = ApiException.class)`.
 - SMS and email go through `NotificationService` with EN/FR `Template`s; providers are chosen with `smartstay.messaging.sms.provider` / `email.provider`.

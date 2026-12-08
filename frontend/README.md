@@ -34,8 +34,11 @@ In API mode:
   `false` (and shows the server's message) when the API refuses a change.
 - Airtel and Moov payments send a push request and follow it until the payer answers (billing page and the 30 %
   deposit in the booking wizard). Availability and prices come from the public `/api/availability`.
+- Pages follow `/api/events` (`src/api/live.ts`): when someone else changes data the store reloads, and new
+  notices for the user pop up as toasts. The notification centre, guests' contact preferences, the messages
+  sent to a guest and the channel status come from the API.
 - Still on demo data, because the backend has no module for them yet: housekeeping stock and lost & found,
-  notifications, broadcasts and rules, reports, forecasting, the assistant, the security page's sessions list,
+  broadcasts and automation rules, reports, forecasting, the assistant, the security page's sessions list,
   access requests and settings. Invoice email, split-bill payment links, tax editing and goodwill points say
   they are not available yet.
 
