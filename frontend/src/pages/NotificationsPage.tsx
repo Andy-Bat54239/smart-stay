@@ -119,7 +119,9 @@ function Composer() {
   const done = (b: Pick<Broadcast, 'status' | 'sent' | 'scheduledAt'>) => {
     toast.success(b.status === 'scheduled'
       ? t(`Scheduled for ${fmtDate(b.scheduledAt!, 'en', 'd MMM HH:mm')}`, `Programmée pour le ${fmtDate(b.scheduledAt!, 'fr', 'd MMM HH:mm')}`)
-      : t(`Sent to ${b.sent} recipient(s)`, `Envoyée à ${b.sent} destinataire(s)`));
+      : b.status === 'sending'
+        ? t(`Sending to ${b.sent} recipient(s)…`, `Envoi à ${b.sent} destinataire(s)…`)
+        : t(`Sent to ${b.sent} recipient(s)`, `Envoyée à ${b.sent} destinataire(s)`));
     setF(blank);
   };
   const send = async () => {
@@ -217,7 +219,7 @@ function Composer() {
                   <td className={td}><div className="flex gap-1">{b.channels.length ? b.channels.map((c) => <Badge key={c} tone="neutral">{c}</Badge>) : <Badge tone="neutral">{t('in-app', 'in-app')}</Badge>}</div></td>
                   <td className={cn(td, 'text-muted')}>{audienceText(b.audience)}</td>
                   <td className={td}><Badge tone={STATUS_TONE[b.status]}>{t(STATUS_TEXT[b.status].en, STATUS_TEXT[b.status].fr)}</Badge></td>
-                  <td className={cn(td, 'text-right tabular')}>{b.status === 'sent' ? b.sent : '—'}</td>
+                  <td className={cn(td, 'text-right tabular')}>{b.status === 'sent' || b.status === 'sending' ? b.sent : '—'}</td>
                   <td className={cn(td, 'text-right tabular')}>{b.status === 'sent' ? <>{b.delivered}{b.failed > 0 && <span className="block text-[11px] text-bad">{t(`${b.failed} failed`, `${b.failed} en échec`)}</span>}</> : '—'}</td>
                   <td className={cn(td, 'text-right')}>{b.status === 'scheduled' && <Button size="sm" variant="ghost" onClick={() => cancel(b)}>{t('Cancel', 'Annuler')}</Button>}</td>
                 </tr>
