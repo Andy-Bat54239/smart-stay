@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router';
 import * as Popover from '@radix-ui/react-popover';
 import { AnimatePresence, motion } from 'motion/react';
 import { Bell, ChevronsLeft, ChevronsRight, LogOut, Menu, Moon, Search, Sparkles, Sun, X, Check } from 'lucide-react';
+import { apiMode } from '@/api/mode';
 import { useLanguage } from '@/context/LanguageContext';
 import { ROLE_LABEL, ROLE_PROFILES, useSession, type Role } from '@/context/SessionContext';
 import { useTheme } from '@/context/ThemeContext';
@@ -127,6 +128,10 @@ function RoleSwitcher() {
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content align="end" sideOffset={8} className="z-50 w-64 rounded-2xl border bg-surface p-2 shadow-pop animate-in fade-in-0 zoom-in-95">
+          {apiMode ? (
+            <div className="px-3 pb-2 pt-1 text-[11px] text-muted">{session.email}</div>
+          ) : (
+          <>
           <div className="px-3 pb-2 pt-1 text-[10px] font-bold uppercase tracking-wider text-muted">{t('Demo: view as', 'Démo : voir en tant que')}</div>
           {(Object.keys(ROLE_PROFILES) as Role[]).map((r) => (
             <Popover.Close key={r} asChild>
@@ -137,6 +142,8 @@ function RoleSwitcher() {
               </button>
             </Popover.Close>
           ))}
+          </>
+          )}
           <div className="my-1.5 border-t" />
           <button onClick={() => { signOut(); navigate('/login'); }} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] text-bad hover:bg-bad-soft">
             <LogOut className="size-4" /> {t('Sign out', 'Se déconnecter')}
