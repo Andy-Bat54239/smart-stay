@@ -1,4 +1,8 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { api, onSessionLost } from '@/api/client';
+import { apiMode } from '@/api/mode';
+import type { MeDto } from '@/api/types';
+import type { Module, Perm } from '@/data/seed2';
 
 export type Role = 'guest' | 'receptionist' | 'housekeeping' | 'finance' | 'manager' | 'admin';
 
@@ -7,7 +11,22 @@ export interface Session {
   name: string;
   email: string;
   guestId?: string;
+  /** API mode: the signed-in account and its row of the permission matrix. */
+  id?: string;
+  phone?: string;
+  permissions?: Partial<Record<Module, Perm>>;
 }
+
+/** The API's signed-in user as a session. */
+export const fromMe = (me: MeDto): Session => ({
+  role: me.role,
+  name: me.name,
+  email: me.email,
+  guestId: me.guestId ?? undefined,
+  id: me.id,
+  phone: me.phone ?? undefined,
+  permissions: me.permissions,
+});
 
 export const ROLE_PROFILES: Record<Role, Session> = {
   guest: { role: 'guest', name: 'Jean Amvam', email: 'client@lephilo.ga', guestId: 'G001' },
@@ -29,6 +48,9 @@ export const ROLE_LABEL: Record<Role, { en: string; fr: string }> = {
 
 interface Ctx {
   session: Session | null;
+  /** False while API mode is still asking the server who is signed in. */
+  ready: boolean;
+  /** Mock mode only: become one of the demo profiles. */
   signIn: (role: Role) => void;
   signInAs: (s: Session) => void;
   signOut: () => void;
@@ -37,6 +59,7 @@ interface Ctx {
 const SessionContext = createContext<Ctx | null>(null);
 
 function read(): Session | null {
+  if (apiMode) return null;
   try {
     const r = localStorage.getItem('smartstay_role') as Role | null;
     return r && ROLE_PROFILES[r] ? ROLE_PROFILES[r] : null;
@@ -47,25 +70,45 @@ function read(): Session | null {
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(read);
+  const [ready, setReady] = useState(!apiMode);
+
+  useEffect(() => {
+    if (!apiMode) return;
+    onSessionLost(() => setSession(null));
+    api<MeDto>('/auth/me')
+      .then((me) => setSession(fromMe(me)))
+      .catch(() => setSession(null))
+      .finally(() => setReady(true));
+    return () => onSessionLost(null);
+  }, []);
+
   const signIn = (role: Role) => {
+    if (apiMode) return; // real accounts only
     try {
       localStorage.setItem('smartstay_role', role);
     } catch {}
     setSession(ROLE_PROFILES[role]);
   };
   const signInAs = (s: Session) => {
-    try {
-      localStorage.setItem('smartstay_role', s.role);
-    } catch {}
+    if (!apiMode) {
+      try {
+        localStorage.setItem('smartstay_role', s.role);
+      } catch {}
+    }
     setSession(s);
   };
   const signOut = () => {
+    if (apiMode) {
+      setSession(null);
+      api('/auth/logout', { method: 'POST' }).catch(() => {});
+      return;
+    }
     try {
       localStorage.removeItem('smartstay_role');
     } catch {}
     setSession(null);
   };
-  return <SessionContext.Provider value={{ session, signIn, signInAs, signOut }}>{children}</SessionContext.Provider>;
+  return <SessionContext.Provider value={{ session, ready, signIn, signInAs, signOut }}>{children}</SessionContext.Provider>;
 }
 
 export function useSession() {

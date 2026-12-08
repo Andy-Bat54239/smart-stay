@@ -41,9 +41,10 @@ function Root() {
 }
 
 function RequireAuth() {
-  const { session } = useSession();
+  const { session, ready } = useSession();
   const { permissions } = useStore();
   const location = useLocation();
+  if (!ready) return null; // API mode: still asking the server who is signed in
   if (!session) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   const item = NAV.find((n) => location.pathname.startsWith(n.to));
   if (item && !canSee(permissions, session.role, item)) return <Navigate to="/dashboard" replace />;
