@@ -14,6 +14,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
@@ -42,6 +43,7 @@ import ga.lephilo.smartstay.reservations.ReservationDtos.ReservationDto;
 import ga.lephilo.smartstay.rooms.Room;
 import ga.lephilo.smartstay.rooms.RoomRepository;
 import ga.lephilo.smartstay.rooms.RoomStatus;
+import ga.lephilo.smartstay.rooms.RoomStatusChanged;
 
 /**
  * Bookings: creation, room assignment and the status flow
@@ -73,10 +75,13 @@ public class ReservationService {
 	private final GuestNotifier notifier;
 	private final Live live;
 	private final NoticeService notices;
+	private final ApplicationEventPublisher events;
 
 	public ReservationService(ReservationRepository reservations, RoomRepository rooms, GuestRepository guests, AddOnRepository addOns,
 			AvailabilityService availability, ActivityService activity, AuditService audit, HotelClock clock,
-			ReservationAccess access, FolioService folios, GuestNotifier notifier, Live live, NoticeService notices) {
+			ReservationAccess access, FolioService folios, GuestNotifier notifier, Live live, NoticeService notices,
+			ApplicationEventPublisher events) {
+		this.events = events;
 		this.live = live;
 		this.notices = notices;
 		this.access = access;
@@ -234,7 +239,9 @@ public class ReservationService {
 			}
 			room.setStatus(RoomStatus.OCCUPIED);
 			if (old != null) {
+				RoomStatus was = old.getStatus();
 				old.setStatus(RoomStatus.DIRTY);
+				events.publishEvent(new RoomStatusChanged(old.getId(), was, RoomStatus.DIRTY));
 			}
 		}
 		else if (r.coversNight(today)) {
@@ -307,7 +314,9 @@ public class ReservationService {
 			}
 			case CHECKED_OUT -> {
 				if (room != null) {
+					RoomStatus was = room.getStatus();
 					room.setStatus(RoomStatus.DIRTY);
+					events.publishEvent(new RoomStatusChanged(room.getId(), was, RoomStatus.DIRTY));
 					notices.post(NoticeKind.HOUSEKEEPING, NoticeService.HOUSEKEEPING,
 							"Room " + room.getNumber() + " to clean: " + name + " checked out",
 							"Chambre " + room.getNumber() + " à nettoyer : " + name + " est parti(e)");

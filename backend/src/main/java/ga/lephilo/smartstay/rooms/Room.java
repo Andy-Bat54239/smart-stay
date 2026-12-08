@@ -38,6 +38,8 @@ public class Room {
 	private List<String> amenities = new ArrayList<>();
 	private String viewEn;
 	private String viewFr;
+	/** Why the room is out of order; cleared when it leaves maintenance. */
+	private String maintenanceNote;
 
 	protected Room() {
 	}
@@ -70,4 +72,6 @@ public class Room {
 	public List<String> getAmenities() { return amenities; }
 	public String getViewEn() { return viewEn; }
 	public String getViewFr() { return viewFr; }
+	public String getMaintenanceNote() { return maintenanceNote; }
+	public void setMaintenanceNote(String maintenanceNote) { this.maintenanceNote = maintenanceNote; }
 }
