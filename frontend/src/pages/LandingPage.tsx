@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useSession } from '@/context/SessionContext';
-import { availableRooms, useStore } from '@/data/store';
+import { useTypeAvailability } from '@/data/availability';
 import { PACKAGES, type RoomType } from '@/data/seed';
 import { useAI } from '@/components/ai/AIContext';
 import { Button } from '@/components/ui/button';
@@ -98,7 +98,6 @@ function NavBar() {
 
 function AvailabilityBar() {
   const { t } = useLanguage();
-  const { rooms, reservations } = useStore();
   const { setBookingOpen, ask } = useAI();
   const [ci, setCi] = useState(iso(dayOffset(1)));
   const [co, setCo] = useState(iso(dayOffset(3)));
@@ -108,7 +107,7 @@ function AvailabilityBar() {
   const from = new Date(ci + 'T00:00');
   const to = new Date(co + 'T00:00');
   const n = nights(from, to);
-  const free = n > 0 ? availableRooms(rooms, reservations, from, to).filter((r) => r.capacity >= guests) : [];
+  const avail = useTypeAvailability(from, to, guests);
   const types: RoomType[] = ['Solo', 'Duo', 'VIP', 'Standard'];
 
   return (
@@ -138,15 +137,14 @@ function AvailabilityBar() {
         <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} className="overflow-hidden">
           <div className="grid gap-2 px-1 pb-1 pt-2 sm:grid-cols-4">
             {types.map((tp) => {
-              const left = free.filter((r) => r.type === tp).length;
-              const price = rooms.find((r) => r.type === tp)!.price;
+              const { left, price } = avail[tp];
               return (
                 <button key={tp} disabled={!left} onClick={() => setBookingOpen(true)} className="rounded-2xl bg-surface px-4 py-3 text-left transition-transform hover:-translate-y-0.5 disabled:opacity-50">
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-foreground">{tp}</span>
                     <span className={cn('text-[11px] font-semibold', !left ? 'text-bad' : left <= 1 ? 'text-warn' : 'text-ok')}>{left ? `${left} ${t('left', 'libre(s)')}` : t('Full', 'Complet')}</span>
                   </div>
-                  <div className="mt-1 text-xs text-muted tabular">{fcfa(price * n)} · {n} {t('nights', 'nuits')}</div>
+                  <div className="mt-1 text-xs text-muted tabular">{price === undefined ? '…' : fcfa(price * n)} · {n} {t('nights', 'nuits')}</div>
                 </button>
               );
             })}
