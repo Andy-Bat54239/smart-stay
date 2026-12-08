@@ -5,7 +5,11 @@ import { OTPInput, type SlotProps } from 'input-otp';
 import { ArrowLeft, Eye, EyeOff, Lock, Mail, ShieldCheck, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLanguage } from '@/context/LanguageContext';
-import { ROLE_LABEL, ROLE_PROFILES, useSession, type Role } from '@/context/SessionContext';
+import { fromMe, ROLE_LABEL, ROLE_PROFILES, useSession, type Role } from '@/context/SessionContext';
+import { api, ApiError } from '@/api/client';
+import { useApiError } from '@/api/errors';
+import { apiMode } from '@/api/mode';
+import type { CodeSentDto, LoginDto, MeDto } from '@/api/types';
 import { Button } from '@/components/ui/button';
 import { Avatar, Segmented } from '@/components/ui/misc';
 import { Wordmark } from '@/components/Logo';
@@ -25,15 +29,17 @@ function Slot(p: SlotProps) {
 
 export default function LoginPage() {
   const { t } = useLanguage();
-  const { signIn } = useSession();
+  const { signIn, signInAs } = useSession();
+  const fail = useApiError();
   const navigate = useNavigate();
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from ?? '/dashboard';
 
   const [mode, setMode] = useState<'guest' | 'staff'>('guest');
   const [role, setRole] = useState<Role>('receptionist');
-  const [email, setEmail] = useState(ROLE_PROFILES.guest.email);
-  const [pw, setPw] = useState('demo-password');
+  const [email, setEmail] = useState(apiMode ? '' : ROLE_PROFILES.guest.email);
+  const [pw, setPw] = useState(apiMode ? '' : 'demo-password');
+  const [challenge, setChallenge] = useState<CodeSentDto | null>(null);
   const [show, setShow] = useState(false);
   const [step, setStep] = useState<'creds' | 'mfa'>('creds');
   const [otp, setOtp] = useState('');
@@ -43,7 +49,14 @@ export default function LoginPage() {
   const switchMode = (m: 'guest' | 'staff') => {
     setMode(m);
     setStep('creds');
-    setEmail(m === 'guest' ? ROLE_PROFILES.guest.email : ROLE_PROFILES[role].email);
+    if (!apiMode) setEmail(m === 'guest' ? ROLE_PROFILES.guest.email : ROLE_PROFILES[role].email);
+  };
+
+  /** API mode: the server signed us in. */
+  const welcome = (me: MeDto) => {
+    signInAs(fromMe(me));
+    toast.success(t(`Welcome, ${me.name.split(' ')[0]}!`, `Bienvenue, ${me.name.split(' ')[0]} !`));
+    navigate(from, { replace: true });
   };
 
   const finish = async (r: Role) => {
@@ -61,6 +74,22 @@ export default function LoginPage() {
       toast.error(t('Enter your password', 'Saisissez votre mot de passe'));
       return;
     }
+    if (apiMode) {
+      setBusy(true);
+      try {
+        const res = await api<LoginDto>('/auth/login', { method: 'POST', body: { email: email.trim(), password: pw } });
+        if (res.status === 'signed-in') return welcome(res.user);
+        setChallenge(res.challenge);
+        setOtp('');
+        setStep('mfa');
+      } catch (err) {
+        if (err instanceof ApiError && err.code === 'invalid-credentials') setAttempts((a) => a + 1);
+        fail(err);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     if (mode === 'guest') return finish('guest');
     setBusy(true);
     await sleep(500);
@@ -70,7 +99,29 @@ export default function LoginPage() {
 
   const verify = async (code: string) => {
     if (code.length < 6) return;
-    await finish(role);
+    if (!apiMode) return finish(role);
+    if (!challenge || busy) return;
+    setBusy(true);
+    try {
+      welcome(await api<MeDto>('/auth/mfa', { method: 'POST', body: { challengeId: challenge.challengeId, code } }));
+    } catch (err) {
+      setOtp('');
+      fail(err);
+      if (err instanceof ApiError && (err.code === 'code-expired' || err.code === 'too-many-attempts')) setStep('creds');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resend = async () => {
+    if (!challenge) return;
+    try {
+      setChallenge(await api<CodeSentDto>('/auth/resend', { method: 'POST', body: { challengeId: challenge.challengeId } }));
+      setOtp('');
+      toast.success(t('New code sent', 'Nouveau code envoyé'));
+    } catch (err) {
+      fail(err);
+    }
   };
 
   return (
@@ -131,7 +182,7 @@ export default function LoginPage() {
                     ]}
                   />
 
-                  {mode === 'staff' && (
+                  {mode === 'staff' && !apiMode && (
                     <div className="mt-5">
                       <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-muted">{t('Demo account', 'Compte de démo')}</p>
                       <div className="flex flex-wrap gap-1.5">
@@ -160,7 +211,7 @@ export default function LoginPage() {
                     <label className="block">
                       <span className="flex justify-between text-xs font-semibold text-muted">
                         {t('Password', 'Mot de passe')}
-                        <button type="button" onClick={() => toast(t('A reset link was sent to your email.', 'Un lien de réinitialisation a été envoyé.'))} className="font-semibold text-gold-600 hover:underline dark:text-gold-300">{t('Forgot?', 'Oublié ?')}</button>
+                        <button type="button" onClick={() => toast(apiMode ? t('Password reset isn’t available yet — please contact the reception.', 'La réinitialisation n’est pas encore disponible — contactez la réception.') : t('A reset link was sent to your email.', 'Un lien de réinitialisation a été envoyé.'))} className="font-semibold text-gold-600 hover:underline dark:text-gold-300">{t('Forgot?', 'Oublié ?')}</button>
                       </span>
                       <div className="mt-1 flex h-11 items-center gap-2.5 rounded-xl border bg-surface px-3 focus-within:border-gold-500 focus-within:ring-2 focus-within:ring-gold-500/20">
                         <Lock className="size-4 text-muted" />
@@ -178,12 +229,14 @@ export default function LoginPage() {
 
                   {mode === 'guest' && (
                     <>
+                      {!apiMode && <>
                       <div className="my-5 flex items-center gap-3 text-[11px] text-muted"><div className="h-px flex-1 bg-line-strong" />{t('or', 'ou')}<div className="h-px flex-1 bg-line-strong" /></div>
                       <div className="grid grid-cols-2 gap-2">
                         {['Google', 'Facebook'].map((p) => (
                           <Button key={p} variant="outline" onClick={() => finish('guest')}>{p}</Button>
                         ))}
                       </div>
+                      </>}
                       <p className="mt-6 text-center text-xs text-muted">
                         {t('New here?', 'Nouveau ?')}{' '}
                         <Link to="/register" className="font-semibold text-gold-600 hover:underline dark:text-gold-300">
@@ -198,7 +251,13 @@ export default function LoginPage() {
                 <motion.div key="mfa" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}>
                   <div className="grid size-12 place-items-center rounded-2xl bg-accent-soft text-ink"><ShieldCheck className="size-6" /></div>
                   <h1 className="mt-5 font-display text-3xl font-semibold text-ink">{t('Two-step verification', 'Vérification en deux étapes')}</h1>
-                  <p className="mt-2 text-sm text-muted">{t('Enter the 6-digit code sent by SMS to the phone ending in •• 80.', 'Saisissez le code à 6 chiffres envoyé par SMS au numéro se terminant par •• 80.')}</p>
+                  <p className="mt-2 text-sm text-muted">
+                    {challenge
+                      ? challenge.channel === 'email'
+                        ? t(`Enter the 6-digit code sent by email to ${challenge.destination}.`, `Saisissez le code à 6 chiffres envoyé par email à ${challenge.destination}.`)
+                        : t(`Enter the 6-digit code sent by SMS to ${challenge.destination}.`, `Saisissez le code à 6 chiffres envoyé par SMS au ${challenge.destination}.`)
+                      : t('Enter the 6-digit code sent by SMS to the phone ending in •• 80.', 'Saisissez le code à 6 chiffres envoyé par SMS au numéro se terminant par •• 80.')}
+                  </p>
                   <OTPInput
                     maxLength={6}
                     value={otp}
@@ -208,7 +267,11 @@ export default function LoginPage() {
                     containerClassName="mt-7 flex items-center gap-2"
                     render={({ slots }) => <>{slots.map((s, i) => <Slot key={i} {...s} />)}</>}
                   />
-                  <p className="mt-3 text-[11px] text-muted">{t('Demo: type any 6 digits.', 'Démo : saisissez 6 chiffres.')}</p>
+                  <p className="mt-3 text-[11px] text-muted">
+                    {apiMode ? (
+                      <button type="button" onClick={resend} className="font-semibold text-gold-600 hover:underline dark:text-gold-300">{t('Send a new code', 'Renvoyer un code')}</button>
+                    ) : t('Demo: type any 6 digits.', 'Démo : saisissez 6 chiffres.')}
+                  </p>
                   <Button size="lg" className="mt-6 w-full" disabled={otp.length < 6 || busy} onClick={() => verify(otp)}>
                     {busy ? t('Verifying…', 'Vérification…') : t('Verify & sign in', 'Vérifier et se connecter')}
                   </Button>
