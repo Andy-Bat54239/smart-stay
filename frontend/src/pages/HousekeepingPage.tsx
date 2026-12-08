@@ -51,8 +51,7 @@ function Board() {
 
   const move = (room: Room, to: Stage) => {
     if (to === 'ready') {
-      store.dispatch({ type: 'room', roomId: room.id, status: 'available' });
-      toast.success(t(`Room ${room.number} inspected & ready — front desk notified`, `Chambre ${room.number} inspectée et prête — accueil prévenu`));
+      store.dispatch({ type: 'room', roomId: room.id, status: 'available' }).then((ok) => ok && toast.success(t(`Room ${room.number} inspected & ready — front desk notified`, `Chambre ${room.number} inspectée et prête — accueil prévenu`)));
     } else if (to === 'maint') {
       store.dispatch({ type: 'room', roomId: room.id, status: 'maintenance' });
     } else {

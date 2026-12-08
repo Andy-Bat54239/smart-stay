@@ -44,11 +44,11 @@ function Detail({ res, onClose }: { res: Reservation | null; onClose: () => void
   const g = r ? store.guest(r.guestId) : undefined;
   const room = r ? store.room(r.roomId) : undefined;
   const n = r ? nights(r.checkIn, r.checkOut) : 0;
-  const q = r ? quote(room?.price ?? store.rooms.find((x) => x.type === r.roomType)!.price, n, r.adults, r.addOns) : null;
+  const q = r ? quote(r.nightlyRate ?? room?.price ?? store.rooms.find((x) => x.type === r.roomType)?.price ?? 0, n, r.adults, r.addOns) : null;
   const sugg = r && !r.roomId ? suggestRooms(store.rooms, store.reservations, r, g).slice(0, 3) : [];
   const set = (status: ResStatus) => {
-    store.dispatch({ type: 'status', resId: r!.id, status });
-    toast.success(t(`${r!.ref} → ${RES_STATUS[status].en}`, `${r!.ref} → ${RES_STATUS[status].fr}`));
+    const ref = r!.ref;
+    store.dispatch({ type: 'status', resId: r!.id, status }).then((ok) => ok && toast.success(t(`${ref} → ${RES_STATUS[status].en}`, `${ref} → ${RES_STATUS[status].fr}`)));
   };
 
   return (
@@ -91,7 +91,7 @@ function Detail({ res, onClose }: { res: Reservation | null; onClose: () => void
                       <span className="grid size-9 place-items-center rounded-lg bg-surface-2 text-sm font-bold text-foreground">{s.room.number}</span>
                       <div className="min-w-0 flex-1 text-[11px] text-muted">{s.reasons.slice(0, 2).map((x) => t(x.en, x.fr)).join(' · ')}</div>
                       <Badge tone="ai">{s.score}%</Badge>
-                      <Button size="sm" onClick={() => { store.dispatch({ type: 'assign', resId: r.id, roomId: s.room.id }); toast.success(t(`Assigned to ${s.room.number}`, `Attribuée à la ${s.room.number}`)); }}>{t('Assign', 'Attribuer')}</Button>
+                      <Button size="sm" onClick={() => { store.dispatch({ type: 'assign', resId: r.id, roomId: s.room.id }).then((ok) => ok && toast.success(t(`Assigned to ${s.room.number}`, `Attribuée à la ${s.room.number}`))); }}>{t('Assign', 'Attribuer')}</Button>
                     </div>
                   ))}
                 </div>

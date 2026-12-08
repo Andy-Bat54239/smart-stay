@@ -151,7 +151,7 @@ function RoomDrawer({ room, onClose }: { room: Room | null; onClose: () => void 
               <p className="mb-2 text-xs font-semibold text-muted">{t('Set status', 'Changer le statut')}</p>
               <div className="flex flex-wrap gap-2">
                 {statuses.map((s) => (
-                  <Button key={s} size="sm" variant={r.status === s ? 'primary' : 'outline'} disabled={r.status === 'occupied'} onClick={() => { store.dispatch({ type: 'room', roomId: r.id, status: s }); toast.success(t(`Room ${r.number}: ${ROOM_STATUS[s].en}`, `Chambre ${r.number} : ${ROOM_STATUS[s].fr}`)); }}>
+                  <Button key={s} size="sm" variant={r.status === s ? 'primary' : 'outline'} disabled={r.status === 'occupied'} onClick={() => { store.dispatch({ type: 'room', roomId: r.id, status: s }).then((ok) => ok && toast.success(t(`Room ${r.number}: ${ROOM_STATUS[s].en}`, `Chambre ${r.number} : ${ROOM_STATUS[s].fr}`))); }}>
                     {s === 'available' ? <Check /> : s === 'dirty' ? <Sprout /> : <Wrench />} {t(ROOM_STATUS[s].en, ROOM_STATUS[s].fr)}
                   </Button>
                 ))}
@@ -211,8 +211,8 @@ export default function RoomsPage() {
     if (!dragging) return;
     const room = store.room(roomId)!;
     const g = store.guest(dragging.guestId);
-    store.dispatch({ type: 'assign', resId: dragging.id, roomId });
-    toast.success(t(`${g?.name} → room ${room.number}`, `${g?.name} → chambre ${room.number}`), { description: matches[roomId]?.best ? t('AI top match ★', 'Meilleur choix IA ★') : undefined });
+    const best = matches[roomId]?.best;
+    store.dispatch({ type: 'assign', resId: dragging.id, roomId }).then((ok) => ok && toast.success(t(`${g?.name} → room ${room.number}`, `${g?.name} → chambre ${room.number}`), { description: best ? t('AI top match ★', 'Meilleur choix IA ★') : undefined }));
     setDragging(null);
   };
 

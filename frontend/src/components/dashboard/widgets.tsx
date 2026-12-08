@@ -202,8 +202,7 @@ function DeskRow({ r, kind }: { r: Reservation; kind: 'in' | 'out' }) {
           disabled={!!roomNotReady}
           title={roomNotReady ? t('Room not ready', 'Chambre non prête') : undefined}
           onClick={() => {
-            store.dispatch({ type: 'status', resId: r.id, status: kind === 'in' ? 'checked-in' : 'checked-out' });
-            toast.success(kind === 'in' ? t(`${g?.name} checked in to ${room.number}`, `${g?.name} installé(e) en ${room.number}`) : t(`${g?.name} checked out — room ${room.number} sent to housekeeping`, `${g?.name} parti(e) — chambre ${room.number} envoyée au ménage`));
+            store.dispatch({ type: 'status', resId: r.id, status: kind === 'in' ? 'checked-in' : 'checked-out' }).then((ok) => ok && toast.success(kind === 'in' ? t(`${g?.name} checked in to ${room.number}`, `${g?.name} installé(e) en ${room.number}`) : t(`${g?.name} checked out — room ${room.number} sent to housekeeping`, `${g?.name} parti(e) — chambre ${room.number} envoyée au ménage`)));
           }}
         >
           {kind === 'in' ? <LogIn /> : <LogOut />} {kind === 'in' ? t('Check in', 'Arrivée') : t('Check out', 'Départ')}

@@ -217,9 +217,9 @@ function HousekeepingView() {
                     <p className="mt-1 text-xs text-muted">{r.type} · {t('floor', 'niveau')} {r.floor} · {r.status === 'maintenance' ? t('A/C repair', 'Réparation clim') : t('Full turnover · ~35 min', 'Remise à blanc · ~35 min')}</p>
                   </div>
                   {r.status === 'maintenance' ? (
-                    <Button size="sm" variant="outline" onClick={() => { store.dispatch({ type: 'room', roomId: r.id, status: 'dirty' }); toast(t('Repair logged — room needs cleaning', 'Réparation notée — chambre à nettoyer')); }}><Wrench /> {t('Fixed', 'Réparé')}</Button>
+                    <Button size="sm" variant="outline" onClick={() => { store.dispatch({ type: 'room', roomId: r.id, status: 'dirty' }).then((ok) => ok && toast(t('Repair logged — room needs cleaning', 'Réparation notée — chambre à nettoyer'))); }}><Wrench /> {t('Fixed', 'Réparé')}</Button>
                   ) : busy ? (
-                    <Button size="sm" variant="primary" onClick={() => { store.dispatch({ type: 'room', roomId: r.id, status: 'available' }); setInProgress(inProgress.filter((x) => x !== r.id)); setDoneCount(doneCount + 1); toast.success(t(`Room ${r.number} ready — reception notified`, `Chambre ${r.number} prête — accueil prévenu`)); }}><CheckCircle2 /> {t('Done', 'Terminé')}</Button>
+                    <Button size="sm" variant="primary" onClick={() => { store.dispatch({ type: 'room', roomId: r.id, status: 'available' }).then((ok) => { if (!ok) return; setInProgress(inProgress.filter((x) => x !== r.id)); setDoneCount(doneCount + 1); toast.success(t(`Room ${r.number} ready — reception notified`, `Chambre ${r.number} prête — accueil prévenu`)); }); }}><CheckCircle2 /> {t('Done', 'Terminé')}</Button>
                   ) : (
                     <Button size="sm" variant="outline" onClick={() => setInProgress([...inProgress, r.id])}><Play /> {t('Start', 'Commencer')}</Button>
                   )}
