@@ -1,0 +1,91 @@
+// API JSON → the frontend's own types (data/seed.ts, data/seed2.ts). Mostly dates and nulls.
+import type { Guest, Reservation, Room } from '@/data/seed';
+import type { AuditEntry, Charge, Payment, StaffUser } from '@/data/seed2';
+import type { ActivityItem } from '@/data/store';
+import type { ActivityDto, AuditDto, ChargeDto, GuestDto, PaymentDto, ReservationDto, RoomDto, StaffDto } from './types';
+
+/** "2026-12-08" → local midnight, like the demo data's dayOffset(). */
+export function day(iso: string): Date {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+/** Date → "2026-12-08" in local time (for query parameters and request bodies). */
+export function isoDay(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+const opt = <T,>(v: T | null | undefined) => (v === null ? undefined : v);
+
+export const toRoom = (r: RoomDto): Room => ({ ...r, view: opt(r.view) });
+
+export const toGuest = (g: GuestDto): Guest => ({
+  id: g.id,
+  name: g.name,
+  email: g.email ?? '',
+  phone: g.phone ?? '',
+  nationality: g.nationality ?? '',
+  loyalty: g.loyalty,
+  stays: g.stays,
+  vip: g.vip,
+  preferences: g.preferences,
+  address: opt(g.address),
+  idType: opt(g.idType),
+  idNumber: opt(g.idNumber),
+  notes: opt(g.notes),
+  blacklisted: g.blacklisted ? { reason: g.blacklisted.reason, at: new Date(g.blacklisted.at) } : undefined,
+  marketing: g.marketing,
+});
+
+export const toReservation = (r: ReservationDto): Reservation => ({
+  id: r.id,
+  ref: r.ref,
+  guestId: r.guestId,
+  roomId: r.roomId,
+  roomType: r.roomType,
+  checkIn: day(r.checkIn),
+  checkOut: day(r.checkOut),
+  adults: r.adults,
+  status: r.status,
+  channel: r.channel,
+  addOns: r.addOns,
+  paid: r.paid,
+  note: opt(r.note),
+  nightlyRate: r.nightlyRate,
+  total: r.total,
+  balance: r.balance,
+  guestName: r.guestName,
+  roomNumber: opt(r.roomNumber),
+});
+
+export const toCharge = (c: ChargeDto): Charge => ({ id: c.id, resId: c.resId, at: new Date(c.at), en: c.en, fr: c.fr, amount: c.amount, kind: c.kind });
+
+export const toPayment = (p: PaymentDto): Payment => ({
+  id: p.id,
+  resId: p.resId,
+  at: new Date(p.at),
+  method: p.method,
+  amount: p.amount,
+  ref: p.ref,
+  kind: p.kind,
+  payer: opt(p.payer),
+});
+
+export const toStaff = (u: StaffDto): StaffUser => ({
+  id: u.id,
+  name: u.name,
+  email: u.email,
+  role: u.role,
+  status: u.status,
+  mfa: u.mfa,
+  lastLogin: u.lastLogin ? new Date(u.lastLogin) : null,
+  shift: opt(u.shift),
+});
+
+export const toAudit = (a: AuditDto): AuditEntry => ({ ...a, at: new Date(a.at), ip: opt(a.ip), risk: opt(a.risk) });
+
+export const toActivity = (a: ActivityDto): ActivityItem => ({ ...a, at: new Date(a.at) });
+
+/** A name-only guest for bookings whose guest record the role can't read (housekeeping, a guest's own view). */
+export const stubGuest = (id: string, name: string): Guest => ({ id, name, email: '', phone: '', nationality: '', loyalty: 0, stays: 0, preferences: [] });
