@@ -50,6 +50,23 @@ public enum Template {
 		this.bodyFr = bodyFr;
 	}
 
+	/** The guest preference that decides whether and where it is sent; null for sign-in and account codes. */
+	public PrefCategory category() {
+		return switch (this) {
+			case BOOKING_CONFIRMATION, PAYMENT_RECEIPT -> PrefCategory.BOOKING;
+			default -> null;
+		};
+	}
+
+	/** Its text contains a code: never shown back in the message history. */
+	public boolean secret() {
+		return category() == null;
+	}
+
+	public String wire() {
+		return name().toLowerCase().replace('_', '-');
+	}
+
 	public String subject(Lang lang) {
 		return lang == Lang.FR ? subjectFr : subjectEn;
 	}

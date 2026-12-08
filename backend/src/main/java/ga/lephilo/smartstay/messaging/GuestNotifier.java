@@ -19,8 +19,9 @@ import ga.lephilo.smartstay.guests.Guest;
 import ga.lephilo.smartstay.guests.GuestRepository;
 
 /**
- * Booking confirmations and payment receipts for guests. Sent by email when the guest has one, else by
- * SMS; in the language of the guest's account, or French for guests without an account.
+ * Booking confirmations and payment receipts for guests. Sent once, on the first channel (email, SMS,
+ * WhatsApp) the guest accepts for that kind of message ({@link ContactPrefs}) and has details for; in
+ * the language of the guest's account, or French for guests without an account.
  *
  * <p>Messages go out only after the change is committed, and a failed send never undoes a booking
  * or a payment (it is logged in {@code outbound_message}).
@@ -35,11 +36,13 @@ public class GuestNotifier {
 	private final NotificationService notifications;
 	private final GuestRepository guests;
 	private final AppUserRepository users;
+	private final ContactPrefs prefs;
 
-	public GuestNotifier(NotificationService notifications, GuestRepository guests, AppUserRepository users) {
+	public GuestNotifier(NotificationService notifications, GuestRepository guests, AppUserRepository users, ContactPrefs prefs) {
 		this.notifications = notifications;
 		this.guests = guests;
 		this.users = users;
+		this.prefs = prefs;
 	}
 
 	public void send(UUID guestId, Template template, Map<String, String> vars) {
@@ -47,11 +50,15 @@ public class GuestNotifier {
 		if (g == null) {
 			return;
 		}
-		Channel channel = g.getEmail() != null ? Channel.EMAIL : g.getPhone() != null ? Channel.SMS : null;
+		// The first channel the guest accepts for this kind of message and has contact details for.
+		Channel channel = ContactPrefs.CHANNELS.stream()
+				.filter(ch -> (ch.usesPhone() ? g.getPhone() : g.getEmail()) != null)
+				.filter(ch -> template.category() == null || prefs.allows(g, template.category(), ch))
+				.findFirst().orElse(null);
 		if (channel == null) {
 			return;
 		}
-		String to = channel == Channel.EMAIL ? g.getEmail() : g.getPhone();
+		String to = channel.usesPhone() ? g.getPhone() : g.getEmail();
 		Lang lang = users.findFirstByGuestId(guestId).map(AppUser::getLang).orElse(Lang.FR);
 		Map<String, String> all = new java.util.HashMap<>(vars);
 		all.putIfAbsent("name", g.getName());
@@ -59,7 +66,7 @@ public class GuestNotifier {
 				: v.startsWith(BOTH) ? v.substring(BOTH.length()).split("\u0000", 2)[lang == Lang.FR ? 1 : 0] : v);
 		afterCommit(() -> {
 			try {
-				notifications.send(channel, to, lang, template, all);
+				notifications.send(channel, to, lang, template, all, guestId);
 			}
 			catch (RuntimeException ex) {
 				log.warn("{} for guest {} not sent: {}", template, guestId, ex.getMessage());
