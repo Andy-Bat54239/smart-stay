@@ -29,8 +29,8 @@ import ga.lephilo.smartstay.audit.AuditService.Text;
 import ga.lephilo.smartstay.auth.CurrentUser;
 import ga.lephilo.smartstay.billing.FolioService;
 import ga.lephilo.smartstay.common.Money;
+import ga.lephilo.smartstay.automations.AutomationService;
 import ga.lephilo.smartstay.messaging.GuestNotifier;
-import ga.lephilo.smartstay.messaging.Template;
 import ga.lephilo.smartstay.auth.SessionUser;
 import ga.lephilo.smartstay.common.ApiException;
 import ga.lephilo.smartstay.common.HotelClock;
@@ -72,20 +72,20 @@ public class ReservationService {
 	private final HotelClock clock;
 	private final ReservationAccess access;
 	private final FolioService folios;
-	private final GuestNotifier notifier;
+	private final AutomationService automations;
 	private final Live live;
 	private final NoticeService notices;
 	private final ApplicationEventPublisher events;
 
 	public ReservationService(ReservationRepository reservations, RoomRepository rooms, GuestRepository guests, AddOnRepository addOns,
 			AvailabilityService availability, ActivityService activity, AuditService audit, HotelClock clock,
-			ReservationAccess access, FolioService folios, GuestNotifier notifier, Live live, NoticeService notices,
+			ReservationAccess access, FolioService folios, AutomationService automations, Live live, NoticeService notices,
 			ApplicationEventPublisher events) {
 		this.events = events;
 		this.live = live;
 		this.notices = notices;
 		this.access = access;
-		this.notifier = notifier;
+		this.automations = automations;
 		this.folios = folios;
 		this.reservations = reservations;
 		this.rooms = rooms;
@@ -180,7 +180,7 @@ public class ReservationService {
 		r = reservations.saveAndFlush(r);
 
 		ReservationDto dto = toDto(r);
-		notifier.send(guest.getId(), Template.BOOKING_CONFIRMATION, Map.of("ref", r.getRef(),
+		automations.bookingCreated(r, Map.of(
 				"room", room != null ? r.getRoomType().wire() + " " + room.getNumber() : r.getRoomType().wire(),
 				"checkIn", GuestNotifier.date(r.getCheckIn()), "checkOut", GuestNotifier.date(r.getCheckOut()),
 				"nights", Integer.toString(r.nights()), "total", Money.fcfa(dto.total())));
