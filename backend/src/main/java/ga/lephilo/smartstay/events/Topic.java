@@ -20,7 +20,9 @@ public enum Topic implements WireEnum {
 	BILLING(Module.BILLING),
 	HOUSEKEEPING(Module.HOUSEKEEPING),
 	STOCK(Module.HOUSEKEEPING),
-	LOST(Module.HOUSEKEEPING);
+	LOST(Module.HOUSEKEEPING),
+	/** Automated messages and broadcasts (staff only). */
+	MESSAGING(Module.NOTIFICATIONS);
 
 	private static final Set<Topic> GUEST_OWN = Set.of(RESERVATIONS, BILLING);
 
@@ -31,6 +33,9 @@ public enum Topic implements WireEnum {
 	}
 
 	public boolean visibleTo(Role role, PermissionService permissions) {
+		if (this == MESSAGING && !role.isStaff()) {
+			return false;
+		}
 		return permissions.allows(role, module, Perm.VIEW) || (role == Role.GUEST && GUEST_OWN.contains(this));
 	}
 
