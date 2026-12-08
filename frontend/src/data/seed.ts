@@ -62,6 +62,12 @@ export interface Reservation {
   addOns: string[];
   paid: number;
   note?: string;
+  // From the API only (VITE_DATA_SOURCE=api): the rate kept on the booking and the server's folio totals.
+  nightlyRate?: number;
+  total?: number;
+  balance?: number;
+  guestName?: string;
+  roomNumber?: string;
 }
 
 export const TAX_RATE = 0.1; // matches the prototype's invoices (10 %)

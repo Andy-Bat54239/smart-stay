@@ -306,6 +306,7 @@ export function quote(nightly: number, n: number, adults: number, addOnIds: stri
 }
 
 export function resTotal(r: Reservation, rooms: Room[]) {
+  if (r.total !== undefined) return r.total; // API: the server's folio total
   const nightly = rooms.find((x) => x.id === r.roomId)?.price ?? rooms.find((x) => x.type === r.roomType)!.price;
   return quote(nightly, nights(r.checkIn, r.checkOut), r.adults, r.addOns).total;
 }
@@ -368,10 +369,12 @@ export function suggestRooms(rooms: Room[], reservations: Reservation[], res: Re
 
 // ── Folio (guest bill) ───────────────────────────────────────────────────────
 export function folio(r: Reservation, s: { rooms: Room[]; charges: Charge[]; payments: Payment[] }) {
-  const room = s.rooms.find((x) => x.id === r.roomId) ?? s.rooms.find((x) => x.type === r.roomType)!;
+  const room = s.rooms.find((x) => x.id === r.roomId) ?? s.rooms.find((x) => x.type === r.roomType);
+  const rate = r.nightlyRate ?? room?.price ?? 0; // API bookings keep the rate they were booked at
+  const number = r.roomNumber ?? room?.number;
   const n = nights(r.checkIn, r.checkOut);
   const lines: { en: string; fr: string; qty: number; unit: number; amount: number; kind: string; at?: Date }[] = [
-    { en: r.roomId ? `${r.roomType} room ${room.number}` : `${r.roomType} room (to be assigned)`, fr: r.roomId ? `Chambre ${r.roomType} ${room.number}` : `Chambre ${r.roomType} (à attribuer)`, qty: n, unit: room.price, amount: room.price * n, kind: 'room' },
+    { en: r.roomId ? `${r.roomType} room ${number}` : `${r.roomType} room (to be assigned)`, fr: r.roomId ? `Chambre ${r.roomType} ${number}` : `Chambre ${r.roomType} (à attribuer)`, qty: n, unit: rate, amount: rate * n, kind: 'room' },
   ];
   r.addOns.forEach((id) => {
     const a = ADD_ONS.find((x) => x.id === id);
