@@ -5,7 +5,11 @@ import { OTPInput, type SlotProps } from 'input-otp';
 import { ArrowLeft, Check, Eye, EyeOff, MailCheck, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLanguage } from '@/context/LanguageContext';
-import { useSession } from '@/context/SessionContext';
+import { fromMe, useSession } from '@/context/SessionContext';
+import { api, ApiError } from '@/api/client';
+import { useApiError } from '@/api/errors';
+import { apiMode } from '@/api/mode';
+import type { CodeSentDto, MeDto } from '@/api/types';
 import { useStore } from '@/data/store';
 import { Button } from '@/components/ui/button';
 import { Chip, Field, Input, Select } from '@/components/ui/form';
@@ -36,8 +40,10 @@ function Slot(p: SlotProps) {
 }
 
 export default function RegisterPage() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { signInAs } = useSession();
+  const fail = useApiError();
+  const [challenge, setChallenge] = useState<CodeSentDto | null>(null);
   const store = useStore();
   const navigate = useNavigate();
   const [step, setStep] = useState<'form' | 'verify'>('form');
@@ -68,12 +74,61 @@ export default function RegisterPage() {
     setTouched(true);
     if (!valid) return;
     setBusy(true);
+    if (apiMode) {
+      try {
+        const sent = await api<CodeSentDto>('/auth/register', {
+          method: 'POST',
+          body: {
+            name: f.name.trim(), email: f.email.trim(), phone: f.phone.trim(), password: f.pw,
+            nationality: f.nationality, address: f.address || undefined, idType: f.idType, idNumber: f.idNumber,
+            preferences: [...prefs, ...(roomPref ? [`${roomPref} room`] : [])], verifyBy, lang,
+          },
+        });
+        setChallenge(sent);
+        setOtp('');
+        setStep('verify');
+      } catch (err) {
+        fail(err);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     await sleep(500);
     setBusy(false);
     setStep('verify');
   };
 
+  const verifyApi = async (code: string) => {
+    if (!challenge || code.length < 6 || busy) return;
+    setBusy(true);
+    try {
+      const me = await api<MeDto>('/auth/register/verify', { method: 'POST', body: { challengeId: challenge.challengeId, code } });
+      signInAs(fromMe(me));
+      toast.success(t('Welcome to Le Philo! +100 welcome points', 'Bienvenue au Philo ! +100 points offerts'));
+      navigate('/dashboard');
+    } catch (err) {
+      setOtp('');
+      fail(err);
+      if (err instanceof ApiError && (err.code === 'code-expired' || err.code === 'too-many-attempts')) setStep('form');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resend = async () => {
+    if (!apiMode) return toast(t('Code re-sent', 'Code renvoyé'));
+    if (!challenge) return;
+    try {
+      setChallenge(await api<CodeSentDto>('/auth/resend', { method: 'POST', body: { challengeId: challenge.challengeId } }));
+      toast.success(t('Code re-sent', 'Code renvoyé'));
+    } catch (err) {
+      fail(err);
+    }
+  };
+
   const verify = async () => {
+    if (apiMode) return verifyApi(otp);
     setBusy(true);
     await sleep(500);
     const id = `G${Date.now()}`;
@@ -125,10 +180,13 @@ export default function RegisterPage() {
                   <h1 className="font-display text-4xl font-semibold text-ink">{t('Create your account', 'Créer votre compte')}</h1>
                   <p className="mt-2 text-sm text-muted">{t('Guests only. It takes about a minute.', 'Réservé aux clients. Une minute suffit.')}</p>
 
+                  {!apiMode && <>
                   <div className="mt-6 grid grid-cols-2 gap-2">
                     {['Google', 'Facebook'].map((p) => <Button key={p} type="button" variant="outline" onClick={() => toast(t(`${p} sign-up is simulated in this demo.`, `L’inscription ${p} est simulée dans cette démo.`))}>{t(`Continue with ${p}`, `Continuer avec ${p}`)}</Button>)}
                   </div>
                   <div className="my-5 flex items-center gap-3 text-[11px] text-muted"><div className="h-px flex-1 bg-line-strong" />{t('or with your details', 'ou avec vos informations')}<div className="h-px flex-1 bg-line-strong" /></div>
+                  </>}
+                  {apiMode && <div className="h-6" />}
 
                   <div className="grid gap-3 sm:grid-cols-2">
                     <Field label={t('Full name', 'Nom complet')} error={err('name')} className="sm:col-span-2"><Input value={f.name} onChange={up('name')} autoComplete="name" /></Field>
@@ -189,13 +247,13 @@ export default function RegisterPage() {
                   <div className="grid size-12 place-items-center rounded-2xl bg-accent-soft text-ink"><MailCheck className="size-6" /></div>
                   <h1 className="mt-5 font-display text-3xl font-semibold text-ink">{t('Verify your account', 'Vérifiez votre compte')}</h1>
                   <p className="mt-2 text-sm text-muted">
-                    {verifyBy === 'sms' ? t(`We sent a 6-digit code to ${f.phone}.`, `Nous avons envoyé un code à 6 chiffres au ${f.phone}.`) : t(`We sent a 6-digit code to ${f.email}.`, `Nous avons envoyé un code à 6 chiffres à ${f.email}.`)}
+                    {(challenge?.channel ?? verifyBy) === 'sms' ? t(`We sent a 6-digit code to ${challenge?.destination ?? f.phone}.`, `Nous avons envoyé un code à 6 chiffres au ${challenge?.destination ?? f.phone}.`) : t(`We sent a 6-digit code to ${challenge?.destination ?? f.email}.`, `Nous avons envoyé un code à 6 chiffres à ${challenge?.destination ?? f.email}.`)}
                   </p>
-                  <OTPInput maxLength={6} value={otp} onChange={setOtp} onComplete={verify} autoFocus containerClassName="mt-7 flex items-center gap-2" render={({ slots }) => <>{slots.map((s, i) => <Slot key={i} {...s} />)}</>} />
-                  <p className="mt-3 text-[11px] text-muted">{t('Demo: type any 6 digits.', 'Démo : saisissez 6 chiffres.')}</p>
+                  <OTPInput maxLength={6} value={otp} onChange={setOtp} onComplete={apiMode ? verifyApi : verify} autoFocus containerClassName="mt-7 flex items-center gap-2" render={({ slots }) => <>{slots.map((s, i) => <Slot key={i} {...s} />)}</>} />
+                  {!apiMode && <p className="mt-3 text-[11px] text-muted">{t('Demo: type any 6 digits.', 'Démo : saisissez 6 chiffres.')}</p>}
                   <Button size="lg" className="mt-6 w-full max-w-sm" disabled={otp.length < 6 || busy} onClick={verify}>{t('Verify', 'Vérifier')}</Button>
                   <div className="mt-4 flex gap-4 text-xs font-semibold text-muted">
-                    <button onClick={() => toast(t('Code re-sent', 'Code renvoyé'))} className="hover:text-foreground">{t('Resend code', 'Renvoyer le code')}</button>
+                    <button onClick={resend} className="hover:text-foreground">{t('Resend code', 'Renvoyer le code')}</button>
                     <button onClick={() => setStep('form')} className="hover:text-foreground">← {t('Edit details', 'Modifier')}</button>
                   </div>
                 </motion.div>
