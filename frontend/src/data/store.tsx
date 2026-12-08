@@ -1,6 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from 'react';
 import { apiMode } from '@/api/mode';
 import { useApiError } from '@/api/errors';
+import { useLiveEvents } from '@/api/live';
+import { useLanguage } from '@/context/LanguageContext';
+import { toast } from 'sonner';
 import { isSent, loadCore, mergeAudit, send } from '@/api/sync';
 import { isSameDay } from 'date-fns';
 import {
@@ -49,12 +52,12 @@ interface State {
 }
 
 /** The slices that come from the API in API mode. */
-export type StoreData = Pick<State, 'rooms' | 'guests' | 'reservations' | 'charges' | 'payments' | 'users' | 'permissions' | 'audit' | 'activity'>;
+export type StoreData = Pick<State, 'rooms' | 'guests' | 'reservations' | 'charges' | 'payments' | 'users' | 'permissions' | 'audit' | 'activity' | 'notices'>;
 
 const NO_PERMS = Object.fromEntries(
   (['guest', 'receptionist', 'housekeeping', 'finance', 'manager', 'admin'] as Role[]).map((r) => [r, Object.fromEntries(Object.keys(seedPermissions.admin).map((m) => [m, 'none']))]),
 ) as Record<Role, Record<Module, Perm>>;
-const EMPTY: StoreData = { rooms: [], guests: [], reservations: [], charges: [], payments: [], users: [], permissions: NO_PERMS, audit: [], activity: [] };
+const EMPTY: StoreData = { rooms: [], guests: [], reservations: [], charges: [], payments: [], users: [], permissions: NO_PERMS, audit: [], activity: [], notices: [] };
 
 export type Action =
   | { type: 'assign'; resId: string; roomId: string }
@@ -324,6 +327,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     });
     return inFlight.current;
   }, [session, fail]);
+
+  // API mode: reload shortly after the server says data changed (several events in a row → one reload),
+  // and pop up new notices addressed to us (not the ones we caused ourselves).
+  const { t } = useLanguage();
+  const soonTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const reloadSoon = useCallback(() => {
+    clearTimeout(soonTimer.current);
+    soonTimer.current = setTimeout(() => void reload(), 250);
+  }, [reload]);
+  useLiveEvents(session?.id, reloadSoon, ({ notice, mine }) => {
+    reloadSoon();
+    if (mine) return;
+    const text = t(notice.en, notice.fr);
+    if (notice.priority === 'high') toast.warning(text);
+    else toast(text);
+  });
 
   useEffect(() => {
     if (!apiMode) return;
