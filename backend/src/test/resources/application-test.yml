@@ -8,3 +8,5 @@ smartstay:
       sweep: false
     sandbox:
       approve-after: 0s
+  automations:
+    enabled: false       # tests run the jobs themselves, at the time they choose
