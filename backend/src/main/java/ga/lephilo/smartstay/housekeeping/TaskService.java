@@ -102,7 +102,7 @@ public class TaskService {
 		Map<UUID, Room> roomById = rooms.findAllById(list.stream().map(HousekeepingTask::getRoomId).toList()).stream()
 				.collect(Collectors.toMap(Room::getId, Function.identity()));
 		Map<UUID, String> names = names(list.stream().map(HousekeepingTask::getAssigneeId).collect(Collectors.toSet()));
-		List<Reservation> arrivals = reservations.findByCheckInAndStatusIn(clock.today(), ARRIVING);
+		List<Reservation> arrivals = reservations.findArrivals(clock.today(), ARRIVING);
 		return list.stream()
 				.filter(t -> roomById.containsKey(t.getRoomId()))
 				.map(t -> toDto(t, roomById.get(t.getRoomId()), names, arrivals))
@@ -225,7 +225,7 @@ public class TaskService {
 
 	private TaskDto toDto(HousekeepingTask t, Room room) {
 		return toDto(t, room, names(t.getAssigneeId() == null ? Set.of() : Set.of(t.getAssigneeId())),
-				reservations.findByCheckInAndStatusIn(clock.today(), ARRIVING));
+				reservations.findArrivals(clock.today(), ARRIVING));
 	}
 
 	private static TaskDto toDto(HousekeepingTask t, Room room, Map<UUID, String> names, List<Reservation> arrivals) {
