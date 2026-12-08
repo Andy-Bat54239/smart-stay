@@ -331,9 +331,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     else raw({ type: 'load', data: null, actor: 'system', role: 'system' });
   }, [session?.id]); // eslint-disable-line
 
+  // API mode: until the store has loaded, use our own row of the matrix from the session, so
+  // routes and the sidebar are right from the first render (a page reload no longer bounces).
+  const permissions = useMemo(
+    () => (apiMode && session?.permissions && state.permissions === NO_PERMS ? { ...state.permissions, [session.role]: { ...state.permissions[session.role], ...session.permissions } } : state.permissions),
+    [state.permissions, session],
+  );
+
   const value = useMemo<Ctx>(
     () => ({
       ...state,
+      permissions,
       dispatch: async (a: Action) => {
         const who = { actor: session ? session.name : 'Guest (web)', role: session?.role ?? ('guest' as Role) };
         if (!apiMode || !isSent(a)) {
@@ -353,7 +361,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       guest: (id) => state.guests.find((g) => g.id === id),
       room: (id) => (id ? state.rooms.find((r) => r.id === id) : undefined),
     }),
-    [state, session, reload, fail],
+    [state, permissions, session, reload, fail],
   );
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }
