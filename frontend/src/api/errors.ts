@@ -1,0 +1,106 @@
+import { useCallback } from 'react';
+import { toast } from 'sonner';
+import { useLanguage } from '@/context/LanguageContext';
+import { ApiError } from './client';
+
+type Text = { en: string; fr: string };
+
+/** EN/FR text for every `code` the API can answer with (backend common/ApiException and friends). */
+const MESSAGES: Record<string, Text> = {
+  // sign-in and accounts
+  unauthenticated: { en: 'Please sign in again.', fr: 'Veuillez vous reconnecter.' },
+  forbidden: { en: 'You don’t have access to this.', fr: 'Vous n’avez pas accès à cette fonction.' },
+  'invalid-credentials': { en: 'Wrong email or password.', fr: 'Email ou mot de passe incorrect.' },
+  'account-suspended': { en: 'This account is suspended. Contact the administrator.', fr: 'Ce compte est suspendu. Contactez l’administrateur.' },
+  'account-not-activated': { en: 'This account isn’t activated yet. Use the code from your invitation email.', fr: 'Ce compte n’est pas encore activé. Utilisez le code reçu par email.' },
+  'account-not-verified': { en: 'Verify your account with the code we sent first.', fr: 'Vérifiez d’abord votre compte avec le code envoyé.' },
+  'invalid-code': { en: 'That code is wrong.', fr: 'Ce code est incorrect.' },
+  'code-expired': { en: 'That code has expired. Ask for a new one.', fr: 'Ce code a expiré. Demandez-en un nouveau.' },
+  'too-many-attempts': { en: 'Too many wrong codes. Ask for a new one.', fr: 'Trop de codes erronés. Demandez-en un nouveau.' },
+  'resend-too-soon': { en: 'Please wait a few seconds before asking for a new code.', fr: 'Patientez quelques secondes avant de redemander un code.' },
+  'weak-password': { en: 'Choose a stronger password (8+ characters, letters and numbers).', fr: 'Choisissez un mot de passe plus fort (8 caractères, lettres et chiffres).' },
+  'email-taken': { en: 'An account already uses this email.', fr: 'Un compte utilise déjà cet email.' },
+  'message-failed': { en: 'We couldn’t send the code. Try again.', fr: 'Le code n’a pas pu être envoyé. Réessayez.' },
+  'cannot-change-self': { en: 'You can’t change your own role or suspend yourself.', fr: 'Vous ne pouvez pas modifier votre propre rôle ni vous suspendre.' },
+  'last-admin': { en: 'There must always be at least one active administrator.', fr: 'Il doit toujours rester au moins un administrateur actif.' },
+  'locked-permission': { en: 'This permission can’t be changed.', fr: 'Cette permission ne peut pas être modifiée.' },
+  'invalid-role': { en: 'That role isn’t allowed here.', fr: 'Ce rôle n’est pas autorisé ici.' },
+  // rooms and bookings
+  'not-found': { en: 'Not found — it may have been removed.', fr: 'Introuvable — l’élément a peut-être été supprimé.' },
+  'room-unavailable': { en: 'That room is already booked for those nights.', fr: 'Cette chambre est déjà réservée pour ces nuits.' },
+  'room-in-maintenance': { en: 'That room is in maintenance.', fr: 'Cette chambre est en maintenance.' },
+  'room-not-ready': { en: 'The room isn’t ready yet (it needs cleaning).', fr: 'La chambre n’est pas prête (ménage à faire).' },
+  'room-occupied': { en: 'The room is occupied.', fr: 'La chambre est occupée.' },
+  'room-too-small': { en: 'The room is too small for this party.', fr: 'La chambre est trop petite pour ce groupe.' },
+  'sold-out': { en: 'No room of that type is free for those dates.', fr: 'Aucune chambre de ce type n’est libre à ces dates.' },
+  'use-check-in': { en: 'A room becomes occupied through a check-in.', fr: 'Une chambre devient occupée par un enregistrement d’arrivée.' },
+  'assign-room-first': { en: 'Assign a room before checking in.', fr: 'Attribuez une chambre avant l’arrivée.' },
+  'not-arrival-day': { en: 'Check-in is only possible from the arrival date.', fr: 'L’arrivée n’est possible qu’à partir de la date prévue.' },
+  'invalid-transition': { en: 'That status change isn’t allowed.', fr: 'Ce changement de statut n’est pas autorisé.' },
+  'invalid-status': { en: 'That status isn’t allowed here.', fr: 'Ce statut n’est pas autorisé ici.' },
+  'too-late-to-cancel': { en: 'It’s too late to cancel online. Please call the reception.', fr: 'Il est trop tard pour annuler en ligne. Appelez la réception.' },
+  'invalid-dates': { en: 'Check-out must be after check-in.', fr: 'Le départ doit suivre l’arrivée.' },
+  'invalid-range': { en: 'Those dates aren’t valid.', fr: 'Ces dates ne sont pas valides.' },
+  'date-in-past': { en: 'That date is in the past.', fr: 'Cette date est passée.' },
+  'stay-too-long': { en: 'Stays are limited to 60 nights.', fr: 'Les séjours sont limités à 60 nuits.' },
+  'invalid-adults': { en: 'Check the number of guests.', fr: 'Vérifiez le nombre de personnes.' },
+  'unknown-room-type': { en: 'Unknown room type.', fr: 'Type de chambre inconnu.' },
+  'unknown-add-on': { en: 'Unknown option.', fr: 'Option inconnue.' },
+  'guest-required': { en: 'Choose a guest or enter a new one.', fr: 'Choisissez un client ou saisissez-en un nouveau.' },
+  'guest-blacklisted': { en: 'This guest is on the blacklist.', fr: 'Ce client est sur liste noire.' },
+  // billing
+  'reservation-closed': { en: 'This booking is cancelled: no more charges or payments.', fr: 'Cette réservation est annulée : plus de débits ni de paiements.' },
+  'use-discount': { en: 'Use “Discount” to lower a bill.', fr: 'Utilisez « Remise » pour réduire une facture.' },
+  'unknown-promo-code': { en: 'Unknown or expired promo code.', fr: 'Code promo inconnu ou expiré.' },
+  'discount-required': { en: 'Enter a promo code or a percentage.', fr: 'Saisissez un code promo ou un pourcentage.' },
+  'nothing-to-discount': { en: 'There is nothing to discount on this bill.', fr: 'Rien à remiser sur cette facture.' },
+  'use-mobile-money': { en: 'Airtel and Moov payments go through a payment request.', fr: 'Les paiements Airtel et Moov passent par une demande de paiement.' },
+  'use-refund': { en: 'Use “Refund” to give money back.', fr: 'Utilisez « Rembourser » pour rendre de l’argent.' },
+  'amount-exceeds-balance': { en: 'That’s more than the balance due.', fr: 'C’est plus que le solde dû.' },
+  'duplicate-payment-ref': { en: 'A payment with that reference already exists.', fr: 'Un paiement avec cette référence existe déjà.' },
+  'refund-not-allowed': { en: 'Only finance, managers and administrators can refund.', fr: 'Seuls la finance, les managers et les administrateurs peuvent rembourser.' },
+  'refund-exceeds-paid': { en: 'You can’t refund more than was paid.', fr: 'Impossible de rembourser plus que le montant payé.' },
+  'not-mobile-money': { en: 'Only Airtel Money and Moov Money use payment requests.', fr: 'Seuls Airtel Money et Moov Money passent par une demande de paiement.' },
+  'payment-in-progress': { en: 'A payment request is already waiting on this booking.', fr: 'Une demande de paiement est déjà en attente sur cette réservation.' },
+  'phone-required': { en: 'Enter the phone number to send the request to.', fr: 'Saisissez le numéro auquel envoyer la demande.' },
+  'gateway-error': { en: 'The mobile-money operator didn’t answer. Try again.', fr: 'L’opérateur mobile money n’a pas répondu. Réessayez.' },
+  'idempotency-key-reused': { en: 'This request was already sent with other details.', fr: 'Cette demande a déjà été envoyée avec d’autres informations.' },
+  'invalid-idempotency-key': { en: 'Invalid request key.', fr: 'Clé de requête invalide.' },
+  // generic
+  validation: { en: 'Some fields are invalid.', fr: 'Certains champs sont invalides.' },
+  'invalid-value': { en: 'A value is invalid.', fr: 'Une valeur est invalide.' },
+  network: { en: 'Can’t reach the server. Is the API running?', fr: 'Serveur injoignable. L’API est-elle démarrée ?' },
+  'server-error': { en: 'Something went wrong on the server.', fr: 'Une erreur est survenue sur le serveur.' },
+};
+
+/** Mobile-money failure reasons (payment intent `failureReason`). */
+export const PAY_FAILURES: Record<string, Text> = {
+  'insufficient-funds': { en: 'Not enough money on the account', fr: 'Solde insuffisant' },
+  'cancelled-by-user': { en: 'The payer declined the request', fr: 'Le payeur a refusé la demande' },
+  'no-answer': { en: 'No answer — the request expired', fr: 'Pas de réponse — la demande a expiré' },
+};
+
+export function errorText(err: unknown): Text {
+  if (err instanceof ApiError) {
+    const known = MESSAGES[err.code];
+    if (known) {
+      if (err.code === 'validation' && err.fields && Object.keys(err.fields).length) {
+        const list = Object.keys(err.fields).join(', ');
+        return { en: `${known.en} (${list})`, fr: `${known.fr} (${list})` };
+      }
+      return known;
+    }
+    return { en: err.message || 'Request failed.', fr: err.message || 'La requête a échoué.' };
+  }
+  if (err instanceof TypeError) return MESSAGES.network;
+  return MESSAGES['server-error'];
+}
+
+/** `const fail = useApiError(); … catch (e) { fail(e) }` shows the error as a toast in the UI language. */
+export function useApiError() {
+  const { t } = useLanguage();
+  return useCallback((err: unknown) => {
+    const m = errorText(err);
+    toast.error(t(m.en, m.fr));
+  }, [t]);
+}
