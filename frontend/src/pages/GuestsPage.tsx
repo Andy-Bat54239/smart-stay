@@ -21,6 +21,7 @@ import { tierOf } from '@/lib/loyalty';
 import { api, download } from '@/api/client';
 import { useApiError } from '@/api/errors';
 import { apiMode } from '@/api/mode';
+import { ContactPrefsTable, templateLabel, useGuestMessages } from '@/components/messaging';
 
 function useGuestStats() {
   const store = useStore();
@@ -54,6 +55,7 @@ function Profile({ guest, onClose }: { guest: Guest | null; onClose: () => void 
   const [blOpen, setBlOpen] = useState(false);
   const stats = useGuestStats();
   const canEdit = session?.role !== 'finance';
+  const sent = useGuestMessages(guest?.id);
   if (!g) return <Dialog open={false} />;
   const s = stats[g.id];
   const tier = tierOf(g.loyalty);
@@ -163,6 +165,33 @@ function Profile({ guest, onClose }: { guest: Guest | null; onClose: () => void 
             </div>
           </div>
 
+          {apiMode && (
+            <div>
+              <p className="mb-2 text-xs font-semibold text-muted">{t('How they want to be contacted', 'Comment le contacter')}</p>
+              <div className="rounded-2xl border"><ContactPrefsTable path={`/guests/${g.id}/notification-prefs`} canEdit={canEdit} /></div>
+            </div>
+          )}
+
+          {apiMode ? (
+            <div>
+              <p className="mb-2 text-xs font-semibold text-muted">{t('Messages sent', 'Messages envoyés')}</p>
+              <div className="space-y-1">
+                {!sent && <p className="text-xs text-muted">{t('Loading…', 'Chargement…')}</p>}
+                {sent?.map((m) => {
+                  const label = templateLabel(m.template);
+                  return (
+                    <div key={m.id} className="flex items-center gap-3 px-1 py-1.5 text-xs" title={m.body ?? undefined}>
+                      <span className="grid size-6 place-items-center rounded-lg bg-surface-2 text-muted">{m.channel === 'email' ? <Mail className="size-3" /> : <MessageCircle className="size-3" />}</span>
+                      <span className="flex-1 text-foreground">{t(label.en, label.fr)} <span className="text-muted">· {m.channel === 'sms' ? 'SMS' : m.channel === 'email' ? 'Email' : 'WhatsApp'}</span></span>
+                      {m.status === 'failed' && <Badge tone="bad">{t('Failed', 'Échec')}</Badge>}
+                      <span className="text-muted">{fmtDate(new Date(m.at), lang)}</span>
+                    </div>
+                  );
+                })}
+                {sent && !sent.length && <p className="text-xs text-muted">{t('No messages yet.', 'Aucun message.')}</p>}
+              </div>
+            </div>
+          ) : (
           <div>
             <p className="mb-2 text-xs font-semibold text-muted">{t('Communication log', 'Historique des échanges')}</p>
             <div className="space-y-1">
@@ -176,6 +205,7 @@ function Profile({ guest, onClose }: { guest: Guest | null; onClose: () => void 
               {!comms.length && <p className="text-xs text-muted">{t('No messages yet.', 'Aucun message.')}</p>}
             </div>
           </div>
+          )}
 
           {canEdit && !g.blacklisted && (
             blOpen ? (

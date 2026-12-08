@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { enGB, fr } from 'date-fns/locale';
 import { BellRing, CalendarCheck, CheckCheck, CircleAlert, CreditCard, Mail, Megaphone, MessageCircle, Plug, Send, Smartphone, Sparkles, Wrench, Zap, LogIn, Settings2, Bell } from 'lucide-react';
@@ -14,6 +14,11 @@ import { useSession } from '@/context/SessionContext';
 import { useStore } from '@/data/store';
 import { integrations, type Channel, type Notice } from '@/data/seed2';
 import { cn, fmtDate } from '@/lib/utils';
+import { ContactPrefsTable } from '@/components/messaging';
+import { api } from '@/api/client';
+import { useApiError } from '@/api/errors';
+import { apiMode } from '@/api/mode';
+import type { MessagingStatusDto } from '@/api/types';
 
 const KIND_ICON: Record<Notice['kind'], typeof Bell> = { booking: CalendarCheck, checkin: LogIn, housekeeping: Sparkles, maintenance: Wrench, payment: CreditCard, promo: Megaphone, system: Settings2, ai: Zap };
 const KIND_TONE: Record<Notice['kind'], string> = { booking: 'bg-accent-soft text-ink', checkin: 'bg-info-soft text-info', housekeeping: 'bg-ai-soft text-ai', maintenance: 'bg-bad-soft text-bad', payment: 'bg-ok-soft text-ok', promo: 'bg-warn-soft text-warn', system: 'bg-surface-2 text-muted', ai: 'bg-ai-soft text-ai' };
@@ -165,6 +170,64 @@ function Automations() {
           ))}
         </div>
       </Card>
+      <Integrations />
+    </div>
+  );
+}
+
+const CHANNEL_NAME: Record<string, { en: string; fr: string }> = {
+  email: { en: 'Email', fr: 'Email' },
+  sms: { en: 'SMS gateway', fr: 'Passerelle SMS' },
+  whatsapp: { en: 'WhatsApp', fr: 'WhatsApp' },
+};
+
+/** API mode: what each channel really uses and how sending went over 30 days. Mock mode: the demo list. */
+function Integrations() {
+  const { t } = useLanguage();
+  const fail = useApiError();
+  const [status, setStatus] = useState<MessagingStatusDto | null>(null);
+  useEffect(() => {
+    if (apiMode) api<MessagingStatusDto>('/messaging/status').then(setStatus).catch(fail);
+  }, [fail]);
+  if (apiMode) {
+    return (
+      <Card>
+        <CardHeader icon={<Plug />} title={t('Integrations', 'Intégrations')} subtitle={t('Last 30 days', '30 derniers jours')} />
+        <div className="space-y-2 p-5">
+          {!status && <p className="text-xs text-muted">{t('Loading…', 'Chargement…')}</p>}
+          {status?.channels.map((c) => {
+            const name = CHANNEL_NAME[c.channel];
+            const tone = c.failed30 > 0 ? 'bad' : c.live ? 'ok' : 'warn';
+            return (
+              <div key={c.channel} className="flex items-center gap-3 rounded-xl border px-3 py-2.5">
+                <span className={cn('size-2.5 rounded-full', tone === 'ok' ? 'bg-ok' : tone === 'bad' ? 'bg-bad' : 'bg-warn')} />
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13px] font-semibold text-foreground">{t(name.en, name.fr)}</p>
+                  <p className="truncate text-[11px] text-muted">
+                    {c.live ? c.provider.toUpperCase() : t('Test mode: written to the server log', 'Mode test : écrit dans le journal du serveur')} · {t(`${c.sent30} sent`, `${c.sent30} envoyés`)}
+                    {c.failed30 > 0 && ` · ${t(`${c.failed30} failed`, `${c.failed30} en échec`)}`}
+                  </p>
+                  {c.lastError && c.failed30 > 0 && <p className="truncate text-[11px] text-bad">{c.lastError}</p>}
+                </div>
+                <Badge tone={tone}>{c.live ? t('Connected', 'Connecté') : t('Test mode', 'Mode test')}</Badge>
+              </div>
+            );
+          })}
+          {status && (
+            <div className="flex items-center gap-3 rounded-xl border px-3 py-2.5">
+              <span className="size-2.5 rounded-full bg-ok" />
+              <div className="min-w-0 flex-1">
+                <p className="text-[13px] font-semibold text-foreground">{t('In-app (live)', 'In-app (en direct)')}</p>
+                <p className="truncate text-[11px] text-muted">{t(`${status.liveConnections} open page(s)`, `${status.liveConnections} page(s) ouverte(s)`)}</p>
+              </div>
+              <Badge tone="ok">{t('Connected', 'Connecté')}</Badge>
+            </div>
+          )}
+        </div>
+      </Card>
+    );
+  }
+  return (
       <Card>
         <CardHeader icon={<Plug />} title={t('Integrations', 'Intégrations')} />
         <div className="space-y-2 p-5">
@@ -178,37 +241,15 @@ function Automations() {
           <Button size="sm" variant="outline" className="w-full" onClick={() => toast.success(t('Test message sent to +241 074 10 60 80', 'Message test envoyé au +241 074 10 60 80'))}>{t('Send test message', 'Envoyer un test')}</Button>
         </div>
       </Card>
-    </div>
   );
 }
 
 function GuestPrefs() {
   const { t } = useLanguage();
-  const [p, setP] = useState({ booking: { email: true, sms: true, whatsapp: true }, reminders: { email: false, sms: true, whatsapp: true }, promos: { email: true, sms: false, whatsapp: false } });
-  const rows = [
-    { k: 'booking' as const, en: 'Booking confirmations & changes', fr: 'Confirmations & modifications' },
-    { k: 'reminders' as const, en: 'Check-in / check-out reminders', fr: 'Rappels d’arrivée / départ' },
-    { k: 'promos' as const, en: 'Offers & events', fr: 'Offres & événements' },
-  ];
   return (
     <Card>
       <CardHeader icon={<Settings2 />} title={t('How we contact you', 'Comment vous contacter')} subtitle={t('You can change this anytime', 'Modifiable à tout moment')} />
-      <div className="overflow-x-auto p-3">
-        <table className="w-full min-w-[440px] text-[13px]">
-          <thead><tr><th className={th} />{(['email', 'sms', 'whatsapp'] as const).map((c) => <th key={c} className={cn(th, 'text-center')}>{c}</th>)}</tr></thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.k} className="border-t">
-                <td className={cn(td, 'font-semibold text-foreground')}>{t(r.en, r.fr)}</td>
-                {(['email', 'sms', 'whatsapp'] as const).map((c) => (
-                  <td key={c} className={cn(td, 'text-center')}><span className="inline-flex"><Switch on={p[r.k][c]} label={`${r.en} ${c}`} onChange={(v) => setP({ ...p, [r.k]: { ...p[r.k], [c]: v } })} /></span></td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <Button size="sm" className="m-2" onClick={() => toast.success(t('Preferences saved', 'Préférences enregistrées'))}>{t('Save', 'Enregistrer')}</Button>
-      </div>
+      <div className="p-3"><ContactPrefsTable path="/me/notification-prefs" /></div>
     </Card>
   );
 }
