@@ -1,13 +1,13 @@
 // API mode: load the store's core slices from the backend, and send store actions to it.
-// Housekeeping stock, lost & found, notices, broadcasts, rules, reports, forecasting and the assistant
+// Housekeeping stock, lost & found, broadcasts, rules, reports, forecasting and the assistant
 // have no backend yet and stay on the demo data.
 import type { Role, Session } from '@/context/SessionContext';
 import type { Guest } from '@/data/seed';
 import { MODULES, type AuditEntry, type Module, type Perm } from '@/data/seed2';
 import type { Action, StoreData } from '@/data/store';
 import { api, ApiError } from './client';
-import { isoDay, stubGuest, stubRoom, toActivity, toAudit, toCharge, toGuest, toPayment, toReservation, toRoom, toStaff } from './mappers';
-import type { ActivityDto, AuditDto, ChargeDto, GuestDto, Page, PaymentDto, ReservationDto, RoomDto, StaffDto } from './types';
+import { isoDay, stubGuest, stubRoom, toActivity, toAudit, toCharge, toGuest, toNotice, toPayment, toReservation, toRoom, toStaff } from './mappers';
+import type { ActivityDto, AuditDto, ChargeDto, GuestDto, NoticeDto, Page, PaymentDto, ReservationDto, RoomDto, StaffDto } from './types';
 
 const ROLES: Role[] = ['guest', 'receptionist', 'housekeeping', 'finance', 'manager', 'admin'];
 
@@ -26,7 +26,7 @@ async function maybe<T>(allowed: boolean, path: string, query?: Record<string, s
 export async function loadCore(session: Session): Promise<StoreData> {
   const can = (m: Module) => (session.permissions?.[m] ?? 'none') !== 'none';
   const staff = session.role !== 'guest';
-  const [rooms, guests, myGuest, reservations, charges, payments, users, matrix, audit, activity] = await Promise.all([
+  const [rooms, guests, myGuest, reservations, charges, payments, users, matrix, audit, activity, notices] = await Promise.all([
     maybe<RoomDto[]>(can('rooms'), '/rooms'),
     maybe<GuestDto[]>(staff && can('guests'), '/guests'),
     maybe<GuestDto>(!staff, '/me/guest'),
@@ -37,6 +37,7 @@ export async function loadCore(session: Session): Promise<StoreData> {
     maybe<Record<Role, Record<Module, Perm>>>(can('security'), '/permissions'),
     maybe<Page<AuditDto>>(can('security'), '/audit', { size: 300 }),
     maybe<ActivityDto[]>(staff && can('dashboard'), '/activity', { limit: 40 }),
+    maybe<NoticeDto[]>(staff, '/notices'),
   ]);
 
   const res = (reservations ?? []).map(toReservation);
@@ -65,6 +66,7 @@ export async function loadCore(session: Session): Promise<StoreData> {
     permissions: matrix ?? ownRow(session),
     audit: (audit?.items ?? []).map(toAudit),
     activity: (activity ?? []).map(toActivity),
+    notices: (notices ?? []).map(toNotice),
   };
 }
 
@@ -77,7 +79,7 @@ function ownRow(session: Session): Record<Role, Record<Module, Perm>> {
 }
 
 /** Actions with a backend endpoint. The rest change the demo data in the browser only. */
-const SENT = new Set<Action['type']>(['assign', 'status', 'room', 'create', 'charge', 'pay', 'guest', 'guest-add', 'user-add', 'user', 'perm']);
+const SENT = new Set<Action['type']>(['assign', 'status', 'room', 'create', 'charge', 'pay', 'guest', 'guest-add', 'user-add', 'user', 'perm', 'notice-read']);
 export const isSent = (a: Action) => SENT.has(a.type);
 
 /** Sends one store action to the API; the caller reloads the store afterwards. */
@@ -147,6 +149,8 @@ export async function send(a: Action, data: StoreData): Promise<void> {
     }
     case 'user':
       return void (await api(`/staff/${a.id}`, { method: 'PATCH', body: pick(a.patch, ['role', 'status', 'shift', 'mfa']) }));
+    case 'notice-read':
+      return void (await api(a.id === 'all' ? '/notices/read-all' : `/notices/${a.id}/read`, { method: 'POST' }));
     case 'perm':
       return void (await api(`/permissions/${a.role}/${a.module}`, { method: 'PUT', body: { perm: a.perm } }));
     default:

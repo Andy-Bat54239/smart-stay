@@ -2,7 +2,7 @@
 // frontend's own types in data/seed.ts and data/seed2.ts; dates arrive as ISO strings.
 import type { Role } from '@/context/SessionContext';
 import type { Channel, PayMethod, ResStatus, RoomStatus, RoomType } from '@/data/seed';
-import type { AuditCat, Charge, Module, Payment, Perm, StaffUser } from '@/data/seed2';
+import type { AuditCat, Charge, Module, Notice, Payment, Perm, StaffUser } from '@/data/seed2';
 import type { ActivityItem } from '@/data/store';
 
 export interface MeDto {
@@ -153,4 +153,59 @@ export interface TypeAvailabilityDto {
   available: number;
   price: number;
   capacity: number;
+}
+
+export interface NoticeDto {
+  id: string;
+  at: string;
+  en: string;
+  fr: string;
+  kind: Notice['kind'];
+  roles: Role[];
+  read: boolean;
+  priority: 'high' | null;
+  link: string | null;
+}
+
+/** Live stream event `notice`: a new notice for this user; `mine` = this user caused it. */
+export interface LiveNotice {
+  notice: NoticeDto;
+  mine: boolean;
+}
+
+/** Live stream event `change`: what to reload. */
+export type LiveTopic = 'rooms' | 'reservations' | 'guests' | 'billing' | 'housekeeping' | 'stock' | 'lost';
+
+export type ContactChannel = 'email' | 'sms' | 'whatsapp';
+export type ContactPrefsDto = Record<'booking' | 'reminders' | 'promos', Record<ContactChannel, boolean>>;
+
+export interface ChannelStatusDto {
+  channel: ContactChannel;
+  /** "log" = written to the server log: nothing leaves the server yet. */
+  provider: string;
+  live: boolean;
+  sent30: number;
+  failed30: number;
+  lastError: string | null;
+  lastErrorAt: string | null;
+}
+
+export interface MessagingStatusDto {
+  channels: ChannelStatusDto[];
+  liveConnections: number;
+}
+
+export interface MessageDto {
+  id: string;
+  at: string;
+  channel: ContactChannel;
+  recipient: string;
+  template: string;
+  lang: 'en' | 'fr';
+  status: 'sent' | 'failed';
+  provider: string;
+  error: string | null;
+  guestId: string | null;
+  /** Kept in development only; never for sign-in codes. */
+  body: string | null;
 }

@@ -1,8 +1,8 @@
 // API JSON → the frontend's own types (data/seed.ts, data/seed2.ts). Mostly dates and nulls.
 import type { Guest, Reservation, Room } from '@/data/seed';
-import type { AuditEntry, Charge, Payment, StaffUser } from '@/data/seed2';
+import type { AuditEntry, Charge, Notice, Payment, StaffUser } from '@/data/seed2';
 import type { ActivityItem } from '@/data/store';
-import type { ActivityDto, AuditDto, ChargeDto, GuestDto, PaymentDto, ReservationDto, RoomDto, StaffDto } from './types';
+import type { ActivityDto, AuditDto, ChargeDto, GuestDto, NoticeDto, PaymentDto, ReservationDto, RoomDto, StaffDto } from './types';
 
 /** "2026-12-08" → local midnight, like the demo data's dayOffset(). */
 export function day(iso: string): Date {
@@ -86,6 +86,17 @@ export const toStaff = (u: StaffDto): StaffUser => ({
 export const toAudit = (a: AuditDto): AuditEntry => ({ ...a, at: new Date(a.at), ip: opt(a.ip), risk: opt(a.risk) });
 
 export const toActivity = (a: ActivityDto): ActivityItem => ({ ...a, at: new Date(a.at) });
+
+export const toNotice = (n: NoticeDto): Notice => ({
+  id: n.id,
+  at: new Date(n.at),
+  en: n.en,
+  fr: n.fr,
+  kind: n.kind,
+  roles: n.roles,
+  read: n.read,
+  priority: n.priority ?? undefined,
+});
 
 /** A name-only guest for bookings whose guest record the role can't read (housekeeping, a guest's own view). */
 export const stubGuest = (id: string, name: string): Guest => ({ id, name, email: '', phone: '', nationality: '', loyalty: 0, stays: 0, preferences: [] });
