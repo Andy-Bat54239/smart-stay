@@ -12,11 +12,37 @@ npm run dev
 
 Build with `npm run build`; type-check with `npm run typecheck`.
 
+## Demo data or the real API
+
+`VITE_DATA_SOURCE` picks where the data comes from:
+
+| Command | Data | Sign-in |
+|---|---|---|
+| `npm run dev` (and the Vercel build) | `mock`: demo data in `src/data/seed.ts` / `seed2.ts`, in memory; a reload resets it | pick a role, any 6-digit code |
+| `npm run dev:api` (loads `.env.api`) | `api`: the Spring Boot backend, through the `/api` proxy to `http://localhost:8088` (`VITE_API_TARGET` to change it) | real accounts; staff get an SMS code |
+
+For API mode, start the backend first (see `../backend/README.md`). The demo accounts use the dev password from
+`backend/src/main/resources/application-dev.yml`; with no SMS provider yet, codes are in the API log and in the
+`outbound_message` table.
+
+In API mode:
+
+- `src/api/` holds the client (session cookie, CSRF header, error codes → EN/FR text in `errors.ts`), the API types
+  and mappers, and `sync.ts`, which loads what the signed-in role may see and sends store actions to the API.
+- The store keeps its shape: after sign-in it loads rooms, guests, bookings, charges, payments, staff, the
+  permission matrix, the audit log and the activity feed, and reloads them after each change. `dispatch` resolves
+  `false` (and shows the server's message) when the API refuses a change.
+- Airtel and Moov payments send a push request and follow it until the payer answers (billing page and the 30 %
+  deposit in the booking wizard). Availability and prices come from the public `/api/availability`.
+- Still on demo data, because the backend has no module for them yet: housekeeping stock and lost & found,
+  notifications, broadcasts and rules, reports, forecasting, the assistant, the security page's sessions list,
+  access requests and settings. Invoice email, split-bill payment links, tax editing and goodwill points say
+  they are not available yet.
+
 ## Stack
 
 Vite 6 · React 18 · TypeScript · Tailwind CSS 4 · Radix UI · cmdk · Recharts · Motion · date-fns.
-Frontend only: all data is mock data in `src/data/seed.ts`, held in memory by `src/data/store.tsx`.
-A full page reload resets it.
+The store (`src/data/store.tsx`) holds the data in memory, from the demo seed or from the API (see above).
 
 ## Pages
 

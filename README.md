@@ -13,10 +13,11 @@ AI-Based Hostel Management System for Auberge Le Philo (Port-Gentil, Gabon).
 ```bash
 docker compose up -d                                        # PostgreSQL (port 5442) + Mailpit (http://localhost:8025)
 cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev   # API on http://localhost:8088
-cd frontend && npm install && npm run dev                   # web app
+cd frontend && npm install && npm run dev:api               # web app on the API (npm run dev: demo data)
 ```
 
-The frontend still runs on its built-in mock data. Wiring it to the API is a later step of the backend plan.
+`npm run dev` keeps the built-in demo data, as on Vercel; `npm run dev:api` uses the backend (see
+[frontend/README.md](frontend/README.md#demo-data-or-the-real-api)).
 
 ## Deployment
 
