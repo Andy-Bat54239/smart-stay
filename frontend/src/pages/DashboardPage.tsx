@@ -73,7 +73,7 @@ function GuestView() {
             <div>
               <Badge tone="gold" className="bg-gold-500/20 text-gold-300">{t('Current stay', 'Séjour en cours')} · {current.ref}</Badge>
               <p className="mt-4 font-display text-4xl font-semibold">{t('Room', 'Chambre')} {room.number}</p>
-              <p className="mt-1 text-sm text-cream-100/70">{room.type} · {t(room.view!.en, room.view!.fr)} · {t('floor', 'niveau')} {room.floor}</p>
+              <p className="mt-1 text-sm text-cream-100/70">{room.type}{room.view ? ` · ${t(room.view.en, room.view.fr)}` : ''}{room.floor ? ` · ${t('floor', 'niveau')} ${room.floor}` : ''}</p>
               <div className="mt-6 flex flex-wrap gap-6 text-sm">
                 <div><p className="text-[11px] uppercase tracking-wider text-cream-100/50">{t('Arrived', 'Arrivée')}</p><p className="font-semibold">{fmtDate(current.checkIn, lang, 'EEE d MMM')}</p></div>
                 <div><p className="text-[11px] uppercase tracking-wider text-cream-100/50">{t('Departure', 'Départ')}</p><p className="font-semibold">{fmtDate(current.checkOut, lang, 'EEE d MMM')} · 12:00</p></div>
