@@ -1,8 +1,8 @@
 // API JSON → the frontend's own types (data/seed.ts, data/seed2.ts). Mostly dates and nulls.
 import type { Guest, Reservation, Room } from '@/data/seed';
-import type { AuditEntry, Charge, Notice, Payment, StaffUser } from '@/data/seed2';
+import type { AuditEntry, Charge, HkTask, LostItem, Notice, Payment, StaffUser, StockItem, TeamMember } from '@/data/seed2';
 import type { ActivityItem } from '@/data/store';
-import type { ActivityDto, AuditDto, ChargeDto, GuestDto, NoticeDto, PaymentDto, ReservationDto, RoomDto, StaffDto } from './types';
+import type { ActivityDto, AuditDto, ChargeDto, GuestDto, LostDto, NoticeDto, PaymentDto, ReservationDto, RoomDto, StaffDto, StockDto, TaskDto, TeamMemberDto } from './types';
 
 /** "2026-12-08" → local midnight, like the demo data's dayOffset(). */
 export function day(iso: string): Date {
@@ -18,7 +18,7 @@ export function isoDay(d: Date): string {
 
 const opt = <T,>(v: T | null | undefined) => (v === null ? undefined : v);
 
-export const toRoom = (r: RoomDto): Room => ({ ...r, view: opt(r.view) });
+export const toRoom = (r: RoomDto): Room => ({ ...r, view: opt(r.view), maintenanceNote: opt(r.maintenanceNote) });
 
 export const toGuest = (g: GuestDto): Guest => ({
   id: g.id,
@@ -97,6 +97,23 @@ export const toNotice = (n: NoticeDto): Notice => ({
   read: n.read,
   priority: n.priority ?? undefined,
 });
+
+export const toTask = (x: TaskDto): HkTask => ({
+  id: x.id,
+  roomId: x.roomId,
+  stage: x.stage,
+  assigneeId: opt(x.assigneeId),
+  assignee: opt(x.assignee),
+  priority: opt(x.priority),
+  startedAt: x.startedAt ? new Date(x.startedAt) : undefined,
+  cleanedAt: x.cleanedAt ? new Date(x.cleanedAt) : undefined,
+});
+
+export const toTeamMember = (m: TeamMemberDto): TeamMember => ({ id: m.id, name: m.name, shift: opt(m.shift) });
+
+export const toStock = (x: StockDto): StockItem => ({ id: x.id, en: x.en, fr: x.fr, qty: x.qty, par: x.par, unit: x.unit, usePerDay: x.usePerDay });
+
+export const toLost = (l: LostDto): LostItem => ({ ...l, found: new Date(l.found) });
 
 /** A name-only guest for bookings whose guest record the role can't read (housekeeping, a guest's own view). */
 export const stubGuest = (id: string, name: string): Guest => ({ id, name, email: '', phone: '', nationality: '', loyalty: 0, stays: 0, preferences: [] });

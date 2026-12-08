@@ -29,6 +29,7 @@ export interface RoomDto {
   status: RoomStatus;
   amenities: string[];
   view: { en: string; fr: string } | null;
+  maintenanceNote: string | null;
 }
 
 export interface GuestDto {
@@ -208,4 +209,55 @@ export interface MessageDto {
   guestId: string | null;
   /** Kept in development only; never for sign-in codes. */
   body: string | null;
+}
+
+// ── Housekeeping ────────────────────────────────────────────────────────────
+
+/** An open cleaning task (`GET /api/housekeeping/tasks`). */
+export interface TaskDto {
+  id: string;
+  roomId: string;
+  roomNumber: string;
+  roomType: RoomType;
+  roomStatus: RoomStatus;
+  stage: 'todo' | 'in-progress' | 'inspection';
+  assigneeId: string | null;
+  assignee: string | null;
+  priority: 'high' | 'medium' | null;
+  createdAt: string;
+  startedAt: string | null;
+  cleanedAt: string | null;
+}
+
+export interface TeamMemberDto {
+  id: string;
+  name: string;
+  shift: string | null;
+}
+
+/** Rooms inspected per cleaner per day (oldest first), average minutes from start to "cleaned". */
+export interface PerformanceDto {
+  days: string[];
+  staff: { id: string; name: string; rooms: number[]; avgMin: number | null }[];
+}
+
+export interface StockDto {
+  id: string;
+  en: string;
+  fr: string;
+  qty: number;
+  par: number;
+  unit: string;
+  usePerDay: number;
+  daysLeft: number | null;
+}
+
+export interface LostDto {
+  id: string;
+  found: string;
+  room: string;
+  en: string;
+  fr: string;
+  by: string;
+  status: 'stored' | 'claimed' | 'disposed';
 }

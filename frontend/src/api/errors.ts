@@ -66,6 +66,13 @@ const MESSAGES: Record<string, Text> = {
   'gateway-error': { en: 'The mobile-money operator didn’t answer. Try again.', fr: 'L’opérateur mobile money n’a pas répondu. Réessayez.' },
   'idempotency-key-reused': { en: 'This request was already sent with other details.', fr: 'Cette demande a déjà été envoyée avec d’autres informations.' },
   'invalid-idempotency-key': { en: 'Invalid request key.', fr: 'Clé de requête invalide.' },
+  // housekeeping
+  'inspect-first': { en: 'The room must be inspected before it’s ready.', fr: 'La chambre doit être inspectée avant d’être prête.' },
+  'task-closed': { en: 'This cleaning task is already closed.', fr: 'Cette tâche de ménage est déjà terminée.' },
+  'invalid-stage': { en: 'That stage isn’t allowed here.', fr: 'Cette étape n’est pas autorisée ici.' },
+  'invalid-assignee': { en: 'Tasks can only go to active housekeeping staff.', fr: 'Les tâches ne vont qu’au personnel de ménage actif.' },
+  'invalid-quantity': { en: 'A restock adds, a use removes, and neither can be zero.', fr: 'Un réappro ajoute, une utilisation retire, et aucun ne peut être nul.' },
+  'not-enough-stock': { en: 'There isn’t that much left in stock.', fr: 'Il n’en reste pas autant en stock.' },
   // generic
   validation: { en: 'Some fields are invalid.', fr: 'Certains champs sont invalides.' },
   'invalid-value': { en: 'A value is invalid.', fr: 'Une valeur est invalide.' },
