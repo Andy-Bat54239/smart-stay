@@ -1,4 +1,7 @@
-import { createContext, useContext, useMemo, useReducer, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from 'react';
+import { apiMode } from '@/api/mode';
+import { useApiError } from '@/api/errors';
+import { isSent, loadCore, mergeAudit, send } from '@/api/sync';
 import { isSameDay } from 'date-fns';
 import {
   ADD_ONS,
@@ -13,7 +16,7 @@ import {
   type RoomStatus,
 } from './seed';
 import { nights, today } from '@/lib/utils';
-import { useSession, ROLE_PROFILES, type Role } from '@/context/SessionContext';
+import { useSession, type Role } from '@/context/SessionContext';
 import {
   seedAudit, seedBroadcasts, seedCharges, seedLost, seedNotices, seedPermissions, seedRules, seedStock, seedUsers,
   type AuditCat, type AuditEntry, type AutoRule, type Broadcast, type Charge, type LostItem, type Module, type Notice,
@@ -45,6 +48,14 @@ interface State {
   stock: StockItem[];
 }
 
+/** The slices that come from the API in API mode. */
+export type StoreData = Pick<State, 'rooms' | 'guests' | 'reservations' | 'charges' | 'payments' | 'users' | 'permissions' | 'audit' | 'activity'>;
+
+const NO_PERMS = Object.fromEntries(
+  (['guest', 'receptionist', 'housekeeping', 'finance', 'manager', 'admin'] as Role[]).map((r) => [r, Object.fromEntries(Object.keys(seedPermissions.admin).map((m) => [m, 'none']))]),
+) as Record<Role, Record<Module, Perm>>;
+const EMPTY: StoreData = { rooms: [], guests: [], reservations: [], charges: [], payments: [], users: [], permissions: NO_PERMS, audit: [], activity: [] };
+
 export type Action =
   | { type: 'assign'; resId: string; roomId: string }
   | { type: 'status'; resId: string; status: ResStatus }
@@ -64,13 +75,15 @@ export type Action =
   | { type: 'lost-add'; item: LostItem }
   | { type: 'lost'; id: string; status: LostItem['status'] }
   | { type: 'stock'; id: string; delta: number }
-  | { type: 'audit'; cat: AuditCat; en: string; fr: string; risk?: AuditEntry['risk'] };
+  | { type: 'audit'; cat: AuditCat; en: string; fr: string; risk?: AuditEntry['risk'] }
+  /** API mode: replace the core slices with the server's (null = signed out). */
+  | { type: 'load'; data: StoreData | null };
 
 type Actor = { actor: string; role: Role | 'system' };
 
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000);
 
-const initial: State = {
+const demo: State = {
   rooms: seedRooms,
   guests: seedGuests.map((g) =>
     g.id === 'G003' ? { ...g, idType: 'Passport', idNumber: 'CM9876543', address: 'Douala, Cameroun' } : { ...g, idType: 'CNI', idNumber: `GA${g.id.slice(1)}48${g.phone.slice(-2)}`, address: 'Port-Gentil', marketing: true },
@@ -104,6 +117,9 @@ const initial: State = {
     { id: 'a5', at: minutesAgo(130), en: 'Room 103 set to maintenance (A/C)', fr: 'Chambre 103 en maintenance (clim)', kind: 'room' },
   ],
 };
+
+// API mode starts with no core data; it arrives after sign-in (the other slices stay on demo data).
+const initial: State = apiMode ? { ...demo, ...EMPTY } : demo;
 
 let actId = 100;
 const log = (en: string, fr: string, kind: ActivityItem['kind']): ActivityItem => ({
@@ -259,11 +275,18 @@ function core(s: State, a: Action): State {
       return { ...s, stock: s.stock.map((x) => (x.id === a.id ? { ...x, qty: Math.max(0, x.qty + a.delta) } : x)) };
     case 'audit':
       return s;
+    case 'load':
+      if (!a.data) return { ...s, ...EMPTY };
+      // keep entries logged in the browser (ids L…) for actions that have no backend yet
+      return { ...s, ...a.data, audit: mergeAudit(s.audit.filter((e) => e.id.startsWith('L')), a.data.audit) };
   }
 }
 
 interface Ctx extends State {
-  dispatch: (a: Action) => void;
+  /** Resolves false if the API refused the change (the error is already shown). Mock mode always succeeds. */
+  dispatch: (a: Action) => Promise<boolean>;
+  /** API mode: fetch the core slices again (after a change made outside dispatch). */
+  reload: () => Promise<void>;
   guest: (id: string) => Guest | undefined;
   room: (id: string | null) => Room | undefined;
 }
@@ -273,14 +296,64 @@ const StoreContext = createContext<Ctx | null>(null);
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, raw] = useReducer(reducer, initial);
   const { session } = useSession();
+  const fail = useApiError();
+  const latest = useRef(state);
+  latest.current = state;
+
+  // API mode: one load at a time; a reload asked for meanwhile runs once more right after.
+  const inFlight = useRef<Promise<void> | null>(null);
+  const again = useRef(false);
+  const reload = useCallback(async () => {
+    if (!apiMode || !session) return;
+    if (inFlight.current) {
+      again.current = true;
+      return inFlight.current;
+    }
+    const run = async () => {
+      do {
+        again.current = false;
+        try {
+          raw({ type: 'load', data: await loadCore(session), actor: 'system', role: 'system' });
+        } catch (err) {
+          fail(err);
+        }
+      } while (again.current);
+    };
+    inFlight.current = run().finally(() => {
+      inFlight.current = null;
+    });
+    return inFlight.current;
+  }, [session, fail]);
+
+  useEffect(() => {
+    if (!apiMode) return;
+    if (session) reload();
+    else raw({ type: 'load', data: null, actor: 'system', role: 'system' });
+  }, [session?.id]); // eslint-disable-line
+
   const value = useMemo<Ctx>(
     () => ({
       ...state,
-      dispatch: (a: Action) => raw({ ...a, actor: session ? ROLE_PROFILES[session.role].name : 'Guest (web)', role: session?.role ?? 'guest' }),
+      dispatch: async (a: Action) => {
+        const who = { actor: session ? session.name : 'Guest (web)', role: session?.role ?? ('guest' as Role) };
+        if (!apiMode || !isSent(a)) {
+          raw({ ...a, ...who });
+          return true;
+        }
+        try {
+          await send(a, latest.current);
+          await reload();
+          return true;
+        } catch (err) {
+          fail(err);
+          return false;
+        }
+      },
+      reload,
       guest: (id) => state.guests.find((g) => g.id === id),
       room: (id) => (id ? state.rooms.find((r) => r.id === id) : undefined),
     }),
-    [state, session],
+    [state, session, reload, fail],
   );
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }
