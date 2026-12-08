@@ -18,6 +18,9 @@ import { seedTranscripts } from '@/data/seed2';
 import type { Guest } from '@/data/seed';
 import { cn, compact, downloadCsv, fcfa, fmtDate, nights, today } from '@/lib/utils';
 import { tierOf } from '@/lib/loyalty';
+import { api, download } from '@/api/client';
+import { useApiError } from '@/api/errors';
+import { apiMode } from '@/api/mode';
 
 function useGuestStats() {
   const store = useStore();
@@ -43,6 +46,8 @@ function Profile({ guest, onClose }: { guest: Guest | null; onClose: () => void 
   const { session } = useSession();
   const g = guest ? store.guests.find((x) => x.id === guest.id) ?? guest : null;
   const [revealed, setRevealed] = useState(false);
+  const [fullId, setFullId] = useState<string | null>(null);
+  const fail = useApiError();
   const [notes, setNotes] = useState<string | null>(null);
   const [newPref, setNewPref] = useState('');
   const [blReason, setBlReason] = useState('');
@@ -72,7 +77,7 @@ function Profile({ guest, onClose }: { guest: Guest | null; onClose: () => void 
             <div className="flex items-start gap-3 rounded-2xl border border-bad/30 bg-bad-soft p-3 text-xs">
               <ShieldAlert className="mt-0.5 size-4 text-bad" />
               <div className="flex-1"><p className="font-bold text-bad">{t('Blacklisted', 'Liste noire')}</p><p className="text-foreground">{g.blacklisted.reason}</p></div>
-              {canEdit && <button className="font-semibold text-muted hover:text-foreground" onClick={() => { patch({ blacklisted: undefined }); toast(t('Removed from blacklist', 'Retiré de la liste noire')); }}>{t('Remove', 'Retirer')}</button>}
+              {canEdit && <button className="font-semibold text-muted hover:text-foreground" onClick={() => { patch({ blacklisted: undefined }).then((ok) => ok && toast(t('Removed from blacklist', 'Retiré de la liste noire'))); }}>{t('Remove', 'Retirer')}</button>}
             </div>
           )}
           <div className="flex items-center gap-4">
@@ -82,9 +87,19 @@ function Profile({ guest, onClose }: { guest: Guest | null; onClose: () => void 
               <p className="flex items-center gap-1.5"><Phone className="size-3" /> {g.phone}</p>
               <p>{g.address ?? '—'}</p>
               <p className="flex items-center gap-1.5">
-                {g.idType ?? 'ID'}: <span className="font-mono text-foreground">{revealed ? g.idNumber : '••••••' + (g.idNumber ?? '').slice(-3)}</span>
+                {g.idType ?? 'ID'}: <span className="font-mono text-foreground">{revealed ? fullId ?? g.idNumber : '••••••' + (g.idNumber ?? '').slice(-3)}</span>
                 {!revealed && (
-                  <button className="flex items-center gap-1 font-semibold text-gold-600 dark:text-gold-300" onClick={() => { setRevealed(true); store.dispatch({ type: 'audit', cat: 'guest-data', en: `Viewed ID document of ${g.name}`, fr: `Pièce d’identité de ${g.name} consultée` }); }}>
+                  <button className="flex items-center gap-1 font-semibold text-gold-600 dark:text-gold-300" onClick={() => {
+                    if (apiMode) {
+                      // the server logs the reveal in the audit trail
+                      api<{ idType: string | null; idNumber: string | null }>(`/guests/${g.id}/reveal-id`, { method: 'POST' })
+                        .then((x) => { setFullId(x.idNumber ?? '—'); setRevealed(true); store.reload(); })
+                        .catch(fail);
+                      return;
+                    }
+                    setRevealed(true);
+                    store.dispatch({ type: 'audit', cat: 'guest-data', en: `Viewed ID document of ${g.name}`, fr: `Pièce d’identité de ${g.name} consultée` });
+                  }}>
                     <Eye className="size-3" /> {t('Reveal (logged)', 'Afficher (journalisé)')}
                   </button>
                 )}
@@ -101,7 +116,7 @@ function Profile({ guest, onClose }: { guest: Guest | null; onClose: () => void 
           <div className="rounded-2xl border bg-gradient-to-br from-accent-soft to-transparent p-4">
             <div className="flex items-center justify-between text-xs">
               <span className="flex items-center gap-1.5 font-bold text-ink"><Crown className="size-3.5" /> {t(tier.en, tier.fr)} · {g.loyalty} pts</span>
-              {canEdit && <button className="font-semibold text-muted hover:text-foreground" onClick={() => { patch({ loyalty: g.loyalty + 250 }); toast.success(t('+250 goodwill points', '+250 points offerts')); }}>+250 {t('goodwill', 'geste')}</button>}
+              {canEdit && !apiMode && <button className="font-semibold text-muted hover:text-foreground" onClick={() => { patch({ loyalty: g.loyalty + 250 }); toast.success(t('+250 goodwill points', '+250 points offerts')); }}>+250 {t('goodwill', 'geste')}</button>}
             </div>
             {tier.next && (
               <>
@@ -130,7 +145,7 @@ function Profile({ guest, onClose }: { guest: Guest | null; onClose: () => void 
           <div>
             <p className="mb-2 text-xs font-semibold text-muted">{t('Notes & special requests', 'Notes & demandes spéciales')}</p>
             <Textarea value={notes ?? g.notes ?? ''} onChange={(e) => setNotes(e.target.value)} disabled={!canEdit} placeholder={t('e.g. allergic to peanuts, celebrates anniversary in June…', 'ex. allergie aux arachides, anniversaire en juin…')} />
-            {notes !== null && notes !== (g.notes ?? '') && <Button size="sm" className="mt-2" onClick={() => { patch({ notes }); setNotes(null); toast.success(t('Notes saved', 'Notes enregistrées')); }}>{t('Save notes', 'Enregistrer')}</Button>}
+            {notes !== null && notes !== (g.notes ?? '') && <Button size="sm" className="mt-2" onClick={() => { patch({ notes }).then((ok) => { if (!ok) return; setNotes(null); toast.success(t('Notes saved', 'Notes enregistrées')); }); }}>{t('Save notes', 'Enregistrer')}</Button>}
           </div>
 
           <div>
@@ -167,7 +182,7 @@ function Profile({ guest, onClose }: { guest: Guest | null; onClose: () => void 
               <div className="rounded-2xl border border-bad/30 p-4">
                 <Field label={t('Reason for blacklisting', 'Motif de la liste noire')}><Input value={blReason} onChange={(e) => setBlReason(e.target.value)} /></Field>
                 <div className="mt-3 flex gap-2">
-                  <Button size="sm" variant="danger" disabled={blReason.trim().length < 4} onClick={() => { patch({ blacklisted: { reason: blReason, at: new Date() } }); setBlOpen(false); toast(t('Guest blacklisted — bookings will be flagged', 'Client sur liste noire — les réservations seront signalées')); }}>{t('Confirm', 'Confirmer')}</Button>
+                  <Button size="sm" variant="danger" disabled={blReason.trim().length < 4} onClick={() => { patch({ blacklisted: { reason: blReason, at: new Date() } }).then((ok) => { if (!ok) return; setBlOpen(false); toast(t('Guest blacklisted — bookings will be flagged', 'Client sur liste noire — les réservations seront signalées')); }); }}>{t('Confirm', 'Confirmer')}</Button>
                   <Button size="sm" variant="ghost" onClick={() => setBlOpen(false)}>{t('Cancel', 'Annuler')}</Button>
                 </div>
               </div>
@@ -208,8 +223,9 @@ function WalkIn({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boole
           <Button variant="ghost" onClick={() => onOpenChange(false)}>{t('Cancel', 'Annuler')}</Button>
           <Button
             disabled={!ok}
-            onClick={() => {
-              store.dispatch({ type: 'guest-add', guest: { id: `G${Date.now()}`, name: f.name.trim(), phone: f.phone, email: f.email, nationality: f.nationality, idType: f.idType, idNumber: f.idNumber, address: f.address, loyalty: 0, stays: 0, preferences: [] } });
+            onClick={async () => {
+              const ok = await store.dispatch({ type: 'guest-add', guest: { id: `G${Date.now()}`, name: f.name.trim(), phone: f.phone, email: f.email, nationality: f.nationality, idType: f.idType, idNumber: f.idNumber, address: f.address, loyalty: 0, stays: 0, preferences: [] } });
+              if (!ok) return;
               toast.success(t(`${f.name} registered`, `${f.name} enregistré(e)`));
               setF({ name: '', phone: '', email: '', nationality: 'Gabon', idType: 'CNI', idNumber: '', address: '' });
               onOpenChange(false);
@@ -242,7 +258,15 @@ export default function GuestsPage() {
     .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name) : sort === 'loyalty' ? b.loyalty - a.loyalty : (stats[b.id]?.spent ?? 0) - (stats[a.id]?.spent ?? 0)));
   const open = store.guests.find((g) => g.id === params.get('guest')) ?? null;
 
+  const fail = useApiError();
   const exportCsv = () => {
+    if (apiMode) {
+      // the server builds the file and logs the export in the audit trail
+      download('/guests/export.csv', `guests-${fmtDate(today(), 'en', 'yyyy-MM-dd')}.csv`)
+        .then(() => { toast.success(t('Guest report exported', 'Rapport clients exporté')); store.reload(); })
+        .catch(fail);
+      return;
+    }
     downloadCsv(`guests-${fmtDate(today(), 'en', 'yyyy-MM-dd')}.csv`, [
       ['Name', 'Email', 'Phone', 'Nationality', 'Loyalty', 'Tier', 'Nights', 'Spent FCFA', 'VIP', 'Blacklisted'],
       ...list.map((g) => [g.name, g.email, g.phone, g.nationality, g.loyalty, tierOf(g.loyalty).en, stats[g.id].nights, stats[g.id].spent, g.vip ? 'yes' : '', g.blacklisted ? 'yes' : '']),
