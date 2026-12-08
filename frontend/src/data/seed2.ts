@@ -145,6 +145,30 @@ export const cleanerStats = [
   { name: 'Estelle Moussavou', rooms: [4, 6, 5, 5, 3, 5, 2], avgMin: 34, score: 4.7 },
 ];
 
+/** Housekeeping board: one cleaning task per dirty room (API `housekeeping_task`). Done tasks leave the board. */
+export type TaskStage = 'todo' | 'in-progress' | 'inspection';
+
+export interface HkTask {
+  id: string;
+  roomId: string;
+  stage: TaskStage;
+  assigneeId?: string;
+  assignee?: string;
+  /** API mode: worked out on the server (housekeeping can't read bookings). */
+  priority?: 'high' | 'medium';
+  startedAt?: Date;
+  cleanedAt?: Date;
+}
+
+export interface TeamMember {
+  id: string;
+  name: string;
+  shift?: string;
+}
+
+/** Demo team: the cleaners of the performance chart (ids are their names). */
+export const seedTeam: TeamMember[] = cleanerStats.map((c) => ({ id: c.name, name: c.name }));
+
 // ── Billing ledger ──────────────────────────────────────────────────────────
 export interface Charge {
   id: string;

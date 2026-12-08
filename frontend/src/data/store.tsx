@@ -21,9 +21,9 @@ import {
 import { nights, today } from '@/lib/utils';
 import { useSession, type Role } from '@/context/SessionContext';
 import {
-  seedAudit, seedBroadcasts, seedCharges, seedLost, seedNotices, seedPermissions, seedRules, seedStock, seedUsers,
-  type AuditCat, type AuditEntry, type AutoRule, type Broadcast, type Charge, type LostItem, type Module, type Notice,
-  type Payment, type Perm, type StaffUser, type StockItem,
+  seedAudit, seedBroadcasts, seedCharges, seedLost, seedNotices, seedPermissions, seedRules, seedStock, seedTeam, seedUsers,
+  type AuditCat, type AuditEntry, type AutoRule, type Broadcast, type Charge, type HkTask, type LostItem, type Module, type Notice,
+  type Payment, type Perm, type StaffUser, type StockItem, type TaskStage, type TeamMember,
 } from './seed2';
 
 export interface ActivityItem {
@@ -49,20 +49,29 @@ interface State {
   rules: AutoRule[];
   lost: LostItem[];
   stock: StockItem[];
+  /** Open cleaning tasks (one per dirty room) and the housekeepers they can go to. */
+  tasks: HkTask[];
+  team: TeamMember[];
 }
 
 /** The slices that come from the API in API mode. */
-export type StoreData = Pick<State, 'rooms' | 'guests' | 'reservations' | 'charges' | 'payments' | 'users' | 'permissions' | 'audit' | 'activity' | 'notices'>;
+export type StoreData = Pick<
+  State,
+  'rooms' | 'guests' | 'reservations' | 'charges' | 'payments' | 'users' | 'permissions' | 'audit' | 'activity' | 'notices' | 'lost' | 'stock' | 'tasks' | 'team'
+>;
 
 const NO_PERMS = Object.fromEntries(
   (['guest', 'receptionist', 'housekeeping', 'finance', 'manager', 'admin'] as Role[]).map((r) => [r, Object.fromEntries(Object.keys(seedPermissions.admin).map((m) => [m, 'none']))]),
 ) as Record<Role, Record<Module, Perm>>;
-const EMPTY: StoreData = { rooms: [], guests: [], reservations: [], charges: [], payments: [], users: [], permissions: NO_PERMS, audit: [], activity: [], notices: [] };
+const EMPTY: StoreData = {
+  rooms: [], guests: [], reservations: [], charges: [], payments: [], users: [], permissions: NO_PERMS, audit: [], activity: [], notices: [],
+  lost: [], stock: [], tasks: [], team: [],
+};
 
 export type Action =
   | { type: 'assign'; resId: string; roomId: string }
   | { type: 'status'; resId: string; status: ResStatus }
-  | { type: 'room'; roomId: string; status: RoomStatus }
+  | { type: 'room'; roomId: string; status: RoomStatus; note?: string }
   | { type: 'create'; res: Reservation; guest?: Guest }
   | { type: 'charge'; charge: Charge }
   | { type: 'pay'; payment: Payment }
@@ -78,6 +87,9 @@ export type Action =
   | { type: 'lost-add'; item: LostItem }
   | { type: 'lost'; id: string; status: LostItem['status'] }
   | { type: 'stock'; id: string; delta: number }
+  /** 'done' = inspected: the task leaves the board and the room becomes available. */
+  | { type: 'task-stage'; id: string; stage: TaskStage | 'done' }
+  | { type: 'task-assign'; id: string; assigneeId: string | null }
   | { type: 'audit'; cat: AuditCat; en: string; fr: string; risk?: AuditEntry['risk'] }
   /** API mode: replace the core slices with the server's (null = signed out). */
   | { type: 'load'; data: StoreData | null };
@@ -112,6 +124,10 @@ const demo: State = {
   rules: seedRules,
   lost: seedLost,
   stock: seedStock,
+  tasks: seedRooms
+    .filter((r) => r.status === 'dirty')
+    .map((r) => ({ id: `T-${r.id}`, roomId: r.id, stage: 'todo' as const, ...(r.id === 'R102' ? { assigneeId: 'Amina Mba', assignee: 'Amina Mba' } : {}) })),
+  team: seedTeam,
   activity: [
     { id: 'a1', at: minutesAgo(6), en: 'Christelle Mba checked out of 102', fr: 'Christelle Mba a quitté la 102', kind: 'checkout' },
     { id: 'a2', at: minutesAgo(18), en: 'Airtel Money payment 38 499 FCFA · LP-4811', fr: 'Paiement Airtel Money 38 499 FCFA · LP-4811', kind: 'payment' },
@@ -140,7 +156,7 @@ function withAudit(s: State, who: Actor, cat: AuditCat, en: string, fr: string, 
 }
 
 function reducer(state: State, act: Action & Actor): State {
-  const s = core(state, act);
+  const s = apiMode ? core(state, act) : followRooms(core(state, act));
   const g = (id: string) => state.guests.find((x) => x.id === id)?.name ?? '—';
   const res = 'resId' in act ? state.reservations.find((r) => r.id === act.resId) : undefined;
   switch (act.type) {
@@ -152,6 +168,15 @@ function reducer(state: State, act: Action & Actor): State {
       return withAudit(s, act, 'reservation', `Created booking ${act.res.ref}`, `Réservation ${act.res.ref} créée`);
     case 'room':
       return withAudit(s, act, 'room', `Room ${state.rooms.find((r) => r.id === act.roomId)?.number} → ${act.status}`, `Chambre ${state.rooms.find((r) => r.id === act.roomId)?.number} → ${act.status}`);
+    case 'task-stage':
+    case 'task-assign': {
+      const task = state.tasks.find((x) => x.id === act.id);
+      const n = state.rooms.find((r) => r.id === task?.roomId)?.number;
+      const who = act.type === 'task-assign' ? state.team.find((m) => m.id === act.assigneeId)?.name : undefined;
+      return act.type === 'task-stage'
+        ? withAudit(s, act, 'room', `Room ${n} cleaning: ${task?.stage} → ${act.stage}`, `Ménage chambre ${n} : ${task?.stage} → ${act.stage}`)
+        : withAudit(s, act, 'room', who ? `Room ${n} cleaning assigned to ${who}` : `Room ${n} cleaning unassigned`, who ? `Ménage chambre ${n} attribué à ${who}` : `Ménage chambre ${n} non attribué`);
+    }
     case 'charge':
       return withAudit(s, act, 'billing', `${act.charge.amount < 0 ? 'Discount' : 'Charge'} ${act.charge.amount} FCFA on ${res?.ref}: ${act.charge.en}`, `${act.charge.amount < 0 ? 'Remise' : 'Débit'} ${act.charge.amount} FCFA sur ${res?.ref} : ${act.charge.fr}`, act.charge.amount < 0 ? 'medium' : undefined);
     case 'pay':
@@ -177,7 +202,15 @@ function reducer(state: State, act: Action & Actor): State {
   }
 }
 
-function core(s: State, a: Action): State {
+/** Demo mode, like the server: every dirty room has a task; it goes once the room is no longer dirty or in maintenance. */
+function followRooms(s: State): State {
+  const byRoom = new Map(s.tasks.map((x) => [x.roomId, x]));
+  const kept = s.tasks.filter((x) => ['dirty', 'maintenance'].includes(s.rooms.find((r) => r.id === x.roomId)?.status ?? ''));
+  const added = s.rooms.filter((r) => r.status === 'dirty' && !byRoom.has(r.id)).map((r): HkTask => ({ id: `T-${r.id}-${Date.now()}`, roomId: r.id, stage: 'todo' }));
+  return kept.length === s.tasks.length && !added.length ? s : { ...s, tasks: [...kept, ...added] };
+}
+
+function core(s: State, a: Action & Partial<Actor>): State {
   const guestName = (id: string) => s.guests.find((g) => g.id === id)?.name ?? '—';
   switch (a.type) {
     case 'assign': {
@@ -229,7 +262,7 @@ function core(s: State, a: Action): State {
       const room = s.rooms.find((r) => r.id === a.roomId)!;
       return {
         ...s,
-        rooms: s.rooms.map((r) => (r.id === a.roomId ? { ...r, status: a.status } : r)),
+        rooms: s.rooms.map((r) => (r.id === a.roomId ? { ...r, status: a.status, maintenanceNote: a.status === 'maintenance' ? a.note ?? r.maintenanceNote : undefined } : r)),
         activity: [log(`Room ${room.number} → ${a.status}`, `Chambre ${room.number} → ${a.status}`, 'room'), ...s.activity],
       };
     }
@@ -276,6 +309,31 @@ function core(s: State, a: Action): State {
       return { ...s, lost: s.lost.map((l) => (l.id === a.id ? { ...l, status: a.status } : l)) };
     case 'stock':
       return { ...s, stock: s.stock.map((x) => (x.id === a.id ? { ...x, qty: Math.max(0, x.qty + a.delta) } : x)) };
+    case 'task-stage': {
+      const task = s.tasks.find((x) => x.id === a.id);
+      if (!task) return s;
+      if (a.stage === 'done') {
+        const room = s.rooms.find((r) => r.id === task.roomId)!;
+        return {
+          ...s,
+          tasks: s.tasks.filter((x) => x.id !== a.id),
+          rooms: s.rooms.map((r) => (r.id === task.roomId ? { ...r, status: 'available' } : r)),
+          activity: [log(`Room ${room.number} → available`, `Chambre ${room.number} → available`, 'room'), ...s.activity],
+        };
+      }
+      // Starting a task gives it to the housekeeper who starts it, as on the server.
+      const me = a.role === 'housekeeping' && !task.assigneeId && a.stage !== 'todo' ? { assigneeId: a.actor, assignee: a.actor } : {};
+      const now = new Date();
+      const times =
+        a.stage === 'todo' ? { startedAt: undefined, cleanedAt: undefined }
+        : a.stage === 'in-progress' ? { startedAt: task.startedAt ?? now, cleanedAt: undefined }
+        : { startedAt: task.startedAt ?? now, cleanedAt: now };
+      return { ...s, tasks: s.tasks.map((x) => (x.id === a.id ? { ...x, ...me, ...times, stage: a.stage as TaskStage } : x)) };
+    }
+    case 'task-assign': {
+      const who = s.team.find((m) => m.id === a.assigneeId);
+      return { ...s, tasks: s.tasks.map((x) => (x.id === a.id ? { ...x, assigneeId: who?.id, assignee: who?.name } : x)) };
+    }
     case 'audit':
       return s;
     case 'load':

@@ -20,6 +20,8 @@ export interface Room {
   status: RoomStatus;
   amenities: string[];
   view?: { en: string; fr: string };
+  /** Why the room is out of order (maintenance only). */
+  maintenanceNote?: string;
 }
 
 export interface Guest {
@@ -86,7 +88,7 @@ const vip = [...duo, 'Balcony', 'Kitchenette', 'Sea view'];
 export const seedRooms: Room[] = [
   { id: 'R101', number: '101', type: 'Solo', floor: 1, price: 49995, capacity: 1, status: 'available', amenities: base, view: { en: 'Garden', fr: 'Jardin' } },
   { id: 'R102', number: '102', type: 'Solo', floor: 1, price: 49995, capacity: 1, status: 'dirty', amenities: base, view: { en: 'Garden', fr: 'Jardin' } },
-  { id: 'R103', number: '103', type: 'Duo', floor: 1, price: 69995, capacity: 2, status: 'maintenance', amenities: duo, view: { en: 'Courtyard', fr: 'Cour' } },
+  { id: 'R103', number: '103', type: 'Duo', floor: 1, price: 69995, capacity: 2, status: 'maintenance', amenities: duo, view: { en: 'Courtyard', fr: 'Cour' }, maintenanceNote: 'A/C repair' },
   { id: 'R201', number: '201', type: 'Duo', floor: 2, price: 69995, capacity: 2, status: 'occupied', amenities: duo, view: { en: 'Garden', fr: 'Jardin' } },
   { id: 'R202', number: '202', type: 'Duo', floor: 2, price: 69995, capacity: 2, status: 'available', amenities: duo, view: { en: 'Garden', fr: 'Jardin' } },
   { id: 'R203', number: '203', type: 'Duo', floor: 2, price: 69995, capacity: 2, status: 'reserved', amenities: duo, view: { en: 'Courtyard', fr: 'Cour' } },
