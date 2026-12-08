@@ -22,7 +22,7 @@ import { nights, today } from '@/lib/utils';
 import { useSession, type Role } from '@/context/SessionContext';
 import {
   seedAudit, seedBroadcasts, seedCharges, seedLost, seedNotices, seedPermissions, seedRules, seedStock, seedTeam, seedUsers,
-  type AuditCat, type AuditEntry, type AutoRule, type Broadcast, type Charge, type HkTask, type LostItem, type Module, type Notice,
+  type AuditCat, type AuditEntry, type AutoRule, type Broadcast, type Channel, type Charge, type HkTask, type LostItem, type Module, type Notice,
   type Payment, type Perm, type StaffUser, type StockItem, type TaskStage, type TeamMember,
 } from './seed2';
 
@@ -58,6 +58,7 @@ interface State {
 export type StoreData = Pick<
   State,
   'rooms' | 'guests' | 'reservations' | 'charges' | 'payments' | 'users' | 'permissions' | 'audit' | 'activity' | 'notices' | 'lost' | 'stock' | 'tasks' | 'team'
+  | 'rules' | 'broadcasts'
 >;
 
 const NO_PERMS = Object.fromEntries(
@@ -65,7 +66,7 @@ const NO_PERMS = Object.fromEntries(
 ) as Record<Role, Record<Module, Perm>>;
 const EMPTY: StoreData = {
   rooms: [], guests: [], reservations: [], charges: [], payments: [], users: [], permissions: NO_PERMS, audit: [], activity: [], notices: [],
-  lost: [], stock: [], tasks: [], team: [],
+  lost: [], stock: [], tasks: [], team: [], rules: [], broadcasts: [],
 };
 
 export type Action =
@@ -83,7 +84,10 @@ export type Action =
   | { type: 'notice-add'; notice: Notice }
   | { type: 'perm'; role: Role; module: Module; perm: Perm }
   | { type: 'broadcast'; b: Broadcast }
-  | { type: 'rule'; id: string; on: boolean }
+  /** Mock mode only: API mode posts broadcasts directly (the answer carries the recipient counts). */
+  | { type: 'broadcast-cancel'; id: string }
+  /** On/off and/or the channels, in the order they are tried. */
+  | { type: 'rule'; id: string; on?: boolean; channels?: Channel[] }
   | { type: 'lost-add'; item: LostItem }
   | { type: 'lost'; id: string; status: LostItem['status'] }
   | { type: 'stock'; id: string; delta: number }
@@ -194,7 +198,18 @@ function reducer(state: State, act: Action & Actor): State {
     case 'perm':
       return withAudit(s, act, 'settings', `Permission ${act.role}/${act.module} → ${act.perm}`, `Permission ${act.role}/${act.module} → ${act.perm}`, 'medium');
     case 'broadcast':
-      return withAudit(s, act, 'settings', `Broadcast sent: ${act.b.title}`, `Diffusion envoyée : ${act.b.title}`);
+      return withAudit(s, act, 'settings',
+        act.b.status === 'scheduled' ? `Broadcast scheduled: ${act.b.title}` : `Broadcast sent: ${act.b.title}`,
+        act.b.status === 'scheduled' ? `Diffusion programmée : ${act.b.title}` : `Diffusion envoyée : ${act.b.title}`);
+    case 'broadcast-cancel': {
+      const b = state.broadcasts.find((x) => x.id === act.id);
+      return withAudit(s, act, 'settings', `Scheduled broadcast cancelled: ${b?.title ?? act.id}`, `Diffusion programmée annulée : ${b?.title ?? act.id}`);
+    }
+    case 'rule': {
+      const r = state.rules.find((x) => x.id === act.id);
+      const what = act.on !== undefined ? (act.on ? ['switched on', 'activée'] : ['paused', 'suspendue']) : [`channels ${act.channels?.join(' → ')}`, `canaux ${act.channels?.join(' → ')}`];
+      return withAudit(s, act, 'settings', `Automation “${r?.en ?? act.id}”: ${what[0]}`, `Automatisation « ${r?.fr ?? act.id} » : ${what[1]}`);
+    }
     case 'audit':
       return withAudit(s, act, act.cat, act.en, act.fr, act.risk);
     default:
@@ -301,8 +316,10 @@ function core(s: State, a: Action & Partial<Actor>): State {
       return { ...s, permissions: { ...s.permissions, [a.role]: { ...s.permissions[a.role], [a.module]: a.perm } } };
     case 'broadcast':
       return { ...s, broadcasts: [a.b, ...s.broadcasts] };
+    case 'broadcast-cancel':
+      return { ...s, broadcasts: s.broadcasts.map((b) => (b.id === a.id && b.status === 'scheduled' ? { ...b, status: 'cancelled' } : b)) };
     case 'rule':
-      return { ...s, rules: s.rules.map((r) => (r.id === a.id ? { ...r, on: a.on } : r)) };
+      return { ...s, rules: s.rules.map((r) => (r.id === a.id ? { ...r, on: a.on ?? r.on, channels: a.channels ?? r.channels } : r)) };
     case 'lost-add':
       return { ...s, lost: [a.item, ...s.lost] };
     case 'lost':

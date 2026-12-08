@@ -1,8 +1,8 @@
 // API JSON → the frontend's own types (data/seed.ts, data/seed2.ts). Mostly dates and nulls.
 import type { Guest, Reservation, Room } from '@/data/seed';
-import type { AuditEntry, Charge, HkTask, LostItem, Notice, Payment, StaffUser, StockItem, TeamMember } from '@/data/seed2';
+import type { AuditEntry, AutoRule, Broadcast, Charge, HkTask, LostItem, Notice, Payment, StaffUser, StockItem, TeamMember } from '@/data/seed2';
 import type { ActivityItem } from '@/data/store';
-import type { ActivityDto, AuditDto, ChargeDto, GuestDto, LostDto, NoticeDto, PaymentDto, ReservationDto, RoomDto, StaffDto, StockDto, TaskDto, TeamMemberDto } from './types';
+import type { ActivityDto, AuditDto, BroadcastDto, ChargeDto, GuestDto, LostDto, NoticeDto, PaymentDto, ReservationDto, RoomDto, RuleDto, StaffDto, StockDto, TaskDto, TeamMemberDto } from './types';
 
 /** "2026-12-08" → local midnight, like the demo data's dayOffset(). */
 export function day(iso: string): Date {
@@ -131,4 +131,12 @@ export const stubRoom = (r: Reservation): Room => ({
   capacity: r.adults,
   status: r.status === 'checked-in' ? 'occupied' : 'reserved',
   amenities: [],
+});
+
+export const toRule = (r: RuleDto): AutoRule => r;
+
+export const toBroadcast = (b: BroadcastDto): Broadcast => ({
+  ...b,
+  at: new Date(b.at),
+  scheduledAt: b.scheduledAt ? new Date(b.scheduledAt) : undefined,
 });

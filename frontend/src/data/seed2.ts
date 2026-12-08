@@ -204,7 +204,8 @@ export const TAX_LINES = [
 ];
 
 // ── Notifications ───────────────────────────────────────────────────────────
-export type Channel = 'email' | 'sms' | 'inapp' | 'whatsapp';
+/** Channels that reach guests (staff get notices in the app instead). */
+export type Channel = 'email' | 'sms' | 'whatsapp';
 export interface Notice {
   id: string;
   at: Date;
@@ -229,21 +230,40 @@ export const seedNotices: Notice[] = [
   { id: 'N9', at: daysAgo(2, 16), en: 'Unpaid balance over 7 days: Paul Obame (LP-4814)', fr: 'Solde impayé depuis 7 jours : Paul Obame (LP-4814)', kind: 'payment', roles: ['finance', 'manager'], read: true },
 ];
 
+/** Who a broadcast goes to (blacklisted guests never). Staff get a notice in the app. */
+export type Audience = 'all' | 'past' | 'upcoming' | 'inhouse' | 'staff';
+export const AUDIENCES: { id: Audience; en: string; fr: string }[] = [
+  { id: 'all', en: 'All guests', fr: 'Tous les clients' },
+  { id: 'past', en: 'Past guests · 12 months', fr: 'Anciens clients · 12 mois' },
+  { id: 'upcoming', en: 'Arriving in the next 7 days', fr: 'Arrivées des 7 prochains jours' },
+  { id: 'inhouse', en: 'In-house guests', fr: 'Clients présents' },
+  { id: 'staff', en: 'All staff', fr: 'Tout le personnel' },
+];
+
+/**
+ * A promotion goes only to guests who accept marketing; a service notice to every guest of the
+ * audience. `sent` counts recipients, `delivered` those the provider accepted (opens can't be seen).
+ */
 export interface Broadcast {
   id: string;
   at: Date;
   title: string;
+  body?: string;
+  kind: 'promo' | 'notice';
   channels: Channel[];
-  audience: string;
+  audience: Audience;
+  status: 'scheduled' | 'sending' | 'sent' | 'cancelled';
+  scheduledAt?: Date;
   sent: number;
-  opened: number;
+  delivered: number;
+  failed: number;
   by: string;
 }
 
 export const seedBroadcasts: Broadcast[] = [
-  { id: 'BC1', at: daysAgo(4, 11), title: 'Grande Tombola — tickets 2 500 FCFA', channels: ['sms', 'whatsapp'], audience: 'All guests', sent: 412, opened: 268, by: 'Sophie Nzamba' },
-  { id: 'BC2', at: daysAgo(12, 10), title: 'Fête des pères — 49 990 FCFA', channels: ['email', 'sms'], audience: 'Past guests (12 months)', sent: 286, opened: 141, by: 'Sophie Nzamba' },
-  { id: 'BC3', at: daysAgo(30, 15), title: 'Journée portes ouvertes', channels: ['whatsapp', 'inapp'], audience: 'All guests', sent: 398, opened: 301, by: 'Admin Le Philo' },
+  { id: 'BC1', at: daysAgo(4, 11), title: 'Grande Tombola — tickets 2 500 FCFA', kind: 'promo', channels: ['sms', 'whatsapp'], audience: 'all', status: 'sent', sent: 412, delivered: 409, failed: 3, by: 'Sophie Nzamba' },
+  { id: 'BC2', at: daysAgo(12, 10), title: 'Fête des pères — 49 990 FCFA', kind: 'promo', channels: ['email', 'sms'], audience: 'past', status: 'sent', sent: 286, delivered: 286, failed: 0, by: 'Sophie Nzamba' },
+  { id: 'BC3', at: daysAgo(30, 15), title: 'Journée portes ouvertes', kind: 'notice', channels: ['whatsapp'], audience: 'all', status: 'sent', sent: 398, delivered: 396, failed: 2, by: 'Admin Le Philo' },
 ];
 
 export interface AutoRule {
@@ -258,11 +278,11 @@ export interface AutoRule {
 
 export const seedRules: AutoRule[] = [
   { id: 'R1', en: 'Booking confirmation', fr: 'Confirmation de réservation', when: { en: 'Immediately after booking', fr: 'Juste après la réservation' }, channels: ['email', 'sms'], on: true, sent30: 64 },
-  { id: 'R2', en: 'Pre-arrival + directions', fr: 'Pré-arrivée + itinéraire', when: { en: '2 days before check-in', fr: '2 jours avant l’arrivée' }, channels: ['whatsapp', 'email'], on: true, sent30: 58 },
+  { id: 'R2', en: 'Pre-arrival + directions', fr: 'Pré-arrivée + itinéraire', when: { en: '1–2 days before check-in', fr: '1 à 2 jours avant l’arrivée' }, channels: ['whatsapp', 'email'], on: true, sent30: 58 },
   { id: 'R3', en: 'Check-in reminder', fr: 'Rappel d’arrivée', when: { en: 'Morning of check-in', fr: 'Matin de l’arrivée' }, channels: ['sms'], on: true, sent30: 57 },
-  { id: 'R4', en: 'Check-out reminder', fr: 'Rappel de départ', when: { en: '08:00 on departure day', fr: '8h le jour du départ' }, channels: ['inapp', 'sms'], on: true, sent30: 55 },
-  { id: 'R5', en: 'Post-stay thank you + review', fr: 'Remerciement + avis', when: { en: '1 day after check-out', fr: '1 jour après le départ' }, channels: ['email', 'whatsapp'], on: true, sent30: 49 },
-  { id: 'R6', en: 'Deposit reminder', fr: 'Rappel d’acompte', when: { en: '24 h after booking if unpaid', fr: '24 h après la réservation si impayé' }, channels: ['sms', 'whatsapp'], on: false, sent30: 0 },
+  { id: 'R4', en: 'Check-out reminder', fr: 'Rappel de départ', when: { en: '08:00 on departure day', fr: '8h le jour du départ' }, channels: ['sms'], on: true, sent30: 55 },
+  { id: 'R5', en: 'Post-stay thank you + review', fr: 'Remerciement + avis', when: { en: '1–3 days after check-out', fr: '1 à 3 jours après le départ' }, channels: ['email', 'whatsapp'], on: true, sent30: 49 },
+  { id: 'R6', en: 'Deposit reminder', fr: 'Rappel d’acompte', when: { en: '24 h after booking if unpaid, before arrival', fr: '24 h après la réservation si impayé, avant l’arrivée' }, channels: ['sms', 'whatsapp'], on: false, sent30: 0 },
 ];
 
 export const integrations = [

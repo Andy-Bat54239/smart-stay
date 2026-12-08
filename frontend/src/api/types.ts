@@ -2,7 +2,7 @@
 // frontend's own types in data/seed.ts and data/seed2.ts; dates arrive as ISO strings.
 import type { Role } from '@/context/SessionContext';
 import type { Channel, PayMethod, ResStatus, RoomStatus, RoomType } from '@/data/seed';
-import type { AuditCat, Charge, Module, Notice, Payment, Perm, StaffUser } from '@/data/seed2';
+import type { Audience, AuditCat, Broadcast, Charge, Module, Notice, Payment, Perm, StaffUser } from '@/data/seed2';
 import type { ActivityItem } from '@/data/store';
 
 export interface MeDto {
@@ -175,7 +175,7 @@ export interface LiveNotice {
 }
 
 /** Live stream event `change`: what to reload. */
-export type LiveTopic = 'rooms' | 'reservations' | 'guests' | 'billing' | 'housekeeping' | 'stock' | 'lost';
+export type LiveTopic = 'rooms' | 'reservations' | 'guests' | 'billing' | 'housekeeping' | 'stock' | 'lost' | 'messaging';
 
 export type ContactChannel = 'email' | 'sms' | 'whatsapp';
 export type ContactPrefsDto = Record<'booking' | 'reminders' | 'promos', Record<ContactChannel, boolean>>;
@@ -260,4 +260,33 @@ export interface LostDto {
   fr: string;
   by: string;
   status: 'stored' | 'claimed' | 'disposed';
+}
+
+/** GET /api/automations */
+export interface RuleDto {
+  id: string;
+  en: string;
+  fr: string;
+  when: { en: string; fr: string };
+  channels: ContactChannel[];
+  on: boolean;
+  sent30: number;
+}
+
+/** GET /api/broadcasts, POST /api/broadcasts */
+export interface BroadcastDto {
+  id: string;
+  at: string;
+  title: string;
+  body: string;
+  kind: Broadcast['kind'];
+  audience: Audience;
+  channels: ContactChannel[];
+  status: Broadcast['status'];
+  scheduledAt: string | null;
+  sentAt: string | null;
+  sent: number;
+  delivered: number;
+  failed: number;
+  by: string;
 }
