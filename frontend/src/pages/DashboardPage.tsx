@@ -188,12 +188,14 @@ function ReceptionView() {
 function HousekeepingView() {
   const { t } = useLanguage();
   const store = useStore();
-  const [inProgress, setInProgress] = useState<string[]>([]);
   const [doneCount, setDoneCount] = useState(0);
   const queue = store.rooms.filter((r) => r.status === 'dirty' || r.status === 'maintenance');
   const stayovers = store.rooms.filter((r) => r.status === 'occupied');
   const arrivalsToday = store.reservations.filter((r) => isSameDay(r.checkIn, today()) && r.status !== 'cancelled').map((r) => r.roomId);
   const total = queue.length + doneCount;
+  const taskOf = (id: string) => store.tasks.find((x) => x.roomId === id);
+  // The API sends the priority with each task (housekeeping can't read bookings there).
+  const urgent = (id: string) => (taskOf(id)?.priority ?? (arrivalsToday.includes(id) ? 'high' : undefined)) === 'high';
 
   return (
     <div className="grid gap-5 xl:grid-cols-[1.5fr_1fr]">
@@ -201,10 +203,10 @@ function HousekeepingView() {
         <CardHeader icon={<Sparkles />} title={t('My task queue', 'Mes tâches')} subtitle={t('AI-prioritised: rooms with arrivals today first', 'Priorisé par l’IA : chambres avec arrivée en premier')} />
         <div className="space-y-2 p-4">
           {queue
-            .sort((a, b) => Number(arrivalsToday.includes(b.id)) - Number(arrivalsToday.includes(a.id)))
+            .sort((a, b) => Number(urgent(b.id)) - Number(urgent(a.id)))
             .map((r) => {
-              const busy = inProgress.includes(r.id);
-              const priority = arrivalsToday.includes(r.id);
+              const task = taskOf(r.id);
+              const priority = urgent(r.id);
               return (
                 <motion.div layout key={r.id} className="flex items-center gap-3 rounded-2xl border p-3">
                   <div className="grid size-12 place-items-center rounded-xl bg-surface-2 font-bold text-foreground tabular">{r.number}</div>
@@ -212,17 +214,19 @@ function HousekeepingView() {
                     <div className="flex flex-wrap items-center gap-1.5">
                       <RoomStatusBadge status={r.status} />
                       {priority && <Badge tone="bad">{t('Arrival today', 'Arrivée aujourd’hui')}</Badge>}
-                      {busy && <Badge tone="info">{t('In progress', 'En cours')}</Badge>}
+                      {r.status === 'dirty' && task?.stage === 'in-progress' && <Badge tone="info">{t('In progress', 'En cours')}</Badge>}
+                      {r.status === 'dirty' && task?.stage === 'inspection' && <Badge tone="warn">{t('Awaiting inspection', 'En attente d’inspection')}</Badge>}
+                      {task?.assignee && <span className="text-[11px] text-muted">{task.assignee}</span>}
                     </div>
-                    <p className="mt-1 text-xs text-muted">{r.type} · {t('floor', 'niveau')} {r.floor} · {r.status === 'maintenance' ? t('A/C repair', 'Réparation clim') : t('Full turnover · ~35 min', 'Remise à blanc · ~35 min')}</p>
+                    <p className="mt-1 text-xs text-muted">{r.type} · {t('floor', 'niveau')} {r.floor} · {r.status === 'maintenance' ? r.maintenanceNote ?? t('Maintenance', 'Maintenance') : t('Full turnover · ~35 min', 'Remise à blanc · ~35 min')}</p>
                   </div>
                   {r.status === 'maintenance' ? (
                     <Button size="sm" variant="outline" onClick={() => { store.dispatch({ type: 'room', roomId: r.id, status: 'dirty' }).then((ok) => ok && toast(t('Repair logged — room needs cleaning', 'Réparation notée — chambre à nettoyer'))); }}><Wrench /> {t('Fixed', 'Réparé')}</Button>
-                  ) : busy ? (
-                    <Button size="sm" variant="primary" onClick={() => { store.dispatch({ type: 'room', roomId: r.id, status: 'available' }).then((ok) => { if (!ok) return; setInProgress(inProgress.filter((x) => x !== r.id)); setDoneCount(doneCount + 1); toast.success(t(`Room ${r.number} ready — reception notified`, `Chambre ${r.number} prête — accueil prévenu`)); }); }}><CheckCircle2 /> {t('Done', 'Terminé')}</Button>
-                  ) : (
-                    <Button size="sm" variant="outline" onClick={() => setInProgress([...inProgress, r.id])}><Play /> {t('Start', 'Commencer')}</Button>
-                  )}
+                  ) : task?.stage === 'in-progress' ? (
+                    <Button size="sm" variant="primary" onClick={() => { store.dispatch({ type: 'task-stage', id: task.id, stage: 'inspection' }).then((ok) => { if (!ok) return; setDoneCount(doneCount + 1); toast.success(t(`Room ${r.number} cleaned — waiting for inspection`, `Chambre ${r.number} nettoyée — en attente d’inspection`)); }); }}><CheckCircle2 /> {t('Done', 'Terminé')}</Button>
+                  ) : task?.stage === 'todo' ? (
+                    <Button size="sm" variant="outline" onClick={() => store.dispatch({ type: 'task-stage', id: task.id, stage: 'in-progress' })}><Play /> {t('Start', 'Commencer')}</Button>
+                  ) : null}
                 </motion.div>
               );
             })}
