@@ -37,7 +37,11 @@ In API mode:
 - Pages follow `/api/events` (`src/api/live.ts`): when someone else changes data the store reloads, and new
   notices for the user pop up as toasts. The notification centre, guests' contact preferences, the messages
   sent to a guest and the channel status come from the API.
-- Still on demo data, because the backend has no module for them yet: housekeeping stock and lost & found,
+- Housekeeping runs on the API: the board moves cleaning tasks (to clean → in progress → inspection → ready, a
+  reason for maintenance), the team, stock, lost & found and team performance come from the server, and the CSV
+  is the server's report. The housekeeper's dashboard queue uses the same tasks. In demo mode the store mirrors
+  the same rules (`followRooms` in `store.tsx`).
+- Still on demo data, because the backend has no module for them yet:
   broadcasts and automation rules, reports, forecasting, the assistant, the security page's sessions list,
   access requests and settings. Invoice email, split-bill payment links, tax editing and goodwill points say
   they are not available yet.

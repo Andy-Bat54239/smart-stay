@@ -52,7 +52,7 @@ Emails (staff invitations) go to Mailpit at http://localhost:8025.
 | `GET /api/availability?from&to` | public | free units, lowest price and capacity per room type |
 | `GET /api/add-ons`, `GET /api/quote?roomType&from&to&adults&addOns` | public | add-on catalogue and stay price (room × nights + add-ons + 10 % tax) |
 | `GET /api/rooms`, `GET /api/rooms/free?from&to` | rooms: view | rooms; rooms bookable on all those nights |
-| `PATCH /api/rooms/{id}/status` | rooms: edit | housekeeping and front-desk status changes ("occupied" only comes from a check-in) |
+| `PATCH /api/rooms/{id}/status` | rooms: edit | housekeeping and front-desk status changes ("occupied" only comes from a check-in); `note` says why a room goes into maintenance |
 | `GET/POST /api/guests`, `PATCH /api/guests/{id}` | guests | directory (ID numbers masked), walk-in registration, edits |
 | `POST/DELETE /api/guests/{id}/blacklist`, `POST /api/guests/{id}/reveal-id`, `GET /api/guests/export.csv` | guests | audited actions |
 | `GET /api/me/guest` | a guest | their own profile |
@@ -109,6 +109,30 @@ never undoes the change. The language is the guest's account language, or French
 
 In dev, `DevBillingSeeder` adds the frontend's demo payments and charges to bookings LP-4810…LP-4825.
 
+## Housekeeping
+
+| Endpoint | Who | What |
+|---|---|---|
+| `GET /api/housekeeping/tasks` | housekeeping: view | open cleaning tasks, one per dirty room, with the room, assignee and priority |
+| `POST /api/housekeeping/tasks/{id}/stage` | housekeeping: edit | `todo`, `in-progress`, `inspection`, `done` (inspected: the room becomes available) |
+| `POST /api/housekeeping/tasks/{id}/assign` | housekeeping: edit | `{assigneeId}` (an active housekeeper) or `null` |
+| `GET /api/housekeeping/team` | housekeeping: view | active housekeeping staff (that role can't read `/api/staff`) |
+| `GET /api/housekeeping/performance?days=7` | housekeeping: view | rooms inspected per cleaner per day, average minutes from start to "cleaned" |
+| `GET /api/housekeeping/report.csv?days=7` | housekeeping: view | rooms and their cleaning stage, stock, rooms inspected in the period; audited |
+| `GET/POST /api/lost-found`, `PATCH /api/lost-found/{id}` | housekeeping (view / edit) | found items; `stored` → `claimed` or `disposed`; audited |
+| `GET/POST /api/stock`, `POST /api/stock/{id}/movements` | housekeeping (view / edit) | linen and supplies; `{delta, reason: restock\|use\|adjust}`; audited |
+
+- A task follows the room, whoever changes it (`RoomStatusChanged`, published by `RoomService` and by check-outs
+  and room moves): the room becomes dirty → a `todo` task; maintenance keeps it; available, reserved or occupied
+  without an inspection → the task is `cancelled` (not counted as cleaned).
+- Stages can move back and forth, but `done` only comes after `inspection` (`inspect-first`), and nothing moves
+  while the room is in maintenance. Starting a task gives it to the housekeeper who starts it if nobody has it.
+- Priority: `high` if a guest arrives in that room today, `medium` if an arrival of that type still has no room.
+- Stock: quantities only change through movements. Daily use is the average of the last 14 days of recorded
+  use once an item has a week of it, the item's configured figure before that. Dropping under 3 days left posts
+  one notice to housekeeping. `POST /api/stock` adds an item (there is no screen for it yet).
+- The dev profile seeds the demo stock, lost & found and a week of inspected rooms (`DevHousekeepingSeeder`).
+
 ## Notifications and live updates
 
 | Endpoint | Who | Notes |
@@ -128,8 +152,8 @@ couldn't read. Notices (`NoticeService.post`) are pushed the same way to the rol
 keeps the session alive (it is a request), so an idle tab stays signed in until it is closed or the 8 h session ends.
 
 Notices posted today: web bookings and guest cancellations (front desk), check-ins (manager), check-outs (room to
-clean, housekeeping), room ready / back in service (front desk), maintenance (front desk and housekeeping,
-urgent), mobile-money requests that failed or expired (front desk and finance), gateway payments received
+clean, housekeeping), room ready / back in service (front desk), maintenance with its reason (front desk and
+housekeeping, urgent), low stock (housekeeping), mobile-money requests that failed or expired (front desk and finance), gateway payments received
 (finance), accounts locked after 5 wrong passwords (admins, urgent).
 
 Contact preferences: unset pairs default to booking messages on every channel, reminders by SMS and WhatsApp,
