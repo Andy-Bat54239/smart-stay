@@ -23,4 +23,6 @@ public interface ReservationRepository extends JpaRepository<Reservation, UUID>,
 
 	@Query(value = "select nextval('reservation_ref_seq')", nativeQuery = true)
 	long nextRef();
+
+	List<Reservation> findByCheckInAndStatusIn(LocalDate checkIn, Collection<ResStatus> statuses);
 }
