@@ -1,5 +1,11 @@
 package ga.lephilo.smartstay.reservations;
 
+import ga.lephilo.smartstay.notifications.NoticeService;
+import ga.lephilo.smartstay.notifications.NoticeKind;
+import ga.lephilo.smartstay.events.Topic;
+import ga.lephilo.smartstay.events.Live;
+import ga.lephilo.smartstay.access.Role;
+import java.util.EnumSet;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -65,10 +71,14 @@ public class ReservationService {
 	private final ReservationAccess access;
 	private final FolioService folios;
 	private final GuestNotifier notifier;
+	private final Live live;
+	private final NoticeService notices;
 
 	public ReservationService(ReservationRepository reservations, RoomRepository rooms, GuestRepository guests, AddOnRepository addOns,
 			AvailabilityService availability, ActivityService activity, AuditService audit, HotelClock clock,
-			ReservationAccess access, FolioService folios, GuestNotifier notifier) {
+			ReservationAccess access, FolioService folios, GuestNotifier notifier, Live live, NoticeService notices) {
+		this.live = live;
+		this.notices = notices;
 		this.access = access;
 		this.notifier = notifier;
 		this.folios = folios;
@@ -174,6 +184,12 @@ public class ReservationService {
 		audit.record(AuditCat.RESERVATION, "reservation.create", r.getRef(),
 				new Text("Created booking " + r.getRef() + " (" + guest.getName() + ", " + r.nights() + " night(s))",
 						"Réservation " + r.getRef() + " créée (" + guest.getName() + ", " + r.nights() + " nuit(s))"), null);
+		if (!staff) {
+			notices.post(NoticeKind.BOOKING, NoticeService.FRONT_DESK,
+					"New web booking " + r.getRef() + " · " + guest.getName() + " · " + r.getRoomType().wire() + ", " + r.nights() + " night(s) from " + r.getCheckIn(),
+					"Nouvelle réservation web " + r.getRef() + " · " + guest.getName() + " · " + r.getRoomType().wire() + ", " + r.nights() + " nuit(s) dès le " + r.getCheckIn());
+		}
+		live.changed(Topic.RESERVATIONS, Topic.ROOMS);
 		return dto;
 	}
 
@@ -242,6 +258,7 @@ public class ReservationService {
 		String fr = old == null ? name + " assigné(e) à la chambre " + room.getNumber() : name + " déplacé(e) de la " + old.getNumber() + " à la " + room.getNumber();
 		activity.log(ActivityKind.ROOM, en, fr);
 		audit.record(AuditCat.RESERVATION, "reservation.assign", r.getRef(), new Text(r.getRef() + ": " + en, r.getRef() + " : " + fr), null);
+		live.changed(Topic.RESERVATIONS, Topic.ROOMS);
 		return toDto(r);
 	}
 
@@ -284,10 +301,16 @@ public class ReservationService {
 				}
 				room.setStatus(RoomStatus.OCCUPIED);
 				activity.log(ActivityKind.CHECKIN, name + " checked in", name + " est arrivé(e)");
+				notices.post(NoticeKind.CHECKIN, EnumSet.of(Role.MANAGER),
+						name + " checked in · room " + room.getNumber() + " (" + r.getRef() + ")",
+						name + " est arrivé(e) · chambre " + room.getNumber() + " (" + r.getRef() + ")");
 			}
 			case CHECKED_OUT -> {
 				if (room != null) {
 					room.setStatus(RoomStatus.DIRTY);
+					notices.post(NoticeKind.HOUSEKEEPING, NoticeService.HOUSEKEEPING,
+							"Room " + room.getNumber() + " to clean: " + name + " checked out",
+							"Chambre " + room.getNumber() + " à nettoyer : " + name + " est parti(e)");
 				}
 				guests.findById(r.getGuestId()).ifPresent(g -> g.setStays(g.getStays() + 1));
 				activity.log(ActivityKind.CHECKOUT, name + " checked out", name + " est parti(e)");
@@ -297,12 +320,18 @@ public class ReservationService {
 					room.setStatus(RoomStatus.AVAILABLE);
 				}
 				activity.log(ActivityKind.BOOKING, "Booking " + r.getRef() + " cancelled", "Réservation " + r.getRef() + " annulée");
+				if (!me.role().isStaff()) {
+					notices.post(NoticeKind.BOOKING, NoticeService.FRONT_DESK,
+							name + " cancelled booking " + r.getRef() + " (" + r.getCheckIn() + ")",
+							name + " a annulé la réservation " + r.getRef() + " (" + r.getCheckIn() + ")");
+				}
 			}
 			default -> { }
 		}
 		r.setStatus(next);
 		audit.record(AuditCat.RESERVATION, "reservation.status", r.getRef(),
 				new Text(r.getRef() + " (" + name + ") → " + next.wire(), r.getRef() + " (" + name + ") → " + next.wire()), null);
+		live.changed(Topic.RESERVATIONS, Topic.ROOMS);
 		return toDto(r);
 	}
 

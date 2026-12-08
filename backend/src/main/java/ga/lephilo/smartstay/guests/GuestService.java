@@ -1,5 +1,7 @@
 package ga.lephilo.smartstay.guests;
 
+import ga.lephilo.smartstay.events.Topic;
+import ga.lephilo.smartstay.events.Live;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,8 +31,10 @@ public class GuestService {
 
 	private final GuestRepository guests;
 	private final AuditService audit;
+	private final Live live;
 
-	public GuestService(GuestRepository guests, AuditService audit) {
+	public GuestService(GuestRepository guests, AuditService audit, Live live) {
+		this.live = live;
 		this.guests = guests;
 		this.audit = audit;
 	}
@@ -86,6 +90,7 @@ public class GuestService {
 		g = guests.save(g);
 		audit.record(AuditCat.GUEST_DATA, "guest.create", g.getId().toString(),
 				new Text("Registered guest " + g.getName(), "Client " + g.getName() + " enregistré"), null);
+		live.changed(Topic.GUESTS);
 		return GuestDto.of(g);
 	}
 
@@ -109,6 +114,7 @@ public class GuestService {
 			audit.record(AuditCat.GUEST_DATA, "guest.update", g.getId().toString(),
 					new Text("Updated guest " + g.getName() + " (" + what + ")", "Client " + g.getName() + " modifié (" + what + ")"), null);
 		}
+		live.changed(Topic.GUESTS);
 		return GuestDto.of(g);
 	}
 
@@ -119,6 +125,7 @@ public class GuestService {
 		audit.record(AuditCat.GUEST_DATA, "guest.blacklist", g.getId().toString(),
 				new Text("Blacklisted guest " + g.getName() + ": " + reason.trim(), "Client " + g.getName() + " mis sur liste noire : " + reason.trim()),
 				Risk.MEDIUM);
+		live.changed(Topic.GUESTS);
 		return GuestDto.of(g);
 	}
 
@@ -130,6 +137,7 @@ public class GuestService {
 			audit.record(AuditCat.GUEST_DATA, "guest.unblacklist", g.getId().toString(),
 					new Text("Removed " + g.getName() + " from the blacklist", g.getName() + " retiré(e) de la liste noire"), Risk.MEDIUM);
 		}
+		live.changed(Topic.GUESTS);
 		return GuestDto.of(g);
 	}
 

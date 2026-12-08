@@ -1,5 +1,9 @@
 package ga.lephilo.smartstay.billing;
 
+import ga.lephilo.smartstay.notifications.NoticeService;
+import ga.lephilo.smartstay.notifications.NoticeKind;
+import ga.lephilo.smartstay.events.Topic;
+import ga.lephilo.smartstay.events.Live;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -68,10 +72,14 @@ public class BillingService {
 	private final ActivityService activity;
 	private final GuestNotifier notifier;
 	private final HotelClock clock;
+	private final NoticeService notices;
+	private final Live live;
 
 	public BillingService(BillingAccess access, FolioService folios, ChargeRepository charges, PaymentRepository payments,
 			PromoCodeRepository promos, ReservationRepository reservations, GuestRepository guests, AuditService audit,
-			ActivityService activity, GuestNotifier notifier, HotelClock clock) {
+			ActivityService activity, GuestNotifier notifier, HotelClock clock, NoticeService notices, Live live) {
+		this.notices = notices;
+		this.live = live;
 		this.access = access;
 		this.folios = folios;
 		this.charges = charges;
@@ -107,6 +115,7 @@ public class BillingService {
 		audit.record(AuditCat.BILLING, "billing.charge", r.getRef(),
 				new Text("Charge " + Money.fcfa(c.getAmount()) + " on " + r.getRef() + ": " + en,
 						"Débit " + Money.fcfa(c.getAmount()) + " sur " + r.getRef() + " : " + fr), null);
+		live.changed(Topic.BILLING, Topic.RESERVATIONS);
 		return ChargeDto.of(c);
 	}
 
@@ -139,6 +148,7 @@ public class BillingService {
 				new Text("Discount " + pct + "% (" + Money.fcfa(-amount) + ") on " + r.getRef() + ": " + en,
 						"Remise " + pct + " % (" + Money.fcfa(-amount) + ") sur " + r.getRef() + " : " + fr),
 				pct > HIGH_RISK_DISCOUNT ? Risk.HIGH : Risk.MEDIUM);
+		live.changed(Topic.BILLING, Topic.RESERVATIONS);
 		return ChargeDto.of(c);
 	}
 
@@ -202,6 +212,7 @@ public class BillingService {
 						"Remboursement de " + Money.fcfa(n.amount()) + " par " + n.method().fr() + " sur " + r.getRef() + " (" + name + ")"
 								+ (p.getNote() == null ? "" : " : " + p.getNote())),
 				Risk.MEDIUM);
+		live.changed(Topic.BILLING, Topic.RESERVATIONS);
 		return PaymentDto.of(p, r.getRef(), name);
 	}
 
@@ -214,6 +225,10 @@ public class BillingService {
 				quoi + " " + Money.fcfa(p.getAmount()) + " par " + p.getMethod().fr() + " sur " + r.getRef() + " (" + p.getRef() + ")");
 		if (byGateway) {
 			audit.recordSystem(AuditCat.BILLING, "billing.payment", r.getRef(), text, null);
+			String name = guestName(r);
+			notices.post(NoticeKind.PAYMENT, NoticeService.FINANCE,
+					p.getMethod().en() + " payment " + Money.fcfa(p.getAmount()) + " received · " + r.getRef() + " (" + name + ")",
+					"Paiement " + p.getMethod().fr() + " de " + Money.fcfa(p.getAmount()) + " reçu · " + r.getRef() + " (" + name + ")");
 		}
 		else {
 			audit.record(AuditCat.BILLING, "billing.payment", r.getRef(), text, null);
@@ -221,6 +236,7 @@ public class BillingService {
 		long balance = Math.max(0, folios.summary(r).balance());
 		notifier.send(r.getGuestId(), Template.PAYMENT_RECEIPT, Map.of("ref", r.getRef(), "payRef", p.getRef(), "amount", Money.fcfa(p.getAmount()),
 				"method", GuestNotifier.text(p.getMethod().en(), p.getMethod().fr()), "balance", Money.fcfa(balance)));
+		live.changed(Topic.BILLING, Topic.RESERVATIONS);
 	}
 
 	/** Refuses a payment larger than what is still due. */

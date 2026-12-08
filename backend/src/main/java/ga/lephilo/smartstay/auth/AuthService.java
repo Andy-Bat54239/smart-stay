@@ -1,5 +1,7 @@
 package ga.lephilo.smartstay.auth;
 
+import ga.lephilo.smartstay.notifications.NoticeService;
+import ga.lephilo.smartstay.notifications.NoticeKind;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -48,11 +50,14 @@ public class AuthService {
 	private final AuditService audit;
 	private final PermissionService permissions;
 	private final SessionManager sessions;
+	private final NoticeService notices;
 	/** Hash compared when the email is unknown, so both cases take the same time. */
 	private final String dummyHash;
 
 	public AuthService(AppUserRepository users, GuestRepository guests, PasswordEncoder encoder, OtpService otp,
-			OtpChallengeRepository challenges, AuditService audit, PermissionService permissions, SessionManager sessions) {
+			OtpChallengeRepository challenges, AuditService audit, PermissionService permissions, SessionManager sessions,
+			NoticeService notices) {
+		this.notices = notices;
 		this.users = users;
 		this.guests = guests;
 		this.encoder = encoder;
@@ -79,6 +84,9 @@ public class AuthService {
 				audit.recordSystem(AuditCat.AUTH, "auth.locked", user.getId().toString(),
 						new Text(AppUser.MAX_FAILED_LOGINS + " failed sign-ins for " + user.getEmail() + " (account suspended)",
 								AppUser.MAX_FAILED_LOGINS + " échecs de connexion pour " + user.getEmail() + " (compte suspendu)"), Risk.HIGH);
+				notices.post(NoticeKind.SYSTEM, NoticeService.ADMINS, true,
+						"Account " + user.getEmail() + " locked after " + AppUser.MAX_FAILED_LOGINS + " wrong passwords",
+						"Compte " + user.getEmail() + " bloqué après " + AppUser.MAX_FAILED_LOGINS + " mots de passe erronés", "/security");
 				throw suspendedError();
 			}
 			audit.recordSystem(AuditCat.AUTH, "auth.login-failed", user.getId().toString(),
