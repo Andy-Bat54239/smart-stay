@@ -167,7 +167,7 @@ export function ForecastWhatIf() {
           <Button variant="ai" size="sm" className="w-full" onClick={() => setPrice(best)} disabled={price === best}>
             <Wand2 /> {t(`Apply AI price: ${best > 0 ? '+' : ''}${best}%`, `Prix IA : ${best > 0 ? '+' : ''}${best} %`)}
           </Button>
-          <p className="text-center text-[10px] text-muted">{t(`ADR ${fcfa(ADR)} · elasticity ${series.elasticity} (to confirm)`, `Prix moyen ${fcfa(ADR)} · élasticité ${String(series.elasticity).replace('.', ',')} (à confirmer)`)}</p>
+          <p className="text-center text-[10px] text-muted">{t(`ADR ${fcfa(ADR)} · elasticity ${String(series.elasticity).replace('-', '−')} (to confirm)`, `Prix moyen ${fcfa(ADR)} · élasticité ${String(series.elasticity).replace('-', '−').replace('.', ',')} (à confirmer)`)}</p>
         </div>
       </div>
       <div className="flex flex-wrap gap-2 border-t px-5 py-3">
