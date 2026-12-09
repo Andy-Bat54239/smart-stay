@@ -68,6 +68,14 @@ public class LiveHub {
 				: null);
 	}
 
+	/** Sends an event to one user's open streams. */
+	public void toUser(UUID userId, String name, Object data) {
+		List<Conn> list = conns.get(userId);
+		if (list != null) {
+			list.forEach(c -> send(c, SseEmitter.event().name(name).data(data)));
+		}
+	}
+
 	/** Ends a user's streams (signed out everywhere, suspended, role changed). */
 	public void disconnect(UUID userId) {
 		List<Conn> list = conns.remove(userId);

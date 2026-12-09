@@ -54,6 +54,15 @@ smartstay:
   ai:
     url: http://localhost:8090 # the Python service (docker compose "ai"); called by this API only
     timeout: 20s
+  assistant:                   # Philo (Claude, through the ai service); limits are demo values, to confirm with the client
+    max-message: 1000          # characters per message
+    visitor-per-hour: 20       # messages per IP address per hour when not signed in
+    daily-turns: 500           # AI replies per hotel day; past that the assistant says it is offline
+    proposal-ttl: 30m          # how long a booking/cancellation proposal can be confirmed
+    history: 40                # stored messages sent back with each turn
+    turn-timeout: 90s
+    visitor-retention: 30d     # visitor conversations are deleted after this long without activity
+    retention: 180d            # other conversations likewise
   forecast:                    # rules are demo values, to confirm with the client
     scheduled: true            # refresh at 02:00 hotel time, and catch up when today's forecast is missing
     horizon: 90                # nights ahead

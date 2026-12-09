@@ -1,7 +1,9 @@
 package ga.lephilo.smartstay.events;
 
 import java.util.EnumSet;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
@@ -19,6 +21,10 @@ public class Live {
 	public record Changed(Set<Topic> topics) {
 	}
 
+	/** A signed-in person's assistant conversation changed (a staff reply, a takeover). */
+	public record Chat(UUID userId, UUID conversationId) {
+	}
+
 	private final ApplicationEventPublisher publisher;
 	private final LiveHub hub;
 
@@ -31,8 +37,17 @@ public class Live {
 		publisher.publishEvent(new Changed(EnumSet.of(first, more)));
 	}
 
+	public void chat(UUID userId, UUID conversationId) {
+		publisher.publishEvent(new Chat(userId, conversationId));
+	}
+
 	@TransactionalEventListener(fallbackExecution = true)
 	void afterCommit(Changed event) {
 		hub.changed(event.topics());
+	}
+
+	@TransactionalEventListener(fallbackExecution = true)
+	void afterCommit(Chat event) {
+		hub.toUser(event.userId(), "chat", Map.of("conversationId", event.conversationId()));
 	}
 }

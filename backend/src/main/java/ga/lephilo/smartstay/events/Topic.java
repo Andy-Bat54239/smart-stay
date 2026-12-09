@@ -26,7 +26,9 @@ public enum Topic implements WireEnum {
 	/** Scheduled reports (their set-up and last runs). */
 	REPORTS(Module.REPORTS),
 	/** A new occupancy forecast, its events and price decisions. */
-	FORECAST(Module.FORECASTING);
+	FORECAST(Module.FORECASTING),
+	/** Assistant conversations in the staff inbox, and the FAQ (staff only; a guest's own chat gets {@code chat}). */
+	ASSISTANT(Module.ASSISTANT);
 
 	private static final Set<Topic> GUEST_OWN = Set.of(RESERVATIONS, BILLING);
 
@@ -37,7 +39,7 @@ public enum Topic implements WireEnum {
 	}
 
 	public boolean visibleTo(Role role, PermissionService permissions) {
-		if (this == MESSAGING && !role.isStaff()) {
+		if ((this == MESSAGING || this == ASSISTANT) && !role.isStaff()) {
 			return false;
 		}
 		return permissions.allows(role, module, Perm.VIEW) || (role == Role.GUEST && GUEST_OWN.contains(this));
