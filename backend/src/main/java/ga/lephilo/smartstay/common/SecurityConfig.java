@@ -40,6 +40,8 @@ public class SecurityConfig {
 			.authorizeHttpRequests(auth -> auth
 				// the end of a Server-Sent Events stream comes back as an async dispatch: the request was already checked
 				.dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
+				// error pages: the request was already checked, and an anonymous request's 500 must not turn into a 401
+				.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 				.requestMatchers("/api/auth/csrf", "/api/auth/login", "/api/auth/mfa", "/api/auth/resend",
 						"/api/auth/register", "/api/auth/register/verify", "/api/auth/activate").permitAll()
 				.requestMatchers(HttpMethod.GET, "/api/availability", "/api/add-ons", "/api/quote").permitAll()
