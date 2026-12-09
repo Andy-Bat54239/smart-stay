@@ -9,6 +9,7 @@ import { AppShell } from '@/components/layout/AppShell';
 import { useAI } from '@/components/ai/AIContext';
 import { ChatError, EventLine, MessageCards, StaffBubble, StatusBanner, ToolChips } from '@/components/ai/ChatParts';
 import { apiMode } from '@/api/mode';
+import { LiveInbox, LiveKnowledge, LiveStats, useWaitingCount } from '@/components/assistant/LiveAssistant';
 import { suggestedPrompts } from '@/components/ai/brain';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
@@ -216,6 +217,24 @@ function Knowledge() {
   );
 }
 
+function LiveStaffPage() {
+  const { t } = useLanguage();
+  const [tab, setTab] = useState<'inbox' | 'test' | 'knowledge'>('inbox');
+  const waiting = useWaitingCount();
+  return (
+    <AppShell
+      title={t('Virtual assistant', 'Assistant virtuel')}
+      subtitle={t('Philo answers on the website; the reception takes over when a guest asks for a person', 'Philo répond sur le site ; la réception prend le relais quand un client demande une personne')}
+      actions={<Segmented value={tab} onChange={setTab} options={[{ value: 'inbox', label: <span className="flex items-center gap-1.5"><Inbox className="size-3.5" /> {t('Inbox', 'Boîte')}{waiting > 0 && <span className="rounded-full bg-bad px-1.5 text-[10px] text-white">{waiting}</span>}</span> }, { value: 'test', label: t('Ask Philo', 'Demander à Philo') }, { value: 'knowledge', label: t('Knowledge', 'Connaissances') }]} />}
+    >
+      <LiveStats />
+      {tab === 'inbox' && <LiveInbox />}
+      {tab === 'test' && <ChatPanel />}
+      {tab === 'knowledge' && <LiveKnowledge />}
+    </AppShell>
+  );
+}
+
 export default function AssistantPage() {
   const { t } = useLanguage();
   const { session } = useSession();
@@ -230,6 +249,7 @@ export default function AssistantPage() {
       </AppShell>
     );
 
+  if (apiMode) return <LiveStaffPage />;
   const rated = seedTranscripts.filter((x) => x.rating);
   return (
     <AppShell

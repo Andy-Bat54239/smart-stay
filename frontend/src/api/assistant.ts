@@ -42,9 +42,10 @@ export interface ConversationDto {
 
 export interface InboxRow {
   id: string;
-  audience: 'VISITOR' | 'GUEST';
+  audience: 'visitor' | 'guest';
   guestName: string | null;
-  lang: 'en' | 'fr';
+  /** As stored: EN or FR. */
+  lang: string;
   status: ChatStatus;
   topic: string | null;
   assignedTo: string | null;
@@ -72,7 +73,8 @@ export interface Unanswered {
   id: string;
   conversationId: string | null;
   question: string;
-  lang: 'en' | 'fr';
+  /** As stored: EN or FR. */
+  lang: string;
   at: string;
 }
 
