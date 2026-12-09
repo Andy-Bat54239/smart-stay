@@ -39,11 +39,16 @@ public class OtpService {
 	/**
 	 * Creates a code for the user and sends it on the channel; returns the challenge. Within the
 	 * cooldown, {@code reuseRecent} returns the code just sent (a repeated sign-in) instead of
-	 * failing with {@code resend-too-soon} (an explicit "resend code").
+	 * failing with {@code resend-too-soon} (an explicit "resend code"). A code already used (or never
+	 * delivered) doesn't hold back the next one: signing out and in again right away gets a new code.
+	 *
+	 * <p>{@code noRollbackFor}: an {@link ApiException} here must reach the client as itself, not
+	 * mark the caller's transaction (sign-in, sign-up) rollback-only.
 	 */
-	@Transactional
+	@Transactional(noRollbackFor = ApiException.class)
 	public OtpChallenge issue(AppUser user, OtpPurpose purpose, Channel channel, boolean reuseRecent) {
 		var recent = challenges.findFirstByUserIdAndPurposeOrderByCreatedAtDesc(user.getId(), purpose)
+				.filter(last -> last.getConsumedAt() == null)
 				.filter(last -> last.getCreatedAt().isAfter(Instant.now().minus(RESEND_COOLDOWN)));
 		if (recent.isPresent()) {
 			if (reuseRecent && recent.get().isOpen(Instant.now())) {
@@ -55,10 +60,16 @@ public class OtpService {
 
 		String code = String.format("%06d", random.nextInt(1_000_000));
 		OtpChallenge challenge = challenges.save(new OtpChallenge(user.getId(), purpose, channel, encoder.encode(code)));
-		notifications.send(channel, destination(user, channel), user.getLang(), purpose.template(), Map.of(
-				"code", code,
-				"name", user.getName().split(" ")[0],
-				"minutes", String.valueOf(purpose.ttl().toMinutes())));
+		try {
+			notifications.send(channel, destination(user, channel), user.getLang(), purpose.template(), Map.of(
+					"code", code,
+					"name", user.getName().split(" ")[0],
+					"minutes", String.valueOf(purpose.ttl().toMinutes())));
+		}
+		catch (ApiException ex) {
+			challenge.consume(); // never delivered: unusable, and no cooldown before trying again
+			throw ex;
+		}
 		return challenge;
 	}
 
