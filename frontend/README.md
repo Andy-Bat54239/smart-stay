@@ -48,9 +48,17 @@ In API mode:
   against the previous period of the same length, revenue by day/week/month/year, channels, nationalities,
   length of stay and the builder, all computed by the server (`src/api/reports.ts`). PDF and Excel files come
   from the server, and scheduled reports are emailed to staff accounts (managers and admins set them up). The
-  executive summary is still scripted, but written from the period's real figures; forecast accuracy stays demo.
+  executive summary is still scripted, but written from the period's real figures; the forecast accuracy card
+  shows the real backtest, and the forecast can be scheduled too.
+- Forecasting runs on the API (`store.forecast`, from `/api/forecast`): the forecast learnt from the hotel's own
+  bookings by the Python service in `ai/`, made every night and kept on the server. The page shows its time and
+  a banner when it is out of date or the service can't be reached; managers and admins refresh it, add local
+  events (the forecast updates), and accept or dismiss the price suggestions, which are recorded and audited
+  but never change the room prices. The what-if simulator, the assistant's forecast answers, the copilot and
+  the admin dashboard read the same forecast (`forecastSeries` in `src/data/forecast.ts`). PDF and Excel come
+  from the server. In demo mode the page keeps its scripted curve.
 - Still on demo data, because the backend has no module for them yet:
-  forecasting, the assistant, the security page's sessions list,
+  the assistant, the security page's sessions list,
   access requests and settings. Invoice email, split-bill payment links, tax editing and goodwill points say
   they are not available yet.
 
@@ -93,7 +101,10 @@ The AI gives scripted demo answers (`src/components/ai/brain.ts`), worked out fr
 - Add-on prices for boat (20 000), quad (15 000) and late checkout (10 000) are placeholders. Transport
   (5 000) and buffet (10 000) come from Le Philo's flyers.
 - The 10% tax rate comes from the prototype's invoices.
-- The forecast model, its accuracy (94.3%) and the price elasticity (−0.9) are demo values.
+- The demo forecast model and its accuracy (94.3%) are invented; in API mode the accuracy is measured. Gabon's
+  public holidays (`ai/forecast/holidays.py`, Eid dates for 2025–2028 only), the price suggestion rules
+  (≥ 92 % → +15 %, ≥ 82 % → +10 %, ≤ 50 % → −10 %, ≤ 40 % → −15 %), the overbooking threshold (95 %), the
+  staffing ratios and the price elasticity (−0.9) are demo values (`smartstay.forecast.*` in the backend).
 - GOPPAR assumes operating costs of 58% of revenue, and OTA bookings a 15% commission (demo values, also
   `smartstay.reports.*` in the backend).
 - The hotel phone (+241 074 10 60 80), the directions in the pre-arrival message (Ozouri, 37 km from Port-Gentil,
