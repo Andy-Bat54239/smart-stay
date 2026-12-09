@@ -197,6 +197,42 @@ with the expected recipients and goes out in the background; scheduled ones are 
 (taken `SCHEDULED` → `SENDING` first, so never twice). Opens can't be tracked with SMS/SMTP senders, so the
 history shows delivered (accepted by the provider) and failed.
 
+## Reports
+
+| Endpoint | Who | Notes |
+|---|---|---|
+| `GET /api/reports/kpis?from&to` | reports view | `current` and `previous` (the same number of days just before): occupancy (%), nights sold, arrivals, room/services/total revenue, ADR, RevPAR, GOPPAR; `costRatio` |
+| `GET /api/reports/revenue?from&to&grain=day\|week\|month\|year` | reports view | room and services revenue per day, week (from Monday), month or year |
+| `GET /api/reports/mix?from&to` | reports view | channels (with commission), top 5 nationalities + "Other", length of stay (1, 2, 3, 4, 5–6, 7+), average nights |
+| `GET /api/reports/breakdown?from&to&dim=month\|channel\|type\|nationality` | reports view | the report builder: revenue, nights, bookings, ADR per row |
+| `GET /api/reports/export?report&from&to&format=pdf\|xlsx&lang?` | reports view | a file: `performance`, `revenue` (day by day), `arrivals` (arrivals and departures of `from`), `custom` (+ `dim`, `metrics`); in the user's language by default; audited |
+| `GET /api/report-schedules` | reports view | scheduled reports with recipients (`eligible` false: skipped), next and last run |
+| `GET /api/report-schedules/recipients` | reports view | staff a report can go to |
+| `POST /api/report-schedules` | managers and admins | `{name, report: performance\|revenue\|arrivals, frequency: daily\|weekly\|monthly, time: "HH:mm", format, recipients: [userId]}`; audited |
+| `PATCH /api/report-schedules/{id}` | managers and admins | any of those fields and `active`; audited |
+| `DELETE /api/report-schedules/{id}` | managers and admins | audited |
+
+Ranges are whole days in hotel time, `from` ≤ `to`, three years at most. Definitions (`reports/FactQueries`):
+
+- Amounts are FCFA before tax, counted when earned. Room revenue counts on each night stayed: the stay's
+  rate × nights, less its discounts, spread evenly over its nights. Add-ons count on the arrival day; other
+  charges (bar, services, damage) on the day they are charged, in hotel time, whatever the booking's status.
+- A night sold is a night of a checked-in or checked-out stay. Occupancy = nights sold ÷ (rooms × days), counting
+  every room, those in maintenance included. ADR = room revenue ÷ nights sold; RevPAR = room revenue ÷ (rooms ×
+  days); GOPPAR = total revenue × (1 − cost ratio) ÷ (rooms × days).
+- Arrivals and the mixes count the checked-in and checked-out bookings that arrive in the period.
+- `smartstay.reports.cost-ratio` (0.58) and `ota-commission` (0.15) are demo assumptions to confirm with the client.
+
+Files are A4 PDFs in the hotel's colours (OpenPDF) or Excel workbooks with one sheet per table and numbers kept as
+numbers (Apache POI). Scheduled reports go out by email with the file attached, at their time in hotel time: daily
+(covering the day before), on Mondays (the previous Monday–Sunday) or on the 1st (the previous month); the arrivals
+report always covers the day it is sent. Recipients are staff accounts; when it is sent, a report only goes to
+those still active and allowed to view reports, each in their language. The check runs every minute with the
+other schedules (`MessagingSchedule`); a run is taken by moving `next_run_at` first, so it is never sent twice,
+and a run missed while the server was down is sent once, late, for the period it should have covered. Each run is
+audited as a system action. In the dev profile, `DevHistorySeeder` adds a year of past stays (guests marked "Demo
+history", no contact details) and `DevReportSeeder` three demo schedules.
+
 ## Test
 
 Tests run against a real PostgreSQL 18 started by Testcontainers, so Docker must be running.
