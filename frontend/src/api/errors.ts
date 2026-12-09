@@ -88,6 +88,13 @@ const MESSAGES: Record<string, Text> = {
   'invalid-time': { en: 'Use a time like 08:00.', fr: 'Indiquez une heure comme 08:00.' },
   'recipients-required': { en: 'Choose at least one recipient.', fr: 'Choisissez au moins un destinataire.' },
   'invalid-recipient': { en: 'Reports only go to active staff who can view reports.', fr: 'Les rapports ne vont qu’au personnel actif ayant accès aux rapports.' },
+  // forecasting
+  'forecast-unavailable': { en: 'The forecasting service can’t be reached. The last forecast is still shown.', fr: 'Le service de prévision est injoignable. La dernière prévision reste affichée.' },
+  'event-name-required': { en: 'Give the event a name.', fr: 'Donnez un nom à l’événement.' },
+  'invalid-event-dates': { en: 'Choose dates from today within the next 90 days.', fr: 'Choisissez des dates à partir d’aujourd’hui, dans les 90 prochains jours.' },
+  'invalid-event-points': { en: 'The impact is between 1 and 40 points.', fr: 'L’impact est compris entre 1 et 40 points.' },
+  'invalid-recommendation': { en: 'This price suggestion is no longer offered.', fr: 'Cette suggestion de prix n’est plus proposée.' },
+  'invalid-decision': { en: 'Accept or dismiss the suggestion.', fr: 'Acceptez ou ignorez la suggestion.' },
   // generic
   validation: { en: 'Some fields are invalid.', fr: 'Certains champs sont invalides.' },
   'invalid-value': { en: 'A value is invalid.', fr: 'Une valeur est invalide.' },

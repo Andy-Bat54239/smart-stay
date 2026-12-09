@@ -17,7 +17,9 @@ import {
   type ResStatus,
   type Room,
   type RoomStatus,
+  type RoomType,
 } from './seed';
+import type { Forecast } from './forecast';
 import { nights, today } from '@/lib/utils';
 import { useSession, type Role } from '@/context/SessionContext';
 import {
@@ -54,13 +56,15 @@ interface State {
   team: TeamMember[];
   /** API mode only (the demo Reports page keeps its own list). */
   reportSchedules: ReportSchedule[];
+  /** API mode only: the latest occupancy forecast (null until loaded, or when the role can't read it). */
+  forecast: Forecast | null;
 }
 
 /** The slices that come from the API in API mode. */
 export type StoreData = Pick<
   State,
   'rooms' | 'guests' | 'reservations' | 'charges' | 'payments' | 'users' | 'permissions' | 'audit' | 'activity' | 'notices' | 'lost' | 'stock' | 'tasks' | 'team'
-  | 'rules' | 'broadcasts' | 'reportSchedules'
+  | 'rules' | 'broadcasts' | 'reportSchedules' | 'forecast'
 >;
 
 const NO_PERMS = Object.fromEntries(
@@ -68,7 +72,7 @@ const NO_PERMS = Object.fromEntries(
 ) as Record<Role, Record<Module, Perm>>;
 const EMPTY: StoreData = {
   rooms: [], guests: [], reservations: [], charges: [], payments: [], users: [], permissions: NO_PERMS, audit: [], activity: [], notices: [],
-  lost: [], stock: [], tasks: [], team: [], rules: [], broadcasts: [], reportSchedules: [],
+  lost: [], stock: [], tasks: [], team: [], rules: [], broadcasts: [], reportSchedules: [], forecast: null,
 };
 
 export type Action =
@@ -100,6 +104,11 @@ export type Action =
   | { type: 'schedule-add'; input: ScheduleInput }
   | { type: 'schedule-update'; id: string; patch: Partial<ScheduleInput> & { active?: boolean } }
   | { type: 'schedule-delete'; id: string }
+  /** API mode only: forecast events, price decisions (prices don't change) and refreshing (the server audits them). */
+  | { type: 'forecast-event-add'; name: string; start: Date; end: Date; points: number }
+  | { type: 'forecast-event-delete'; id: string }
+  | { type: 'price-decision'; date: Date; roomType: RoomType; change: number; decision: 'accepted' | 'dismissed' }
+  | { type: 'forecast-refresh' }
   | { type: 'audit'; cat: AuditCat; en: string; fr: string; risk?: AuditEntry['risk'] }
   /** API mode: replace the core slices with the server's (null = signed out). */
   | { type: 'load'; data: StoreData | null };
@@ -139,6 +148,7 @@ const demo: State = {
     .map((r) => ({ id: `T-${r.id}`, roomId: r.id, stage: 'todo' as const, ...(r.id === 'R102' ? { assigneeId: 'Amina Mba', assignee: 'Amina Mba' } : {}) })),
   team: seedTeam,
   reportSchedules: [],
+  forecast: null,
   activity: [
     { id: 'a1', at: minutesAgo(6), en: 'Christelle Mba checked out of 102', fr: 'Christelle Mba a quitté la 102', kind: 'checkout' },
     { id: 'a2', at: minutesAgo(18), en: 'Airtel Money payment 38 499 FCFA · LP-4811', fr: 'Paiement Airtel Money 38 499 FCFA · LP-4811', kind: 'payment' },
@@ -363,6 +373,10 @@ function core(s: State, a: Action & Partial<Actor>): State {
     case 'schedule-add':
     case 'schedule-update':
     case 'schedule-delete':
+    case 'forecast-event-add':
+    case 'forecast-event-delete':
+    case 'price-decision':
+    case 'forecast-refresh':
       return s; // sent to the API, which answers with the new list on reload
     case 'load':
       if (!a.data) return { ...s, ...EMPTY };

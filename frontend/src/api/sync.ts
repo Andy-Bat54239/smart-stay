@@ -1,13 +1,13 @@
 // API mode: load the store's core slices from the backend, and send store actions to it.
-// Forecasting and the assistant have no backend yet and stay on the demo data; report figures are
-// read by the Reports page itself (src/api/reports.ts).
+// The assistant has no backend yet and stays on the demo data; report figures are read by the
+// Reports page itself (src/api/reports.ts).
 import type { Role, Session } from '@/context/SessionContext';
 import type { Guest } from '@/data/seed';
 import { MODULES, type AuditEntry, type Module, type Perm } from '@/data/seed2';
 import type { Action, StoreData } from '@/data/store';
 import { api, ApiError } from './client';
-import { isoDay, stubGuest, stubRoom, toActivity, toAudit, toBroadcast, toCharge, toGuest, toLost, toNotice, toPayment, toReservation, toRoom, toRule, toSchedule, toStaff, toStock, toTask, toTeamMember } from './mappers';
-import type { ActivityDto, AuditDto, BroadcastDto, ChargeDto, GuestDto, LostDto, NoticeDto, Page, PaymentDto, ReservationDto, RoomDto, RuleDto, ScheduleDto, StaffDto, StockDto, TaskDto, TeamMemberDto } from './types';
+import { isoDay, stubGuest, stubRoom, toActivity, toAudit, toBroadcast, toCharge, toForecast, toGuest, toLost, toNotice, toPayment, toReservation, toRoom, toRule, toSchedule, toStaff, toStock, toTask, toTeamMember } from './mappers';
+import type { ActivityDto, AuditDto, BroadcastDto, ChargeDto, ForecastDto, GuestDto, LostDto, NoticeDto, Page, PaymentDto, ReservationDto, RoomDto, RuleDto, ScheduleDto, StaffDto, StockDto, TaskDto, TeamMemberDto } from './types';
 
 const ROLES: Role[] = ['guest', 'receptionist', 'housekeeping', 'finance', 'manager', 'admin'];
 
@@ -29,7 +29,7 @@ export async function loadCore(session: Session): Promise<StoreData> {
   const hk = staff && can('housekeeping');
   // Automations and broadcasts are the manager's and the administrator's.
   const messaging = (session.role === 'manager' || session.role === 'admin') && can('notifications');
-  const [rooms, guests, myGuest, reservations, charges, payments, users, matrix, audit, activity, notices, tasks, team, stock, lost, rules, broadcasts, schedules] = await Promise.all([
+  const [rooms, guests, myGuest, reservations, charges, payments, users, matrix, audit, activity, notices, tasks, team, stock, lost, rules, broadcasts, schedules, forecast] = await Promise.all([
     maybe<RoomDto[]>(can('rooms'), '/rooms'),
     maybe<GuestDto[]>(staff && can('guests'), '/guests'),
     maybe<GuestDto>(!staff, '/me/guest'),
@@ -48,6 +48,7 @@ export async function loadCore(session: Session): Promise<StoreData> {
     maybe<RuleDto[]>(messaging, '/automations'),
     maybe<BroadcastDto[]>(messaging, '/broadcasts'),
     maybe<ScheduleDto[]>(staff && can('reports'), '/report-schedules'),
+    maybe<ForecastDto>(staff && can('forecasting'), '/forecast'),
   ]);
 
   const res = (reservations ?? []).map(toReservation);
@@ -84,6 +85,7 @@ export async function loadCore(session: Session): Promise<StoreData> {
     rules: (rules ?? []).map(toRule),
     broadcasts: (broadcasts ?? []).map(toBroadcast),
     reportSchedules: (schedules ?? []).map(toSchedule),
+    forecast: forecast ? toForecast(forecast) : null,
   };
 }
 
@@ -100,6 +102,7 @@ const SENT = new Set<Action['type']>([
   'assign', 'status', 'room', 'create', 'charge', 'pay', 'guest', 'guest-add', 'user-add', 'user', 'perm', 'notice-read',
   'task-stage', 'task-assign', 'lost-add', 'lost', 'stock', 'rule', 'broadcast-cancel',
   'schedule-add', 'schedule-update', 'schedule-delete',
+  'forecast-event-add', 'forecast-event-delete', 'price-decision', 'forecast-refresh',
 ]);
 export const isSent = (a: Action) => SENT.has(a.type);
 
@@ -192,6 +195,14 @@ export async function send(a: Action, data: StoreData): Promise<void> {
       return void (await api(`/report-schedules/${a.id}`, { method: 'PATCH', body: a.patch }));
     case 'schedule-delete':
       return void (await api(`/report-schedules/${a.id}`, { method: 'DELETE' }));
+    case 'forecast-event-add':
+      return void (await api('/forecast/events', { method: 'POST', body: { name: a.name, start: isoDay(a.start), end: isoDay(a.end), points: a.points } }));
+    case 'forecast-event-delete':
+      return void (await api(`/forecast/events/${a.id}`, { method: 'DELETE' }));
+    case 'price-decision':
+      return void (await api('/forecast/recommendations', { method: 'POST', body: { date: isoDay(a.date), roomType: a.roomType, change: a.change, decision: a.decision } }));
+    case 'forecast-refresh':
+      return void (await api('/forecast/refresh', { method: 'POST' }));
     case 'perm':
       return void (await api(`/permissions/${a.role}/${a.module}`, { method: 'PUT', body: { perm: a.perm } }));
     default:
