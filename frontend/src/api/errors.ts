@@ -95,6 +95,19 @@ const MESSAGES: Record<string, Text> = {
   'invalid-event-points': { en: 'The impact is between 1 and 40 points.', fr: 'L’impact est compris entre 1 et 40 points.' },
   'invalid-recommendation': { en: 'This price suggestion is no longer offered.', fr: 'Cette suggestion de prix n’est plus proposée.' },
   'invalid-decision': { en: 'Accept or dismiss the suggestion.', fr: 'Acceptez ou ignorez la suggestion.' },
+  // the assistant
+  'assistant-offline': { en: 'Philo is offline right now. The reception can help: +241 074 10 60 80.', fr: 'Philo est hors ligne pour le moment. La réception peut vous aider : +241 074 10 60 80.' },
+  'assistant-failed': { en: 'Philo couldn’t answer this time. Try again, or ask for a person.', fr: 'Philo n’a pas pu répondre cette fois. Réessayez, ou demandez une personne.' },
+  'assistant-busy': { en: 'Too many messages for now. Try again in a while or call the reception.', fr: 'Trop de messages pour le moment. Réessayez plus tard ou appelez la réception.' },
+  'assistant-replying': { en: 'Philo is still answering your last message.', fr: 'Philo répond encore à votre dernier message.' },
+  'message-required': { en: 'Write a message.', fr: 'Écrivez un message.' },
+  'message-too-long': { en: 'That message is too long (1 000 characters at most).', fr: 'Ce message est trop long (1 000 caractères au maximum).' },
+  'proposal-expired': { en: 'This proposal has expired. Ask Philo again.', fr: 'Cette proposition a expiré. Redemandez à Philo.' },
+  'proposal-used': { en: 'This was already confirmed.', fr: 'C’est déjà confirmé.' },
+  'conversation-taken': { en: 'Someone else from the reception is already answering.', fr: 'Une autre personne de la réception répond déjà.' },
+  'not-a-guest-chat': { en: 'Staff conversations can’t be handed to the reception.', fr: 'Les conversations du personnel ne peuvent pas être transmises à la réception.' },
+  'faq-incomplete': { en: 'Write the question and the answer in English and French.', fr: 'Écrivez la question et la réponse en anglais et en français.' },
+  'faq-too-long': { en: 'Keep each question and answer under 2 000 characters.', fr: 'Gardez chaque question et réponse sous 2 000 caractères.' },
   // generic
   validation: { en: 'Some fields are invalid.', fr: 'Certains champs sont invalides.' },
   'invalid-value': { en: 'A value is invalid.', fr: 'Une valeur est invalide.' },
@@ -108,6 +121,11 @@ export const PAY_FAILURES: Record<string, Text> = {
   'cancelled-by-user': { en: 'The payer declined the request', fr: 'Le payeur a refusé la demande' },
   'no-answer': { en: 'No answer — the request expired', fr: 'Pas de réponse — la demande a expiré' },
 };
+
+/** The EN/FR text for an error code (e.g. one sent in a chat stream). */
+export function codeText(code: string): Text {
+  return MESSAGES[code] ?? MESSAGES['server-error'];
+}
 
 export function errorText(err: unknown): Text {
   if (err instanceof ApiError) {

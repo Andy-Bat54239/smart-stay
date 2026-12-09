@@ -7,6 +7,8 @@ import { ArrowUp, BookOpen, Bot, CheckCircle2, Inbox, MessageSquareText, Mic, Pl
 import { toast } from 'sonner';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAI } from '@/components/ai/AIContext';
+import { ChatError, EventLine, MessageCards, StaffBubble, StatusBanner, ToolChips } from '@/components/ai/ChatParts';
+import { apiMode } from '@/api/mode';
 import { suggestedPrompts } from '@/components/ai/brain';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
@@ -21,7 +23,7 @@ import { cn } from '@/lib/utils';
 function ChatPanel({ tall }: { tall?: boolean }) {
   const { t, lang, setLang } = useLanguage();
   const { session } = useSession();
-  const { messages, thinking, ask, rate, reset, setBookingOpen } = useAI();
+  const { messages, thinking, ask, rate, reset, setBookingOpen, askForPerson } = useAI();
   const navigate = useNavigate();
   const [input, setInput] = useState('');
   const ref = useRef<HTMLDivElement>(null);
@@ -34,13 +36,14 @@ function ChatPanel({ tall }: { tall?: boolean }) {
       <div className="flex items-center justify-between border-b px-5 py-3">
         <div className="flex items-center gap-3">
           <div className="ai-gradient grid size-9 place-items-center rounded-xl text-white"><Sparkles className="size-4" /></div>
-          <div><p className="text-sm font-bold text-foreground">Philo AI</p><p className="flex items-center gap-1.5 text-[11px] text-muted"><span className="size-1.5 rounded-full bg-ok" /> {t('Online · replies instantly', 'En ligne · répond instantanément')}</p></div>
+          <div><p className="text-sm font-bold text-foreground">Philo AI</p><p className="flex items-center gap-1.5 text-[11px] text-muted"><span className="size-1.5 rounded-full bg-ok" /> {apiMode ? t('Runs on Claude · a receptionist can take over', 'Fonctionne avec Claude · la réception peut prendre le relais') : t('Online · replies instantly', 'En ligne · répond instantanément')}</p></div>
         </div>
         <div className="flex items-center gap-2">
           <Segmented value={lang} onChange={setLang} options={[{ value: 'en', label: 'English' }, { value: 'fr', label: 'Français' }]} />
           {messages.length > 0 && <button onClick={reset} className="rounded-lg p-2 text-muted hover:bg-accent-soft" aria-label={t('New chat', 'Nouvelle conversation')}><RotateCcw className="size-4" /></button>}
         </div>
       </div>
+      <StatusBanner />
       <div ref={ref} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5 scrollbar-thin">
         {messages.length === 0 && (
           <div className="mx-auto max-w-md pt-6 text-center">
@@ -50,20 +53,24 @@ function ChatPanel({ tall }: { tall?: boolean }) {
             <div className="mt-5 flex flex-wrap justify-center gap-2">{prompts.map((p) => <button key={p} onClick={() => ask(p)} className="rounded-full border bg-surface-2 px-3 py-1.5 text-xs font-medium text-foreground hover:border-ai/40 hover:text-ai">{p}</button>)}</div>
           </div>
         )}
-        {messages.map((m) => (
+        {messages.map((m) => m.from === 'event' ? <EventLine key={m.id} msg={m} /> : m.from === 'staff' ? <StaffBubble key={m.id} msg={m} /> : (
           <motion.div key={m.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className={cn('flex gap-2.5', m.from === 'user' && 'justify-end')}>
             {m.from === 'ai' && <div className="ai-gradient mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg text-white"><Sparkles className="size-3.5" /></div>}
             <div className="max-w-[78%]">
+              <ToolChips msg={m} />
+              {m.error ? <ChatError msg={m} /> : (m.text || !m.tools?.length) && (
               <div className={cn('whitespace-pre-line rounded-2xl px-4 py-2.5 text-[13px] leading-relaxed', m.from === 'user' ? 'rounded-br-md bg-primary text-primary-foreground' : 'rounded-tl-md border bg-surface-2 text-foreground')}>
                 {m.text.replace(/\*\*/g, '')}
                 {m.streaming && <span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse rounded-sm bg-ai align-middle" />}
               </div>
+              )}
+              <MessageCards msg={m} onBook={() => setBookingOpen(true)} />
               {m.actions && (
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {m.actions.map((a) => <button key={a.en} onClick={() => { if (a.event === 'new-booking') setBookingOpen(true); if (a.to) navigate(a.to); }} className="rounded-full border border-ai/30 bg-ai-soft px-3 py-1 text-[11px] font-semibold text-ai">{t(a.en, a.fr)} →</button>)}
                 </div>
               )}
-              {m.from === 'ai' && !m.streaming && (
+              {m.from === 'ai' && !m.streaming && !m.error && (!apiMode || m.serverId) && (
                 <div className="mt-1 flex gap-1 text-muted">
                   <button onClick={() => rate(m.id, 'up')} className={cn('rounded p-1 hover:text-ok', m.rating === 'up' && 'text-ok')} aria-label="Helpful"><ThumbsUp className="size-3" /></button>
                   <button onClick={() => rate(m.id, 'down')} className={cn('rounded p-1 hover:text-bad', m.rating === 'down' && 'text-bad')} aria-label="Not helpful"><ThumbsDown className="size-3" /></button>
@@ -76,7 +83,7 @@ function ChatPanel({ tall }: { tall?: boolean }) {
       </div>
       <div className="border-t p-3">
         <div className="mb-2 flex gap-1.5 overflow-x-auto scrollbar-thin">
-          <button onClick={() => ask(t('Talk to a receptionist', 'Parler à un réceptionniste'))} className="flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-semibold text-muted hover:text-foreground"><UserRound className="size-3" /> {t('Talk to a human', 'Parler à un humain')}</button>
+          {(!apiMode || session?.role === 'guest' || !session) && <button onClick={askForPerson} className="flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-semibold text-muted hover:text-foreground"><UserRound className="size-3" /> {t('Talk to a human', 'Parler à un humain')}</button>}
           {messages.length > 0 && prompts.slice(0, 3).map((p) => <button key={p} onClick={() => ask(p)} className="shrink-0 rounded-full border px-3 py-1 text-[11px] text-muted hover:text-ai">{p}</button>)}
         </div>
         <div className="flex items-end gap-2 rounded-2xl border bg-surface-2 p-2 focus-within:border-ai/50">

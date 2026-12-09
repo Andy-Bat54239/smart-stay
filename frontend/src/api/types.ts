@@ -175,7 +175,7 @@ export interface LiveNotice {
 }
 
 /** Live stream event `change`: what to reload. */
-export type LiveTopic = 'rooms' | 'reservations' | 'guests' | 'billing' | 'housekeeping' | 'stock' | 'lost' | 'messaging' | 'reports' | 'forecast';
+export type LiveTopic = 'rooms' | 'reservations' | 'guests' | 'billing' | 'housekeeping' | 'stock' | 'lost' | 'messaging' | 'reports' | 'forecast' | 'assistant';
 
 export type ContactChannel = 'email' | 'sms' | 'whatsapp';
 export type ContactPrefsDto = Record<'booking' | 'reminders' | 'promos', Record<ContactChannel, boolean>>;

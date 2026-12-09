@@ -87,6 +87,39 @@ export async function api<T>(path: string, opts: Options = {}): Promise<T> {
   return data as T;
 }
 
+/**
+ * A POST whose answer is a stream (Server-Sent Events), e.g. the assistant's reply. Returns the open response;
+ * a refused request throws an ApiError like `api()`.
+ */
+export async function apiStream(path: string, body: unknown, headers: Record<string, string> = {}): Promise<Response> {
+  const send = (token?: string) =>
+    fetch(`/api${path}`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { Accept: 'text/event-stream', 'Content-Type': 'application/json', ...(token ? { 'X-XSRF-TOKEN': decodeURIComponent(token) } : {}), ...headers },
+      body: JSON.stringify(body),
+    });
+  let token = await freshToken();
+  let res = await send(token);
+  if (res.status === 403) {
+    const again = await freshToken(true);
+    if (again && again !== token) {
+      token = again;
+      res = await send(token);
+    }
+  }
+  if (!res.ok) {
+    let p: { code?: string; detail?: string; title?: string } = {};
+    try {
+      p = await res.json();
+    } catch {
+      /* not a problem body */
+    }
+    throw new ApiError(res.status, p.code ?? (res.status >= 500 ? 'server-error' : `http-${res.status}`), p.detail ?? p.title ?? res.statusText);
+  }
+  return res;
+}
+
 /** Fetches a file (CSV export) and saves it under the server's file name. */
 export async function download(path: string, fallbackName: string) {
   const res = await fetch(`/api${path}`, { credentials: 'same-origin' });

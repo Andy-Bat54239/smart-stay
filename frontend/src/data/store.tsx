@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useReducer,
 import { apiMode } from '@/api/mode';
 import { useApiError } from '@/api/errors';
 import { useLiveEvents } from '@/api/live';
+import type { LiveTopic } from '@/api/types';
 import { useLanguage } from '@/context/LanguageContext';
 import { toast } from 'sonner';
 import { isSent, loadCore, mergeAudit, send } from '@/api/sync';
@@ -436,7 +437,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     clearTimeout(soonTimer.current);
     soonTimer.current = setTimeout(() => void reload(), 250);
   }, [reload]);
-  useLiveEvents(session?.id, reloadSoon, ({ notice, mine }) => {
+  // the assistant's conversations and FAQ aren't in the store: the Assistant page follows them itself
+  const onChange = useCallback((topics: LiveTopic[]) => {
+    if (topics.length && topics.every((x) => x === 'assistant')) return;
+    reloadSoon();
+  }, [reloadSoon]);
+  useLiveEvents(session?.id, onChange, ({ notice, mine }) => {
     reloadSoon();
     if (mine) return;
     const text = t(notice.en, notice.fr);
