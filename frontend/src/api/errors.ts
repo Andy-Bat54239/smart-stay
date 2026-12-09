@@ -80,6 +80,14 @@ const MESSAGES: Record<string, Text> = {
   'schedule-in-past': { en: 'Choose a time in the future.', fr: 'Choisissez une heure dans le futur.' },
   'schedule-too-far': { en: 'Broadcasts can be scheduled up to 90 days ahead.', fr: 'Une diffusion se programme au plus 90 jours à l’avance.' },
   'broadcast-not-scheduled': { en: 'This broadcast has already gone out or was cancelled.', fr: 'Cette diffusion est déjà partie ou a été annulée.' },
+  // reports
+  'range-too-long': { en: 'Reports cover three years at most.', fr: 'Un rapport couvre trois ans au plus.' },
+  'schedule-incomplete': { en: 'Choose the report, how often and the format.', fr: 'Choisissez le rapport, la fréquence et le format.' },
+  'schedule-name-required': { en: 'Give the schedule a name.', fr: 'Donnez un nom à la programmation.' },
+  'invalid-report': { en: 'The report builder can’t be scheduled.', fr: 'Le générateur de rapports ne peut pas être programmé.' },
+  'invalid-time': { en: 'Use a time like 08:00.', fr: 'Indiquez une heure comme 08:00.' },
+  'recipients-required': { en: 'Choose at least one recipient.', fr: 'Choisissez au moins un destinataire.' },
+  'invalid-recipient': { en: 'Reports only go to active staff who can view reports.', fr: 'Les rapports ne vont qu’au personnel actif ayant accès aux rapports.' },
   // generic
   validation: { en: 'Some fields are invalid.', fr: 'Certains champs sont invalides.' },
   'invalid-value': { en: 'A value is invalid.', fr: 'Une valeur est invalide.' },
