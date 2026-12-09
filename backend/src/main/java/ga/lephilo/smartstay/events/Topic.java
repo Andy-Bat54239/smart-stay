@@ -22,7 +22,9 @@ public enum Topic implements WireEnum {
 	STOCK(Module.HOUSEKEEPING),
 	LOST(Module.HOUSEKEEPING),
 	/** Automated messages and broadcasts (staff only). */
-	MESSAGING(Module.NOTIFICATIONS);
+	MESSAGING(Module.NOTIFICATIONS),
+	/** Scheduled reports (their set-up and last runs). */
+	REPORTS(Module.REPORTS);
 
 	private static final Set<Topic> GUEST_OWN = Set.of(RESERVATIONS, BILLING);
 
