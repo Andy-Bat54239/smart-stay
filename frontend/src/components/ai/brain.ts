@@ -4,7 +4,8 @@ import { isSameDay } from 'date-fns';
 import type { Lang } from '@/context/LanguageContext';
 import type { Role } from '@/context/SessionContext';
 import { availableRooms, resTotal } from '@/data/store';
-import { baselineForecast, forecastEvents, PACKAGES, type Guest, type Reservation, type Room } from '@/data/seed';
+import { PACKAGES, type Guest, type Reservation, type Room } from '@/data/seed';
+import { forecastSeries, upcoming, type Forecast } from '@/data/forecast';
 import { dayOffset, fcfa, fmtDate, today } from '@/lib/utils';
 import { ROOM_STATUS } from '@/components/ui/status';
 
@@ -26,6 +27,8 @@ export interface BrainCtx {
   rooms: Room[];
   reservations: Reservation[];
   guests: Guest[];
+  /** API mode: the stored forecast (demo mode uses the scripted curve). */
+  forecast?: Forecast | null;
 }
 
 const has = (q: string, ...words: string[]) => words.some((w) => q.includes(w));
@@ -110,17 +113,22 @@ export function think(raw: string, c: BrainCtx): AIReply {
   }
 
   if (has(q, 'forecast', 'occupancy', 'occupation', 'prevision', 'demand', 'demande', 'weekend', 'week-end', 'busy') && !has(q, 'free', 'libre', 'dispo', 'available')) {
-    const f = baselineForecast(30).filter((d) => d.date >= today());
-    const avg7 = f.slice(0, 7).reduce((s, d) => s + d.base, 0) / 7;
+    const series = forecastSeries(30, c.forecast);
+    const f = upcoming(series);
+    if (series.empty || !f.length) {
+      return { text: L('There is no forecast yet: it is made every night at 02:00, or now with Refresh on the Forecasting page.', 'Pas encore de prévision : elle est faite chaque nuit à 02:00, ou tout de suite avec Actualiser sur la page Prévisions.') };
+    }
+    const avg7 = f.slice(0, 7).reduce((s, d) => s + d.base, 0) / Math.min(7, f.length);
     const peak = [...f].sort((a, b) => b.base - a.base)[0];
-    const ev = forecastEvents.filter((e) => e.date >= today()).sort((a, b) => +a.date - +b.date)[0];
+    const next = f.find((d) => d.event);
+    const ev = next && { ...next.event!, date: next.date };
     return {
       text: L(
         `Next 7 days average ${avg7.toFixed(0)}% occupancy. Peak in the next 30 days: ${fmtDate(peak.date, 'en', 'EEE d MMM')} at ${peak.base.toFixed(0)}%.` +
-          (ev ? ` Upcoming driver: ${ev.en} (${fmtDate(ev.date, 'en')}, +${ev.lift} pts).` : '') +
+          (ev ? ` Upcoming driver: ${ev.en} (${fmtDate(ev.date, 'en')}${ev.lift ? `, +${ev.lift} pts` : ''}).` : '') +
           ' Try the what-if simulator to test a price change.',
         `Moyenne sur 7 jours : ${avg7.toFixed(0)} % d'occupation. Pic sur 30 jours : ${fmtDate(peak.date, 'fr', 'EEE d MMM')} à ${peak.base.toFixed(0)} %.` +
-          (ev ? ` Événement à venir : ${ev.fr} (${fmtDate(ev.date, 'fr')}, +${ev.lift} pts).` : '') +
+          (ev ? ` Événement à venir : ${ev.fr} (${fmtDate(ev.date, 'fr')}${ev.lift ? `, +${ev.lift} pts` : ''}).` : '') +
           ' Testez un changement de prix avec le simulateur.',
       ),
       actions: c.role === 'manager' || c.role === 'admin' || c.role === 'finance' ? [{ en: 'Open what-if simulator', fr: 'Ouvrir le simulateur', to: '/dashboard#whatif' }] : undefined,

@@ -447,6 +447,7 @@ function PeriodBar({ preset, setPreset, custom, setCustom, period }: { preset: P
 
 export default function ReportsPage() {
   const { t, lang } = useLanguage();
+  const store = useStore();
   const [grain, setGrain] = useState<Grain>('month');
   const [on, toggle] = useWidgets();
   const [preset, setPreset] = useState<Preset>('month');
@@ -561,9 +562,17 @@ export default function ReportsPage() {
 
         {on.includes('accuracy') && (
           <Card>
-            <CardHeader icon={<Sparkles />} title={t('Forecast accuracy report', 'Rapport de précision')} subtitle={t('Weekly MAPE — lower is better', 'MAPE hebdomadaire — plus bas = mieux')} action={apiMode ? <Badge tone="neutral">{t('Demo data until forecasting is live', 'Données de démo en attendant la prévision')}</Badge> : undefined} />
+            <CardHeader icon={<Sparkles />} title={t('Forecast accuracy report', 'Rapport de précision')} subtitle={apiMode ? t('Last 8 weeks, each forecast 7 days ahead — lower MAPE is better', '8 dernières semaines, prévues 7 jours avant — un MAPE plus bas est meilleur') : t('Weekly MAPE — lower is better', 'MAPE hebdomadaire — plus bas = mieux')} />
             <div className="grid gap-3 p-5 sm:grid-cols-4">
-              {[{ l: t('Model', 'Modèle'), v: MODEL_INFO.name }, { l: 'MAPE', v: `${MODEL_INFO.mape}%` }, { l: t('Accuracy', 'Précision'), v: `${MODEL_INFO.accuracy}%` }, { l: t('Training data', 'Données'), v: t(`${MODEL_INFO.trainedOn} days`, `${MODEL_INFO.trainedOn} jours`) }].map((x) => (
+              {(apiMode
+                ? [
+                    { l: t('Model', 'Modèle'), v: t('Seasonality + pickup', 'Saisonnalité + rythme') },
+                    { l: 'MAPE', v: store.forecast?.mape !== undefined ? `${store.forecast.mape}%` : '—' },
+                    { l: t('Accuracy', 'Précision'), v: store.forecast?.accuracy !== undefined ? `${store.forecast.accuracy}%` : '—' },
+                    { l: t('Training data', 'Données'), v: store.forecast?.historyDays !== undefined ? t(`${store.forecast.historyDays} days`, `${store.forecast.historyDays} jours`) : '—' },
+                  ]
+                : [{ l: t('Model', 'Modèle'), v: MODEL_INFO.name }, { l: 'MAPE', v: `${MODEL_INFO.mape}%` }, { l: t('Accuracy', 'Précision'), v: `${MODEL_INFO.accuracy}%` }, { l: t('Training data', 'Données'), v: t(`${MODEL_INFO.trainedOn} days`, `${MODEL_INFO.trainedOn} jours`) }]
+              ).map((x) => (
                 <div key={x.l} className="rounded-xl border bg-surface-2 p-3"><p className="text-[11px] text-muted">{x.l}</p><p className="mt-1 text-sm font-bold text-foreground">{x.v}</p></div>
               ))}
             </div>

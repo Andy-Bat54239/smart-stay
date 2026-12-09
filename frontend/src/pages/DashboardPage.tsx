@@ -19,6 +19,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { ROLE_LABEL, useSession } from '@/context/SessionContext';
 import { resTotal, useStore } from '@/data/store';
 import { MODEL_INFO, revenueByMonth } from '@/data/seed';
+import { apiMode } from '@/api/mode';
 import { tierOf } from '@/lib/loyalty';
 import { compact, fcfa, fmtDate, nights, today } from '@/lib/utils';
 
@@ -302,6 +303,7 @@ function FinanceView() {
 /* ───────────────────────────── Manager / Admin ───────────────────────────── */
 function ManagerView({ admin }: { admin?: boolean }) {
   const { t } = useLanguage();
+  const store = useStore();
   const k = useOpsKpis();
   const month = revenueByMonth[revenueByMonth.length - 1];
   const prev = revenueByMonth[revenueByMonth.length - 2];
@@ -317,7 +319,7 @@ function ManagerView({ admin }: { admin?: boolean }) {
       {admin && (
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <Kpi label={t('Active users', 'Utilisateurs actifs')} value={14} icon={<Users />} hint={t('6 staff · 8 guests', '6 personnel · 8 clients')} />
-          <Kpi label={t('Forecast accuracy', 'Précision prévision')} value={MODEL_INFO.accuracy} format={(n) => `${n.toFixed(1)}%`} icon={<Sparkles />} />
+          <Kpi label={t('Forecast accuracy', 'Précision prévision')} value={apiMode ? store.forecast?.accuracy ?? 0 : MODEL_INFO.accuracy} format={(n) => (apiMode && store.forecast?.accuracy === undefined ? '—' : `${n.toFixed(1)}%`)} icon={<Sparkles />} />
           <Kpi label={t('Failed logins (24h)', 'Échecs connexion (24h)')} value={3} icon={<ShieldCheck />} hint={t('none locked', 'aucun blocage')} />
           <Kpi label={t('MFA coverage', 'Couverture MFA')} value={100} format={(n) => `${n.toFixed(0)}%`} icon={<KeyRound />} hint={t('all staff', 'tout le personnel')} />
         </div>

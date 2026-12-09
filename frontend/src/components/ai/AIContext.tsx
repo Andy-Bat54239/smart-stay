@@ -42,8 +42,8 @@ export function AIProvider({ children }: { children: ReactNode }) {
   const timers = useRef<number[]>([]);
 
   // keep latest store for async replies
-  const ctxRef = useRef({ lang, role: session?.role ?? null, rooms: store.rooms, reservations: store.reservations, guests: store.guests });
-  ctxRef.current = { lang, role: session?.role ?? null, rooms: store.rooms, reservations: store.reservations, guests: store.guests };
+  const ctxRef = useRef({ lang, role: session?.role ?? null, rooms: store.rooms, reservations: store.reservations, guests: store.guests, forecast: store.forecast });
+  ctxRef.current = { lang, role: session?.role ?? null, rooms: store.rooms, reservations: store.reservations, guests: store.guests, forecast: store.forecast };
 
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 

@@ -1,8 +1,10 @@
 import { isSameDay } from 'date-fns';
 import type { Role } from '@/context/SessionContext';
 import { resTotal } from '@/data/store';
-import { baselineForecast, type Guest, type Reservation, type Room } from '@/data/seed';
+import type { Guest, Reservation, Room } from '@/data/seed';
+import { forecastSeries, upcoming, type Forecast } from '@/data/forecast';
 import { fcfa, fmtDate, today } from '@/lib/utils';
+import { apiMode } from '@/api/mode';
 import type { Lang } from '@/context/LanguageContext';
 
 export interface Insight {
@@ -16,7 +18,7 @@ export interface Insight {
 export function pageInsights(
   path: string,
   role: Role | null,
-  d: { rooms: Room[]; reservations: Reservation[]; guests: Guest[] },
+  d: { rooms: Room[]; reservations: Reservation[]; guests: Guest[]; forecast?: Forecast | null },
   _lang?: Lang,
 ): Insight[] {
   const active = d.reservations.filter((r) => r.status !== 'cancelled');
@@ -84,9 +86,11 @@ export function pageInsights(
     if (arrivals.length) out.push({ tone: 'ok', en: `${arrivals.length} arrival(s) today. ${arrivals.filter((r) => !r.roomId).length} without a room.`, fr: `${arrivals.length} arrivée(s) aujourd'hui, dont ${arrivals.filter((r) => !r.roomId).length} sans chambre.`, ask: { en: 'Who arrives today?', fr: 'Qui arrive aujourd’hui ?' } });
   }
   if (role === 'manager' || role === 'admin' || role === 'finance') {
-    const f = baselineForecast(14).filter((x) => x.date >= today());
+    const f = upcoming(forecastSeries(14, d.forecast));
     const peak = [...f].sort((a, b) => b.base - a.base)[0];
-    out.push({ tone: 'ai', en: `Demand peaks ${fmtDate(peak.date, 'en', 'EEE d MMM')} (${peak.base.toFixed(0)}%). Consider +10% on VIP that night.`, fr: `Pic de demande le ${fmtDate(peak.date, 'fr', 'EEE d MMM')} (${peak.base.toFixed(0)} %). Envisagez +10 % sur les VIP.`, ask: { en: 'Forecast for next week', fr: 'Prévision semaine prochaine' } });
+    // API mode: only suggest a rate when the forecast's own rules do (Forecasting page).
+    const hint = !apiMode || peak?.base >= 82;
+    if (peak) out.push({ tone: 'ai', en: `Demand peaks ${fmtDate(peak.date, 'en', 'EEE d MMM')} (${peak.base.toFixed(0)}%).${hint ? ' Consider +10% on VIP that night.' : ''}`, fr: `Pic de demande le ${fmtDate(peak.date, 'fr', 'EEE d MMM')} (${peak.base.toFixed(0)} %).${hint ? ' Envisagez +10 % sur les VIP.' : ''}`, ask: { en: 'Forecast for next week', fr: 'Prévision semaine prochaine' } });
   }
   if (role === 'finance') {
     const due = active.filter((r) => r.status !== 'checked-out').reduce((s, r) => s + Math.max(0, resTotal(r, d.rooms) - r.paid), 0);
