@@ -24,7 +24,9 @@ public enum Topic implements WireEnum {
 	/** Automated messages and broadcasts (staff only). */
 	MESSAGING(Module.NOTIFICATIONS),
 	/** Scheduled reports (their set-up and last runs). */
-	REPORTS(Module.REPORTS);
+	REPORTS(Module.REPORTS),
+	/** A new occupancy forecast, its events and price decisions. */
+	FORECAST(Module.FORECASTING);
 
 	private static final Set<Topic> GUEST_OWN = Set.of(RESERVATIONS, BILLING);
 
