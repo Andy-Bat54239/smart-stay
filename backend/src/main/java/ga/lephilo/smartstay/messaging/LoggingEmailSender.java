@@ -1,5 +1,6 @@
 package ga.lephilo.smartstay.messaging;
 
+import java.util.List;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -20,8 +21,9 @@ public class LoggingEmailSender implements EmailSender {
 	}
 
 	@Override
-	public String send(String to, String subject, String text) {
-		log.info("Email to {} — {}: {}", to, subject, text);
+	public String send(String to, String subject, String text, List<Attachment> attachments) {
+		log.info("Email to {} — {}: {}{}", to, subject, text,
+				attachments.isEmpty() ? "" : " [attached: " + String.join(", ", attachments.stream().map(a -> a.fileName() + " (" + a.bytes().length + " bytes)").toList()) + "]");
 		return "log-" + UUID.randomUUID();
 	}
 }
