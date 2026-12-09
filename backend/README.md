@@ -161,6 +161,42 @@ offers by email. Offers also need marketing consent: saving any offer channel on
 WhatsApp goes through `WhatsappSender`; `smartstay.messaging.whatsapp.provider: log` (the default) only writes it
 to the log.
 
+## Automated messages and broadcasts
+
+| Endpoint | Who | Notes |
+|---|---|---|
+| `GET /api/automations` | notifications view (staff) | rules R1–R6: `on`, `channels` in the order they are tried, `sent30` |
+| `PATCH /api/automations/{id}` | managers and admins | `{on?, channels?}`; audited |
+| `GET /api/broadcasts` | notifications view (staff) | last 100, newest first: `kind`, `audience`, `status`, `sent` (recipients), `delivered`, `failed` |
+| `GET /api/broadcasts/reach?kind&channels` | managers and admins | recipients per audience for that kind and those channels |
+| `POST /api/broadcasts` | managers and admins | `{title, body, kind: promo\|notice, audience, channels, scheduledAt?}`; audited |
+| `DELETE /api/broadcasts/{id}` | managers and admins | cancels a scheduled broadcast; audited |
+
+Automated messages (`automations/`): each rule sends at most once per booking (`auto_send`), one message on the
+first of its channels the guest accepts for that kind of message and has details for, in the guest's language.
+A guest who accepts none of them is marked done for that rule and isn't asked again. R1 (booking confirmation) goes out with the
+booking. `Reminders` runs the others every 15 minutes (`MessagingSchedule`), only between 07:00 and 21:00 hotel
+time, and each sends only while it is still useful, so a missed run catches up but nothing goes out late:
+
+| Rule | Sent |
+|---|---|
+| R2 pre-arrival + directions | arriving in 1 or 2 days (pending or confirmed) |
+| R3 check-in reminder | on the arrival day |
+| R4 check-out reminder | on the departure day from 08:00, while checked in |
+| R5 thank-you | 1 to 3 days after check-out |
+| R6 deposit reminder (off by default) | booked 24 h ago or more, nothing paid, before the arrival day |
+
+The hotel phone, the directions and the 30 % deposit are `smartstay.hotel.*` in `application.yml` (to confirm
+with the client). `smartstay.automations.enabled: false` stops both schedules (tests call the passes directly).
+
+Broadcasts (`broadcasts/`): a `promo` goes only to guests who accept offers (marketing consent) on their offer
+channels; a `notice` to everyone in the audience on their booking-message channels. Audiences: `all`, `past`
+(checked out in the last 12 months), `upcoming` (arriving in the next 7 days), `inhouse`, `staff` (a notice in
+the app for every staff role). Blacklisted guests are never included. Sent now, a broadcast comes back `sending`
+with the expected recipients and goes out in the background; scheduled ones are sent by a check every minute
+(taken `SCHEDULED` → `SENDING` first, so never twice). Opens can't be tracked with SMS/SMTP senders, so the
+history shows delivered (accepted by the provider) and failed.
+
 ## Test
 
 Tests run against a real PostgreSQL 18 started by Testcontainers, so Docker must be running.

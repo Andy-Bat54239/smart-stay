@@ -41,8 +41,11 @@ In API mode:
   reason for maintenance), the team, stock, lost & found and team performance come from the server, and the CSV
   is the server's report. The housekeeper's dashboard queue uses the same tasks. In demo mode the store mirrors
   the same rules (`followRooms` in `store.tsx`).
+- Automated messages and broadcasts run on the API for managers and admins: rule switches and channel order,
+  the composer (promotion or notice, real recipient counts, a set time, cancel) and the history with delivered
+  counts. "Best time (AI)" only exists in demo mode.
 - Still on demo data, because the backend has no module for them yet:
-  broadcasts and automation rules, reports, forecasting, the assistant, the security page's sessions list,
+  reports, forecasting, the assistant, the security page's sessions list,
   access requests and settings. Invoice email, split-bill payment links, tax editing and goodwill points say
   they are not available yet.
 
@@ -87,4 +90,6 @@ The AI gives scripted demo answers (`src/components/ai/brain.ts`), worked out fr
 - The 10% tax rate comes from the prototype's invoices.
 - The forecast model, its accuracy (94.3%) and the price elasticity (−0.9) are demo values.
 - GOPPAR assumes operating costs of 58% of revenue (demo value).
+- The hotel phone (+241 074 10 60 80), the directions in the pre-arrival message (Ozouri, 37 km from Port-Gentil,
+  shuttle from CECADO Matanda) and the 30% deposit come from the prototype.
 - Promo codes (PHILO10, FIDELE15, TOMBOLA), staff names other than the prototype's, and linen stock levels are demo data.
