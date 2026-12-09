@@ -34,11 +34,19 @@ public enum Frequency implements WireEnum {
 
 	/**
 	 * The dates a run on {@code day} covers: the day before, the previous Monday–Sunday or the previous
-	 * month. The arrivals report always covers the run's own day.
+	 * month. The arrivals report always covers the run's own day; the forecast the nights ahead.
 	 */
 	LocalDate[] period(ReportKind kind, LocalDate day) {
 		if (kind == ReportKind.ARRIVALS) {
 			return new LocalDate[] { day, day };
+		}
+		if (kind == ReportKind.FORECAST) { // looks ahead: the next week, 4 weeks or 90 nights
+			int nights = switch (this) {
+				case DAILY -> 7;
+				case WEEKLY -> 28;
+				case MONTHLY -> 90;
+			};
+			return new LocalDate[] { day, day.plusDays(nights - 1) };
 		}
 		return switch (this) {
 			case DAILY -> new LocalDate[] { day.minusDays(1), day.minusDays(1) };

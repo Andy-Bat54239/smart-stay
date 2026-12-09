@@ -11,6 +11,8 @@ public enum ReportKind implements WireEnum {
 	REVENUE("Daily revenue", "Chiffre d’affaires quotidien"),
 	/** Arrivals and departures of one day. */
 	ARRIVALS("Arrivals & departures", "Arrivées & départs"),
+	/** The occupancy forecast from today: nights, price suggestions and overbooking risks. */
+	FORECAST("Occupancy forecast", "Prévision d’occupation"),
 	/** The report builder's table. */
 	CUSTOM("Custom report", "Rapport personnalisé");
 

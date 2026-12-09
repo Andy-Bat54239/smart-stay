@@ -19,6 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import ga.lephilo.smartstay.auth.Lang;
 import ga.lephilo.smartstay.billing.FolioService;
+import ga.lephilo.smartstay.common.HotelClock;
+import ga.lephilo.smartstay.forecasting.ForecastService;
 import ga.lephilo.smartstay.guests.Guest;
 import ga.lephilo.smartstay.guests.GuestRepository;
 import ga.lephilo.smartstay.reports.ReportDoc.Cell;
@@ -51,15 +53,19 @@ class ReportDocuments {
 	private final GuestRepository guests;
 	private final RoomRepository rooms;
 	private final FolioService folios;
+	private final ForecastService forecasts;
+	private final HotelClock clock;
 
 	ReportDocuments(ReportService reports, FactQueries facts, ReservationRepository reservations, GuestRepository guests, RoomRepository rooms,
-			FolioService folios) {
+			FolioService folios, ForecastService forecasts, HotelClock clock) {
 		this.reports = reports;
 		this.facts = facts;
 		this.reservations = reservations;
 		this.guests = guests;
 		this.rooms = rooms;
 		this.folios = folios;
+		this.forecasts = forecasts;
+		this.clock = clock;
 	}
 
 	@Transactional(readOnly = true)
@@ -68,6 +74,7 @@ class ReportDocuments {
 			case PERFORMANCE -> performance(from, to, lang);
 			case REVENUE -> revenue(from, to, lang);
 			case ARRIVALS -> arrivals(from, lang);
+			case FORECAST -> forecast(from, to, lang);
 			case CUSTOM -> custom(from, to, dim == null ? Dimension.MONTH : dim, metrics == null || metrics.isEmpty() ? METRICS : metrics, lang);
 		};
 	}
@@ -198,6 +205,72 @@ class ReportDocuments {
 				: r.getRoomType().wire() + " " + numbers.getOrDefault(r.getRoomId(), "");
 		return new Cell[] { Cell.text(r.getRef()), Cell.text(names.getOrDefault(r.getGuestId(), "—")), Cell.text(room), Cell.integer(r.nights()),
 				Cell.integer(r.getAdults()), Cell.text(status(r.getStatus(), lang)), Cell.money(sums.get(r.getId()).balance()) };
+	}
+
+	// ── Occupancy forecast ──────────────────────────────────────────────────
+
+	/** The latest forecast for as many nights as the period has, starting today (whatever {@code from} is). */
+	private ReportDoc forecast(LocalDate from, LocalDate to, Lang lang) {
+		ReportService.check(from, to);
+		int nights = (int) ChronoUnit.DAYS.between(from, to) + 1;
+		ForecastService.View v = forecasts.view(nights);
+		LocalDate last = v.today().plusDays(Math.min(nights, v.days().isEmpty() ? nights : v.days().size()) - 1);
+		String foot = t(lang, "Seasonality + pickup model learnt from the hotel's own bookings; accuracy measured on the last 8 weeks, forecast 7 days ahead. "
+				+ "Price suggestions are not applied: room prices only change when staff change them. Rules and public holidays are demo values to confirm.",
+				"Modèle saisonnalité + rythme de réservation appris sur les réservations de l’hôtel ; précision mesurée sur les 8 dernières semaines, prévues 7 jours avant. "
+						+ "Les suggestions de prix ne sont pas appliquées : les tarifs ne changent que si le personnel les modifie. Règles et jours fériés à confirmer.");
+		if (v.asOf() == null) {
+			Table none = new Table(t(lang, "No forecast yet", "Pas encore de prévision"), List.of(t(lang, "The forecasting service has not run yet.",
+					"Le service de prévision n’a pas encore tourné.")));
+			return new ReportDoc(ReportKind.FORECAST.title(lang), period(v.today(), last, lang), foot, List.of(none));
+		}
+		List<String> types = new ArrayList<>(v.prices().keySet());
+		List<Table> tables = new ArrayList<>();
+
+		double avg = v.days().stream().mapToDouble(d -> d.total().occupancy()).average().orElse(0);
+		double roomNights = v.days().stream().mapToDouble(d -> d.total().expected()).sum();
+		Table summary = new Table(t(lang, "Summary", "Synthèse"), List.of(t(lang, "Indicator", "Indicateur"), t(lang, "Value", "Valeur")));
+		summary.add(Cell.text(t(lang, "Average occupancy", "Occupation moyenne")), Cell.percent(avg));
+		summary.add(Cell.text(t(lang, "Room-nights expected", "Nuitées prévues")), Cell.decimal(Math.round(roomNights * 10) / 10.0));
+		summary.add(Cell.text(t(lang, "Accuracy (last 8 weeks)", "Précision (8 dernières semaines)")), Cell.percent(v.accuracy()));
+		summary.add(Cell.text(t(lang, "History used (days)", "Historique utilisé (jours)")), Cell.integer(v.historyDays() == null ? 0 : v.historyDays()));
+		summary.add(Cell.text(t(lang, "Overbooking risk nights", "Nuits à risque de surréservation")),
+				Cell.integer(v.risks().stream().filter(r -> !r.date().isAfter(last)).count()));
+		tables.add(summary);
+
+		List<String> headers = new ArrayList<>(List.of("Date", t(lang, "Occupancy", "Occupation"), t(lang, "Likely range", "Fourchette"),
+				t(lang, "Booked rooms", "Chambres réservées")));
+		headers.addAll(types);
+		headers.add(t(lang, "Holiday / event", "Férié / événement"));
+		Table days = new Table(t(lang, "Night by night", "Nuit par nuit"), headers);
+		for (ForecastService.DayView d : v.days()) {
+			List<Cell> row = new ArrayList<>();
+			row.add(Cell.text(date(d.date(), lang)));
+			row.add(Cell.percent(d.total().occupancy()));
+			row.add(Cell.text(Math.round(100 * d.total().low() / d.total().capacity()) + "–" + Math.round(100 * d.total().high() / d.total().capacity()) + t(lang, "%", " %")));
+			row.add(Cell.integer(d.total().onBooks()));
+			types.forEach(tp -> row.add(Cell.percent(d.types().containsKey(tp) ? d.types().get(tp).occupancy() : null)));
+			List<String> notes = new ArrayList<>();
+			if (d.holiday() != null) {
+				notes.add(t(lang, d.holiday().en(), d.holiday().fr()));
+			}
+			v.events().stream().filter(e -> !d.date().isBefore(e.start()) && !d.date().isAfter(e.end())).forEach(e -> notes.add(e.name() + " (+" + e.points() + ")"));
+			row.add(Cell.text(String.join(" · ", notes)));
+			days.add(row.toArray(Cell[]::new));
+		}
+		tables.add(days);
+
+		Table recs = new Table(t(lang, "Price suggestions", "Suggestions de prix"), List.of("Date", t(lang, "Room type", "Type de chambre"),
+				t(lang, "Demand", "Demande"), t(lang, "Suggestion", "Suggestion"), t(lang, "Price", "Tarif"), t(lang, "Suggested price", "Tarif suggéré"),
+				t(lang, "Decision", "Décision")));
+		v.recommendations().stream().filter(r -> !r.date().isAfter(last)).forEach(r -> recs.add(Cell.text(date(r.date(), lang)), Cell.text(r.roomType().wire()),
+				Cell.percent(r.occupancy()), Cell.change((double) r.change()), Cell.money(r.price()), Cell.money(r.suggested()),
+				Cell.text(r.decision() == null ? "—" : "accepted".equals(r.decision()) ? t(lang, "Accepted", "Acceptée") : t(lang, "Dismissed", "Ignorée"))));
+		tables.add(recs);
+
+		String asOf = v.asOf().atZone(clock.zone()).format(DateTimeFormatter.ofPattern("d MMM yyyy HH:mm", locale(lang)));
+		return new ReportDoc(ReportKind.FORECAST.title(lang), period(v.today(), last, lang) + " · " + t(lang, "forecast of ", "prévision du ") + asOf
+				+ (v.stale() ? t(lang, " (not up to date)", " (pas à jour)") : ""), foot, tables);
 	}
 
 	// ── Report builder ──────────────────────────────────────────────────────
