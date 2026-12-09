@@ -23,9 +23,14 @@ services:
       - "8025:8025"   # web inbox: http://localhost:8025
 
   ai:
-    build: ./ai       # Python forecasting service (FastAPI), called by the API only
+    build: ./ai       # Python forecasting + assistant service (FastAPI), called by the API only
     ports:
       - "127.0.0.1:8090:8090"
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}   # from ./.env (gitignored); without it the assistant is offline
+      SMARTSTAY_API_URL: http://host.docker.internal:8088   # the assistant's tools run in the API on the host
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
 volumes:
   pgdata:
