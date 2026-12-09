@@ -1,12 +1,13 @@
 // API mode: load the store's core slices from the backend, and send store actions to it.
-// Reports, forecasting and the assistant have no backend yet and stay on the demo data.
+// Forecasting and the assistant have no backend yet and stay on the demo data; report figures are
+// read by the Reports page itself (src/api/reports.ts).
 import type { Role, Session } from '@/context/SessionContext';
 import type { Guest } from '@/data/seed';
 import { MODULES, type AuditEntry, type Module, type Perm } from '@/data/seed2';
 import type { Action, StoreData } from '@/data/store';
 import { api, ApiError } from './client';
-import { isoDay, stubGuest, stubRoom, toActivity, toAudit, toBroadcast, toCharge, toGuest, toLost, toNotice, toPayment, toReservation, toRoom, toRule, toStaff, toStock, toTask, toTeamMember } from './mappers';
-import type { ActivityDto, AuditDto, BroadcastDto, ChargeDto, GuestDto, LostDto, NoticeDto, Page, PaymentDto, ReservationDto, RoomDto, RuleDto, StaffDto, StockDto, TaskDto, TeamMemberDto } from './types';
+import { isoDay, stubGuest, stubRoom, toActivity, toAudit, toBroadcast, toCharge, toGuest, toLost, toNotice, toPayment, toReservation, toRoom, toRule, toSchedule, toStaff, toStock, toTask, toTeamMember } from './mappers';
+import type { ActivityDto, AuditDto, BroadcastDto, ChargeDto, GuestDto, LostDto, NoticeDto, Page, PaymentDto, ReservationDto, RoomDto, RuleDto, ScheduleDto, StaffDto, StockDto, TaskDto, TeamMemberDto } from './types';
 
 const ROLES: Role[] = ['guest', 'receptionist', 'housekeeping', 'finance', 'manager', 'admin'];
 
@@ -28,7 +29,7 @@ export async function loadCore(session: Session): Promise<StoreData> {
   const hk = staff && can('housekeeping');
   // Automations and broadcasts are the manager's and the administrator's.
   const messaging = (session.role === 'manager' || session.role === 'admin') && can('notifications');
-  const [rooms, guests, myGuest, reservations, charges, payments, users, matrix, audit, activity, notices, tasks, team, stock, lost, rules, broadcasts] = await Promise.all([
+  const [rooms, guests, myGuest, reservations, charges, payments, users, matrix, audit, activity, notices, tasks, team, stock, lost, rules, broadcasts, schedules] = await Promise.all([
     maybe<RoomDto[]>(can('rooms'), '/rooms'),
     maybe<GuestDto[]>(staff && can('guests'), '/guests'),
     maybe<GuestDto>(!staff, '/me/guest'),
@@ -46,6 +47,7 @@ export async function loadCore(session: Session): Promise<StoreData> {
     maybe<LostDto[]>(hk, '/lost-found'),
     maybe<RuleDto[]>(messaging, '/automations'),
     maybe<BroadcastDto[]>(messaging, '/broadcasts'),
+    maybe<ScheduleDto[]>(staff && can('reports'), '/report-schedules'),
   ]);
 
   const res = (reservations ?? []).map(toReservation);
@@ -81,6 +83,7 @@ export async function loadCore(session: Session): Promise<StoreData> {
     lost: (lost ?? []).map(toLost),
     rules: (rules ?? []).map(toRule),
     broadcasts: (broadcasts ?? []).map(toBroadcast),
+    reportSchedules: (schedules ?? []).map(toSchedule),
   };
 }
 
@@ -96,6 +99,7 @@ function ownRow(session: Session): Record<Role, Record<Module, Perm>> {
 const SENT = new Set<Action['type']>([
   'assign', 'status', 'room', 'create', 'charge', 'pay', 'guest', 'guest-add', 'user-add', 'user', 'perm', 'notice-read',
   'task-stage', 'task-assign', 'lost-add', 'lost', 'stock', 'rule', 'broadcast-cancel',
+  'schedule-add', 'schedule-update', 'schedule-delete',
 ]);
 export const isSent = (a: Action) => SENT.has(a.type);
 
@@ -182,6 +186,12 @@ export async function send(a: Action, data: StoreData): Promise<void> {
       return void (await api(`/automations/${a.id}`, { method: 'PATCH', body: { on: a.on, channels: a.channels } }));
     case 'broadcast-cancel':
       return void (await api(`/broadcasts/${a.id}`, { method: 'DELETE' }));
+    case 'schedule-add':
+      return void (await api('/report-schedules', { method: 'POST', body: a.input }));
+    case 'schedule-update':
+      return void (await api(`/report-schedules/${a.id}`, { method: 'PATCH', body: a.patch }));
+    case 'schedule-delete':
+      return void (await api(`/report-schedules/${a.id}`, { method: 'DELETE' }));
     case 'perm':
       return void (await api(`/permissions/${a.role}/${a.module}`, { method: 'PUT', body: { perm: a.perm } }));
     default:

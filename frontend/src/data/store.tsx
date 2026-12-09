@@ -23,7 +23,7 @@ import { useSession, type Role } from '@/context/SessionContext';
 import {
   seedAudit, seedBroadcasts, seedCharges, seedLost, seedNotices, seedPermissions, seedRules, seedStock, seedTeam, seedUsers,
   type AuditCat, type AuditEntry, type AutoRule, type Broadcast, type Channel, type Charge, type HkTask, type LostItem, type Module, type Notice,
-  type Payment, type Perm, type StaffUser, type StockItem, type TaskStage, type TeamMember,
+  type Payment, type Perm, type ReportSchedule, type ScheduleInput, type StaffUser, type StockItem, type TaskStage, type TeamMember,
 } from './seed2';
 
 export interface ActivityItem {
@@ -52,13 +52,15 @@ interface State {
   /** Open cleaning tasks (one per dirty room) and the housekeepers they can go to. */
   tasks: HkTask[];
   team: TeamMember[];
+  /** API mode only (the demo Reports page keeps its own list). */
+  reportSchedules: ReportSchedule[];
 }
 
 /** The slices that come from the API in API mode. */
 export type StoreData = Pick<
   State,
   'rooms' | 'guests' | 'reservations' | 'charges' | 'payments' | 'users' | 'permissions' | 'audit' | 'activity' | 'notices' | 'lost' | 'stock' | 'tasks' | 'team'
-  | 'rules' | 'broadcasts'
+  | 'rules' | 'broadcasts' | 'reportSchedules'
 >;
 
 const NO_PERMS = Object.fromEntries(
@@ -66,7 +68,7 @@ const NO_PERMS = Object.fromEntries(
 ) as Record<Role, Record<Module, Perm>>;
 const EMPTY: StoreData = {
   rooms: [], guests: [], reservations: [], charges: [], payments: [], users: [], permissions: NO_PERMS, audit: [], activity: [], notices: [],
-  lost: [], stock: [], tasks: [], team: [], rules: [], broadcasts: [],
+  lost: [], stock: [], tasks: [], team: [], rules: [], broadcasts: [], reportSchedules: [],
 };
 
 export type Action =
@@ -94,6 +96,10 @@ export type Action =
   /** 'done' = inspected: the task leaves the board and the room becomes available. */
   | { type: 'task-stage'; id: string; stage: TaskStage | 'done' }
   | { type: 'task-assign'; id: string; assigneeId: string | null }
+  /** API mode only: scheduled reports (the server audits them). */
+  | { type: 'schedule-add'; input: ScheduleInput }
+  | { type: 'schedule-update'; id: string; patch: Partial<ScheduleInput> & { active?: boolean } }
+  | { type: 'schedule-delete'; id: string }
   | { type: 'audit'; cat: AuditCat; en: string; fr: string; risk?: AuditEntry['risk'] }
   /** API mode: replace the core slices with the server's (null = signed out). */
   | { type: 'load'; data: StoreData | null };
@@ -132,6 +138,7 @@ const demo: State = {
     .filter((r) => r.status === 'dirty')
     .map((r) => ({ id: `T-${r.id}`, roomId: r.id, stage: 'todo' as const, ...(r.id === 'R102' ? { assigneeId: 'Amina Mba', assignee: 'Amina Mba' } : {}) })),
   team: seedTeam,
+  reportSchedules: [],
   activity: [
     { id: 'a1', at: minutesAgo(6), en: 'Christelle Mba checked out of 102', fr: 'Christelle Mba a quitté la 102', kind: 'checkout' },
     { id: 'a2', at: minutesAgo(18), en: 'Airtel Money payment 38 499 FCFA · LP-4811', fr: 'Paiement Airtel Money 38 499 FCFA · LP-4811', kind: 'payment' },
@@ -353,6 +360,10 @@ function core(s: State, a: Action & Partial<Actor>): State {
     }
     case 'audit':
       return s;
+    case 'schedule-add':
+    case 'schedule-update':
+    case 'schedule-delete':
+      return s; // sent to the API, which answers with the new list on reload
     case 'load':
       if (!a.data) return { ...s, ...EMPTY };
       // keep entries logged in the browser (ids L…) for actions that have no backend yet
