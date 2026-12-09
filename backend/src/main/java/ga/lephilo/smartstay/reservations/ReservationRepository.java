@@ -28,6 +28,9 @@ public interface ReservationRepository extends JpaRepository<Reservation, UUID>,
 	@Query("select r from Reservation r where r.checkIn = :day and r.status in :statuses")
 	List<Reservation> findArrivals(LocalDate day, Collection<ResStatus> statuses);
 
+	@Query("select r from Reservation r where r.checkOut = :day and r.status in :statuses")
+	List<Reservation> findDepartures(LocalDate day, Collection<ResStatus> statuses);
+
 	/** Bookings arriving on a day of [from, to] (the automated reminders). */
 	@Query("select r.id from Reservation r where r.checkIn between :from and :to and r.status in :statuses")
 	List<UUID> idsArriving(LocalDate from, LocalDate to, Collection<ResStatus> statuses);
