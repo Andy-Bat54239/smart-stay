@@ -260,6 +260,28 @@ export interface Broadcast {
   by: string;
 }
 
+/** API mode: a report emailed on a schedule to staff accounts (managers and admins set them up). */
+export type ScheduledReport = 'performance' | 'revenue' | 'arrivals';
+export type ReportFrequency = 'daily' | 'weekly' | 'monthly';
+export interface ReportSchedule {
+  id: string;
+  name: string;
+  report: ScheduledReport;
+  frequency: ReportFrequency;
+  /** "HH:mm", hotel time. */
+  time: string;
+  format: 'pdf' | 'xlsx';
+  active: boolean;
+  /** `eligible` false: no longer active staff who can view reports, so they are skipped. */
+  recipients: { id: string; name: string; email: string; eligible: boolean }[];
+  nextRunAt?: Date;
+  lastRunAt?: Date;
+  lastSent?: number;
+  lastFailed?: number;
+  createdBy: string;
+}
+export type ScheduleInput = Pick<ReportSchedule, 'name' | 'report' | 'frequency' | 'time' | 'format'> & { recipients: string[] };
+
 export const seedBroadcasts: Broadcast[] = [
   { id: 'BC1', at: daysAgo(4, 11), title: 'Grande Tombola — tickets 2 500 FCFA', kind: 'promo', channels: ['sms', 'whatsapp'], audience: 'all', status: 'sent', sent: 412, delivered: 409, failed: 3, by: 'Sophie Nzamba' },
   { id: 'BC2', at: daysAgo(12, 10), title: 'Fête des pères — 49 990 FCFA', kind: 'promo', channels: ['email', 'sms'], audience: 'past', status: 'sent', sent: 286, delivered: 286, failed: 0, by: 'Sophie Nzamba' },

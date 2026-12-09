@@ -175,7 +175,7 @@ export interface LiveNotice {
 }
 
 /** Live stream event `change`: what to reload. */
-export type LiveTopic = 'rooms' | 'reservations' | 'guests' | 'billing' | 'housekeeping' | 'stock' | 'lost' | 'messaging';
+export type LiveTopic = 'rooms' | 'reservations' | 'guests' | 'billing' | 'housekeeping' | 'stock' | 'lost' | 'messaging' | 'reports';
 
 export type ContactChannel = 'email' | 'sms' | 'whatsapp';
 export type ContactPrefsDto = Record<'booking' | 'reminders' | 'promos', Record<ContactChannel, boolean>>;
@@ -289,4 +289,83 @@ export interface BroadcastDto {
   delivered: number;
   failed: number;
   by: string;
+}
+
+// ── Reports (backend reports/) ───────────────────────────────────────────────
+
+/** Amounts in FCFA before tax; occupancy in percent. */
+export interface KpisDto {
+  from: string;
+  to: string;
+  days: number;
+  rooms: number;
+  nightsSold: number;
+  bookings: number;
+  occupancy: number;
+  roomRevenue: number;
+  servicesRevenue: number;
+  revenue: number;
+  adr: number;
+  revpar: number;
+  goppar: number;
+}
+
+export interface KpiReportDto {
+  current: KpisDto;
+  previous: KpisDto;
+  /** Operating costs as a share of revenue, for GOPPAR (config, to confirm). */
+  costRatio: number;
+}
+
+export interface RevenuePointDto {
+  start: string;
+  rooms: number;
+  services: number;
+}
+
+/** `share` in percent of bookings; `commission` a fraction (channels only). */
+export interface ShareDto {
+  key: string;
+  bookings: number;
+  share: number;
+  revenue: number;
+  commission: number | null;
+}
+
+export interface MixDto {
+  channels: ShareDto[];
+  nationalities: ShareDto[];
+  lengthOfStay: ShareDto[];
+  averageNights: number;
+  bookings: number;
+}
+
+export interface BreakdownRowDto {
+  key: string;
+  revenue: number;
+  nights: number;
+  bookings: number;
+  adr: number;
+}
+
+export interface ScheduleDto {
+  id: string;
+  name: string;
+  report: 'performance' | 'revenue' | 'arrivals';
+  frequency: 'daily' | 'weekly' | 'monthly';
+  time: string;
+  format: 'pdf' | 'xlsx';
+  active: boolean;
+  recipients: { id: string; name: string; email: string; eligible: boolean }[];
+  nextRunAt: string | null;
+  lastRunAt: string | null;
+  lastSent: number | null;
+  lastFailed: number | null;
+  createdBy: string;
+}
+
+export interface RecipientDto {
+  id: string;
+  name: string;
+  email: string;
 }

@@ -1,8 +1,8 @@
 // API JSON → the frontend's own types (data/seed.ts, data/seed2.ts). Mostly dates and nulls.
 import type { Guest, Reservation, Room } from '@/data/seed';
-import type { AuditEntry, AutoRule, Broadcast, Charge, HkTask, LostItem, Notice, Payment, StaffUser, StockItem, TeamMember } from '@/data/seed2';
+import type { AuditEntry, AutoRule, Broadcast, Charge, HkTask, LostItem, Notice, Payment, ReportSchedule, StaffUser, StockItem, TeamMember } from '@/data/seed2';
 import type { ActivityItem } from '@/data/store';
-import type { ActivityDto, AuditDto, BroadcastDto, ChargeDto, GuestDto, LostDto, NoticeDto, PaymentDto, ReservationDto, RoomDto, RuleDto, StaffDto, StockDto, TaskDto, TeamMemberDto } from './types';
+import type { ActivityDto, AuditDto, BroadcastDto, ChargeDto, GuestDto, LostDto, NoticeDto, PaymentDto, ReservationDto, RoomDto, RuleDto, ScheduleDto, StaffDto, StockDto, TaskDto, TeamMemberDto } from './types';
 
 /** "2026-12-08" → local midnight, like the demo data's dayOffset(). */
 export function day(iso: string): Date {
@@ -140,3 +140,21 @@ export const toBroadcast = (b: BroadcastDto): Broadcast => ({
   at: new Date(b.at),
   scheduledAt: b.scheduledAt ? new Date(b.scheduledAt) : undefined,
 });
+
+export function toSchedule(d: ScheduleDto): ReportSchedule {
+  return {
+    id: d.id,
+    name: d.name,
+    report: d.report,
+    frequency: d.frequency,
+    time: d.time,
+    format: d.format,
+    active: d.active,
+    recipients: d.recipients,
+    nextRunAt: d.nextRunAt ? new Date(d.nextRunAt) : undefined,
+    lastRunAt: d.lastRunAt ? new Date(d.lastRunAt) : undefined,
+    lastSent: d.lastSent ?? undefined,
+    lastFailed: d.lastFailed ?? undefined,
+    createdBy: d.createdBy,
+  };
+}
