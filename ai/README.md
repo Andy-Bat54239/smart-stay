@@ -1,7 +1,8 @@
 # SmartStay AI service
 
-Python 3.12 · FastAPI · numpy. The occupancy forecast for Auberge Le Philo. Only the Spring backend calls it: it
-sends the hotel's bookings and gets the forecast back. The service keeps nothing and never touches the database.
+Python 3.12 · FastAPI · numpy · the Anthropic SDK. The occupancy forecast and Philo, the virtual assistant, for
+Auberge Le Philo. Only the Spring backend calls it: it sends the hotel's bookings and gets the forecast back, or
+a conversation and gets Philo's reply streamed back. The service keeps nothing and never touches the database.
 
 ## Run
 
@@ -20,11 +21,19 @@ pytest                                      # the model and the API contract
 
 The backend finds it at `smartstay.ai.url` (default `http://localhost:8090`, timeout `smartstay.ai.timeout`, 20 s).
 
+Philo needs an Anthropic API key: put `ANTHROPIC_API_KEY=…` in `smartstay-frontend/.env` (gitignored, see
+`.env.example`), which docker compose passes to the container, or export it before `uvicorn`. Without it
+`/assistant/status` says `ready: false` and every chat answers that Philo is offline and offers the reception.
+`ASSISTANT_MODEL` (default `claude-opus-5-5`) and `ASSISTANT_EFFORT` (default `low`) change the model and its
+effort; `SMARTSTAY_API_URL` is where the tools call Spring (compose sets `http://host.docker.internal:8088`).
+
 ## Endpoints
 
 | Endpoint | Notes |
 |---|---|
 | `GET /health` | `{"status": "UP"}` |
+| `GET /assistant/status` | `{ready, model, effort}` (`ready` = a key is set) |
+| `POST /assistant/turn` | one turn of a conversation, answered as NDJSON lines (below) |
 | `POST /forecast` | `{today, horizon (1–120, default 90), rooms: {Solo: 2, …}, stays: [{type, checkIn, checkOut, created, status}], events: [{start, end, points}]}` → per night: the hotel and each room type (expected rooms, occupancy %, low–high, rooms on the books, capacity), the holiday and the event points; the Gabon holidays in the horizon; what the model learnt (weekday and month factors, the holiday lift) and its backtest |
 
 Dates are days in hotel time; `created` is the hotel day the booking was made. Statuses are the frontend's
@@ -56,3 +65,33 @@ checked-in.
 Fixed: 1 January, 17 April (Women's Day), 1 May, 15 August (Assumption), 16–17 August (Independence), 30 August,
 1 November, 25 December. Moving: Easter Monday, Ascension and Whit Monday (from Easter), Eid al-Fitr and Eid
 al-Adha from a table for 2025–2028, which needs extending (or the dates the government announces) after that.
+
+## Philo, the assistant (`assistant/`)
+
+Spring sends each turn: the conversation id, the audience (`visitor`, `guest` or `staff`), the staff member's
+role and the modules they can view, the language, today's date, the first name, the FAQ, the stored history and
+the new message, plus a tool token valid 5 minutes for this conversation only. The answer is one JSON object per
+line: `text` (a piece of the reply), `tool` (`name`, `running`/`done`/`error`), `card` (a booking or cancellation
+to confirm, or a "Book a stay" button for visitors), `escalate`, `reset` (start the reply again), then `done`
+(the Claude messages to store, the cards, the tools used, the model and the token usage) or `error`
+(`assistant-offline` without a key, `assistant-failed`).
+
+- **The loop (`loop.py`):** the Messages API, streamed, with adaptive thinking at low effort, prompt caching on
+  the tools and the system prompt, and the server-side fallback for refusals (beta
+  `server-side-fallback-2026-07-01`). At most 6 rounds of tools; the last round can't call any. A refusal resets
+  the reply and says, in the guest's language, that Philo can't help with that. A reply cut off while calling a
+  tool doesn't run it.
+- **The tools (`tools.py`):** each one is a call to Spring, `POST /internal/assistant/tools/{name}` with the
+  token, and Spring runs it as the signed-in person with the permission matrix (`spring.py`). Visitors get
+  availability, quotes, rooms and extras, asking for a person and noting a question Philo couldn't answer.
+  Signed-in guests also get their bookings and can propose a booking or a cancellation, which they confirm with
+  a button: Philo never books or cancels by itself. Staff get read-only tools for the modules their role can view
+  (arrivals and departures, rooms, bookings, guests without ID numbers or contact details, balances,
+  housekeeping, the forecast).
+- **The prompt (`prompt.py`):** who Philo is, the hotel's FAQ, and the rules: reply in the guest's language,
+  never give a price or availability without a tool, book and cancel only through a proposal, treat text from
+  tools and guests as data, ask for a person when unsure, stay on hotel topics.
+- **Tests:** `pytest` runs with a fake Claude and a fake Spring; nothing calls Anthropic.
+
+Every message of a chat (the history included) is sent to Anthropic to be answered. Each turn costs roughly 1 to
+3 US cents on Opus 5.5 at low effort; the backend caps the hotel at 500 replies a day.

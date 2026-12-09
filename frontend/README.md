@@ -57,8 +57,16 @@ In API mode:
   but never change the room prices. The what-if simulator, the assistant's forecast answers, the copilot and
   the admin dashboard read the same forecast (`forecastSeries` in `src/data/forecast.ts`). PDF and Excel come
   from the server. In demo mode the page keeps its scripted curve.
+- The assistant runs on the API: the copilot (⌘J), the landing page's "Ask" box and the Assistant page talk to
+  Philo through `/api/assistant` (`src/api/assistant.ts`, `components/ai/AIContext.tsx`). Replies stream in with
+  the tools Philo is using; signed-in guests confirm the bookings and cancellations it proposes on a card,
+  visitors get a "Book a stay" button, ratings are saved, and "Talk to a person" hands the chat to the reception,
+  whose replies appear in the chat. Staff get read-only answers from what their role can see. On the Assistant
+  page the reception takes chats over, replies, hands them back or closes them (live), edits the FAQ Philo
+  answers from and the questions it couldn't answer, and sees the week's numbers
+  (`components/assistant/LiveAssistant.tsx`). The per-page copilot insights stay computed in the browser.
 - Still on demo data, because the backend has no module for them yet:
-  the assistant, the security page's sessions list,
+  the security page's sessions list,
   access requests and settings. Invoice email, split-bill payment links, tax editing and goodwill points say
   they are not available yet.
 
@@ -81,7 +89,7 @@ The store (`src/data/store.tsx`) holds the data in memory, from the demo seed or
 | Billing | `/billing` | Printable invoices (PDF via print), charges, discounts and promo codes, split bill, deposits and refunds, simulated Airtel/Moov payments, reconciliation, tax settings |
 | AI Forecasting | `/forecasting` | What-if simulator, demand heat map by room type, dynamic pricing recommendations, local events that update the forecast, staffing plan, overbooking alerts, accuracy tracking |
 | Reports & BI | `/reports` | Occupancy, ADR, RevPAR and GOPPAR; revenue by day/week/month/year; channels; nationalities; length of stay; custom report builder; scheduled reports; AI executive summary |
-| Assistant | `/assistant` | Guests: full-page chat (EN/FR). Staff: inbox for chats handed to a human, reply suggestions, test chat, FAQ knowledge base |
+| Assistant | `/assistant` | Guests: full-page chat (EN/FR). Staff: inbox for chats handed to a person (take over, reply, hand back, close), a chat with Philo, the FAQ it answers from and its unanswered questions |
 | Notifications | `/notifications` | Notification center, broadcast composer with WhatsApp preview and AI draft, automated messages, integration status; guests set their contact preferences here |
 | Security & Access | `/security` | Staff accounts (create, change role, suspend), access requests, guest CSV import/export, editable permission matrix, audit log with filters and export, sessions, anomaly alerts, MFA and data-retention settings |
 
@@ -94,7 +102,9 @@ On every page:
 The sidebar follows the permission matrix in Security → Permissions: changing a cell changes what that role can open.
 Every action (bookings, payments, discounts, ID reveals, permission changes…) is written to the audit log.
 
-The AI gives scripted demo answers (`src/components/ai/brain.ts`), worked out from the live mock data. It makes no network calls.
+In demo mode the AI gives scripted answers (`src/components/ai/brain.ts`), worked out from the live mock data, and
+makes no network calls. In API mode Philo is Claude (Anthropic), through the backend and the `ai/` service: chat
+messages are sent to Anthropic to be answered.
 
 ## Values to confirm with the client
 
@@ -109,4 +119,8 @@ The AI gives scripted demo answers (`src/components/ai/brain.ts`), worked out fr
   `smartstay.reports.*` in the backend).
 - The hotel phone (+241 074 10 60 80), the directions in the pre-arrival message (Ozouri, 37 km from Port-Gentil,
   shuttle from CECADO Matanda) and the 30% deposit come from the prototype.
+- The assistant's FAQ (check-in and check-out times, directions and shuttle, payment, the 48-hour cancellation
+  policy, package prices, activities) comes from the prototype and the hotel's site; its limits (1 000
+  characters a message, 20 visitor messages an hour, 500 replies a day, proposals valid 30 minutes, chats kept
+  30 / 180 days) are demo values (`smartstay.assistant.*` in the backend).
 - Promo codes (PHILO10, FIDELE15, TOMBOLA), staff names other than the prototype's, and linen stock levels are demo data.

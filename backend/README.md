@@ -260,6 +260,43 @@ touches the database.
   least 2; front desk 2, 3 above 9 rooms; kitchen 1 per 4 rooms, at least 2); the what-if elasticity (−0.9).
 - Tests replace the service with `StubForecastClient` (`TestcontainersConfiguration`).
 
+## The assistant
+
+Philo answers on the website and in the staff copilot. Claude runs in the Python service ([`ai/`](../ai/README.md)),
+whose tools call back here as the person chatting, so the permission matrix still applies. Conversations,
+messages (with the Claude blocks, for the history), proposals, the FAQ and unanswered questions are stored here
+(V19).
+
+| Endpoint | Who | Notes |
+|---|---|---|
+| `POST /api/assistant/conversations` | anyone | `{lang}` → `{id, key}`; visitors get a secret `key` to send as `X-Visitor-Key` (only its hash is stored) |
+| `GET /api/assistant/conversations/current` | signed in | the person's open conversation, or 204 |
+| `GET /api/assistant/conversations/{id}` | its owner, or staff with assistant view (not other staff's chats) | messages, status (`ai`, `waiting`, `staff`, `closed`), the state of each proposal |
+| `POST /api/assistant/conversations/{id}/messages` | its owner | `{text, lang}` → `text/event-stream`: `text`, `tool`, `card`, `escalate`, `reset`, then `done {messageId, status}` or `error {code}`; while the reception holds the chat, `queued` and no AI reply |
+| `POST /api/assistant/conversations/{id}/escalate` | its owner (not staff chats) | Talk to a person |
+| `POST /api/assistant/messages/{id}/rating` | its owner | `{value: 1, -1 or 0}` |
+| `POST /api/assistant/proposals/{id}/confirm` | the guest it was made for | books through `ReservationService` or cancels; once only (`proposal-used`), within 30 minutes (`proposal-expired`) |
+| `GET /api/assistant/inbox` | assistant view | guests' and visitors' chats active in the last 7 days plus any still waiting or held, waiting first |
+| `POST /api/assistant/conversations/{id}/take` \| `reply {text}` \| `release` \| `close` | assistant edit | audited; replying takes the chat over; `conversation-taken` if another receptionist has it |
+| `GET/POST /api/assistant/faq`, `PATCH/DELETE /api/assistant/faq/{id}` | view / edit | EN and FR; audited; sent to Claude with every turn |
+| `GET /api/assistant/unanswered`, `POST …/{id}/resolve` | view / edit | questions Philo noted it couldn't answer |
+| `GET /api/assistant/stats?days=7` | assistant view | conversations, escalation rate, AI replies, ratings, top topics, tokens |
+| `POST /internal/assistant/tools/{name}` | the Python service only | from this machine or a private network, with the turn's token (5 minutes, one conversation); runs the tool as that person |
+
+- **Who gets which tools:** visitors can ask about availability, prices, rooms and extras; signed-in guests also
+  see their bookings and get booking or cancellation **proposals** they confirm with a button (Philo never books
+  or cancels itself); staff get read-only answers from the modules their role can view, without ID numbers or
+  contact details. Cancelling follows the usual rules and never refunds: if money was paid, finance gets a notice.
+- **Takeover:** asking for a person (the button, or Philo deciding to) sets the chat to `waiting` and posts a
+  high-priority notice to the front desk; a receptionist takes it over, and Philo stays quiet until it is handed
+  back or closed. Signed-in guests get the reception's replies live (`chat` event on `/api/events`); visitors'
+  pages check every 5 seconds. The inbox follows the `assistant` live topic.
+- **Limits** (`smartstay.assistant.*`, demo values to confirm): 1 000 characters a message, 20 messages an hour
+  per IP for visitors, 500 AI replies a day for the hotel (past that Philo says it is offline), visitor chats
+  deleted after 30 days and the others after 180 (`AssistantSchedule`, 03:30 hotel time).
+- **When the service is down or has no API key** the chat answers `assistant-offline` and offers the reception.
+- Tests replace the service with `StubAssistantClient` (`TestcontainersConfiguration`).
+
 ## Test
 
 Tests run against a real PostgreSQL 18 started by Testcontainers, so Docker must be running.
@@ -273,7 +310,7 @@ Tests run against a real PostgreSQL 18 started by Testcontainers, so Docker must
 
 - Schema changes are Flyway migrations in `src/main/resources/db/migration` (`V<n>__<name>.sql`); Hibernate only validates (`ddl-auto: validate`).
 - Errors are RFC 9457 problems with a stable `code` property (`ApiException`, `ApiExceptionHandler`); the frontend maps `code` to EN/FR text.
-- Code is organised by module under `ga.lephilo.smartstay` (`common`, `meta`, `auth`, `access`, `audit`, `messaging`, `events`, `notifications`, `guests`, then `rooms`, `reservations`, `billing`, `payments`, `housekeeping`, `automations`, `broadcasts`, `reports`, `forecasting`).
+- Code is organised by module under `ga.lephilo.smartstay` (`common`, `meta`, `auth`, `access`, `audit`, `messaging`, `events`, `notifications`, `guests`, then `rooms`, `reservations`, `billing`, `payments`, `housekeeping`, `automations`, `broadcasts`, `reports`, `forecasting`, `assistant`).
 - A change other pages show calls `Live.changed(...)` (and `NoticeService.post(...)` if someone should be told) inside its transaction.
 - Enums implement `WireEnum`: JSON and query parameters use the frontend's lower-case values (`checked-in`, `guest-data`); the database stores the enum name.
 - Record changes in the audit log with `AuditService.record(...)` inside the same transaction as the change. Methods that must save a failed attempt (wrong password, wrong code) use `@Transactional(noRollbackFor = ApiException.class)`.
