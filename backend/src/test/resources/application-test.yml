@@ -10,3 +10,5 @@ smartstay:
       approve-after: 0s
   automations:
     enabled: false       # tests run the jobs themselves, at the time they choose
+  forecast:
+    scheduled: false     # tests refresh the forecast themselves (the Python service is a stub)
