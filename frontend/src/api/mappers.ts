@@ -2,7 +2,8 @@
 import type { Guest, Reservation, Room } from '@/data/seed';
 import type { AuditEntry, AutoRule, Broadcast, Charge, HkTask, LostItem, Notice, Payment, ReportSchedule, StaffUser, StockItem, TeamMember } from '@/data/seed2';
 import type { ActivityItem } from '@/data/store';
-import type { ActivityDto, AuditDto, BroadcastDto, ChargeDto, GuestDto, LostDto, NoticeDto, PaymentDto, ReservationDto, RoomDto, RuleDto, ScheduleDto, StaffDto, StockDto, TaskDto, TeamMemberDto } from './types';
+import type { Forecast, ForecastDay } from '@/data/forecast';
+import type { ActivityDto, AuditDto, BroadcastDto, ChargeDto, ForecastDto, GuestDto, LostDto, NoticeDto, PaymentDto, ReservationDto, RoomDto, RuleDto, ScheduleDto, StaffDto, StockDto, TaskDto, TeamMemberDto } from './types';
 
 /** "2026-12-08" → local midnight, like the demo data's dayOffset(). */
 export function day(iso: string): Date {
@@ -156,5 +157,41 @@ export function toSchedule(d: ScheduleDto): ReportSchedule {
     lastSent: d.lastSent ?? undefined,
     lastFailed: d.lastFailed ?? undefined,
     createdBy: d.createdBy,
+  };
+}
+
+export function toForecast(f: ForecastDto): Forecast {
+  const at = (s: string | null) => (s ? new Date(s) : undefined);
+  return {
+    today: day(f.today),
+    asOf: at(f.asOf),
+    stale: f.stale,
+    lastAttempt: at(f.lastAttempt),
+    lastAttemptFailed: f.lastAttemptFailed,
+    method: opt(f.method),
+    historyDays: opt(f.historyDays),
+    stays: opt(f.stays),
+    mape: opt(f.mape),
+    accuracy: opt(f.accuracy),
+    weeks: f.weeks.map((w) => ({ start: day(w.start), end: day(w.end), mape: opt(w.mape) })),
+    recent: f.recent.map((r) => ({ date: day(r.date), predicted: r.predicted, actual: r.actual })),
+    factors: opt(f.factors),
+    days: f.days.map((d): ForecastDay => ({ date: day(d.date), total: d.total, types: d.types, holiday: d.holiday ? { en: d.holiday.en, fr: d.holiday.fr } : undefined, eventPoints: d.eventPoints })),
+    holidays: f.holidays.map((h) => ({ date: day(h.date), en: h.en, fr: h.fr })),
+    events: f.events.map((e) => ({ id: e.id, name: e.name, start: day(e.start), end: day(e.end), points: e.points, createdBy: e.createdBy })),
+    recommendations: f.recommendations.map((r) => ({
+      date: day(r.date),
+      roomType: r.roomType,
+      occupancy: r.occupancy,
+      change: r.change,
+      price: r.price,
+      suggested: r.suggested,
+      decision: opt(r.decision),
+      decidedBy: opt(r.decidedBy),
+    })),
+    risks: f.risks.map((r) => ({ date: day(r.date), roomTypes: r.roomTypes, overbooked: r.overbooked })),
+    staffing: f.staffing.map((s) => ({ ...s, date: day(s.date) })),
+    elasticity: f.elasticity,
+    prices: f.prices,
   };
 }

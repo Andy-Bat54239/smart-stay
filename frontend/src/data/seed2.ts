@@ -261,7 +261,7 @@ export interface Broadcast {
 }
 
 /** API mode: a report emailed on a schedule to staff accounts (managers and admins set them up). */
-export type ScheduledReport = 'performance' | 'revenue' | 'arrivals';
+export type ScheduledReport = 'performance' | 'revenue' | 'arrivals' | 'forecast';
 export type ReportFrequency = 'daily' | 'weekly' | 'monthly';
 export interface ReportSchedule {
   id: string;

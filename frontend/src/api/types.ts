@@ -175,7 +175,7 @@ export interface LiveNotice {
 }
 
 /** Live stream event `change`: what to reload. */
-export type LiveTopic = 'rooms' | 'reservations' | 'guests' | 'billing' | 'housekeeping' | 'stock' | 'lost' | 'messaging' | 'reports';
+export type LiveTopic = 'rooms' | 'reservations' | 'guests' | 'billing' | 'housekeeping' | 'stock' | 'lost' | 'messaging' | 'reports' | 'forecast';
 
 export type ContactChannel = 'email' | 'sms' | 'whatsapp';
 export type ContactPrefsDto = Record<'booking' | 'reminders' | 'promos', Record<ContactChannel, boolean>>;
@@ -351,7 +351,7 @@ export interface BreakdownRowDto {
 export interface ScheduleDto {
   id: string;
   name: string;
-  report: 'performance' | 'revenue' | 'arrivals';
+  report: 'performance' | 'revenue' | 'arrivals' | 'forecast';
   frequency: 'daily' | 'weekly' | 'monthly';
   time: string;
   format: 'pdf' | 'xlsx';
@@ -368,4 +368,50 @@ export interface RecipientDto {
   id: string;
   name: string;
   email: string;
+}
+
+// ── Forecast (/api/forecast) ─────────────────────────────────────────────
+
+export interface ForecastCellDto {
+  expected: number;
+  occupancy: number;
+  low: number;
+  high: number;
+  onBooks: number;
+  capacity: number;
+}
+
+export interface ForecastDto {
+  today: string;
+  asOf: string | null;
+  stale: boolean;
+  lastAttempt: string | null;
+  lastAttemptFailed: boolean;
+  method: string | null;
+  historyDays: number | null;
+  stays: number | null;
+  mape: number | null;
+  accuracy: number | null;
+  weeks: { start: string; end: string; mape: number | null }[];
+  recent: { date: string; predicted: number; actual: number }[];
+  factors: { weekday: number[]; month: number[]; holidayPoints: number } | null;
+  days: { date: string; total: ForecastCellDto; types: Partial<Record<RoomType, ForecastCellDto>>; holiday: { date: string; en: string; fr: string } | null; eventPoints: number }[];
+  holidays: { date: string; en: string; fr: string }[];
+  events: { id: string; name: string; start: string; end: string; points: number; createdAt: string; createdBy: string }[];
+  recommendations: {
+    date: string;
+    roomType: RoomType;
+    occupancy: number;
+    change: number;
+    price: number;
+    suggested: number;
+    decision: 'accepted' | 'dismissed' | null;
+    decidedChange: number | null;
+    decidedBy: string | null;
+    decidedAt: string | null;
+  }[];
+  risks: { date: string; roomTypes: RoomType[]; overbooked: boolean }[];
+  staffing: { date: string; rooms: number; housekeepers: number; frontDesk: number; kitchen: number }[];
+  elasticity: number;
+  prices: Partial<Record<RoomType, number>>;
 }
