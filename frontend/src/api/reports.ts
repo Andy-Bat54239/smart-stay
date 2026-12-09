@@ -93,9 +93,9 @@ export function useRecipients(enabled: boolean) {
   return useGet<RecipientDto[]>(apiMode && enabled ? '/report-schedules/recipients' : null).data ?? [];
 }
 
-/** Downloads a report file built on the server (audited there). The arrivals report covers `period.to`. */
+/** Downloads a report file built on the server (audited there). The arrivals report covers `period.to`; the forecast starts today. */
 export function exportReport(
-  report: 'performance' | 'revenue' | 'arrivals' | 'custom',
+  report: 'performance' | 'revenue' | 'arrivals' | 'forecast' | 'custom',
   period: Period,
   format: 'pdf' | 'xlsx',
   lang: 'en' | 'fr',

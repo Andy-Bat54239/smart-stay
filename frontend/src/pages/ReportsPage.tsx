@@ -293,12 +293,14 @@ const REPORT_LABEL: Record<ScheduledReport, { en: string; fr: string }> = {
   performance: { en: 'Performance summary', fr: 'Synthèse de performance' },
   revenue: { en: 'Daily revenue', fr: 'Chiffre d’affaires quotidien' },
   arrivals: { en: 'Arrivals & departures', fr: 'Arrivées & départs' },
+  forecast: { en: 'Occupancy forecast', fr: 'Prévision d’occupation' },
 };
 
 /** When it goes out and what it covers (backend reports/Frequency). */
 function cadence(freq: ReportFrequency, report: ScheduledReport, time: string, t: (en: string, fr: string) => string) {
   const at = freq === 'daily' ? t(`Daily ${time}`, `Chaque jour ${time}`) : freq === 'weekly' ? t(`Mondays ${time}`, `Le lundi ${time}`) : t(`1st of the month ${time}`, `Le 1er du mois ${time}`);
   const covers = report === 'arrivals' ? t('that day', 'le jour même')
+    : report === 'forecast' ? (freq === 'daily' ? t('the next 7 nights', 'les 7 nuits suivantes') : freq === 'weekly' ? t('the next 4 weeks', 'les 4 semaines suivantes') : t('the next 90 nights', 'les 90 nuits suivantes'))
     : freq === 'daily' ? t('the day before', 'la veille') : freq === 'weekly' ? t('the previous week', 'la semaine précédente') : t('the previous month', 'le mois précédent');
   return `${at} · ${covers}`;
 }
