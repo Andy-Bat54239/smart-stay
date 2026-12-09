@@ -128,7 +128,7 @@ class ReportDocuments {
 		mix.lengthOfStay().forEach(s -> los.add(Cell.text(s.key()), Cell.integer(s.bookings()), Cell.percent(s.share())));
 		tables.add(los);
 
-		return new ReportDoc(t(lang, "Performance summary", "Synthèse de performance"),
+		return new ReportDoc(ReportKind.PERFORMANCE.title(lang),
 				period(from, to, lang) + " · " + t(lang, "compared with ", "comparé à ") + period(p.from(), p.to(), lang), footnote(k.costRatio(), lang), tables);
 	}
 
@@ -161,7 +161,7 @@ class ReportDocuments {
 		});
 		table.add(Cell.text("Total"), Cell.integer((long) sum[0]), Cell.percent(roomCount == 0 ? 0 : 100.0 * sum[0] / ((long) roomCount * days.size())),
 				Cell.money((long) sum[1]), Cell.money((long) sum[2]), Cell.money((long) (sum[1] + sum[2])));
-		return new ReportDoc(t(lang, "Daily revenue", "Chiffre d’affaires quotidien"), period(from, to, lang), footnote(null, lang), List.of(table.withTotal()));
+		return new ReportDoc(ReportKind.REVENUE.title(lang), period(from, to, lang), footnote(null, lang), List.of(table.withTotal()));
 	}
 
 	// ── Arrivals and departures ─────────────────────────────────────────────
@@ -186,7 +186,7 @@ class ReportDocuments {
 		for (Reservation r : sort(out, names)) {
 			departures.add(row(r, names, numbers, sums, lang));
 		}
-		return new ReportDoc(t(lang, "Arrivals & departures", "Arrivées & départs"), date(day, lang), null, List.of(arrivals, departures));
+		return new ReportDoc(ReportKind.ARRIVALS.title(lang), date(day, lang), null, List.of(arrivals, departures));
 	}
 
 	private static List<Reservation> sort(List<Reservation> list, Map<UUID, String> names) {
@@ -234,7 +234,7 @@ class ReportDocuments {
 			room += (double) r.adr() * r.nights();
 		}
 		table.add(cells("Total", wanted, revenue, nights, bookings, nights == 0 ? 0 : Math.round(room / nights)));
-		return new ReportDoc(t(lang, "Custom report", "Rapport personnalisé"), period(from, to, lang), footnote(null, lang), List.of(table.withTotal()));
+		return new ReportDoc(ReportKind.CUSTOM.title(lang), period(from, to, lang), footnote(null, lang), List.of(table.withTotal()));
 	}
 
 	private static Cell[] cells(String key, List<String> metrics, long revenue, long nights, long bookings, long adr) {
