@@ -115,13 +115,18 @@ export function forecastSeries(days: number, forecast: Forecast | null | undefin
     ? Math.round(Object.entries(first.types).reduce((s, [tp, c]) => s + (f!.prices[tp as RoomType] ?? 0) * (c?.capacity ?? 0), 0) / rooms)
     : 0;
   const pct = (rooms: number, c: ForecastCell) => (c.capacity ? (100 * rooms) / c.capacity : 0);
+  /** The manager's event(s) on that night, by name. */
+  const eventOn = (date: Date, lift: number) => {
+    const names = (f?.events ?? []).filter((e) => e.start <= date && date <= e.end).map((e) => e.name).join(' · ');
+    return { en: names || 'Event', fr: names || 'Événement', lift };
+  };
   const past: SeriesPoint[] = (f?.recent ?? []).map((r) => ({ date: r.date, base: r.predicted, low: r.predicted, high: r.predicted, actual: r.actual }));
   const ahead: SeriesPoint[] = (f?.days ?? []).slice(0, days).map((d) => ({
     date: d.date,
     base: d.total.occupancy,
     low: pct(d.total.low, d.total),
     high: pct(d.total.high, d.total),
-    event: d.holiday ? { en: d.holiday.en, fr: d.holiday.fr } : d.eventPoints ? { en: `Event +${d.eventPoints} pts`, fr: `Événement +${d.eventPoints} pts`, lift: d.eventPoints } : undefined,
+    event: d.holiday ? { en: d.holiday.en, fr: d.holiday.fr } : d.eventPoints ? eventOn(d.date, d.eventPoints) : undefined,
   }));
   const acc = f?.accuracy;
   return {

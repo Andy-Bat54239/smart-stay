@@ -172,7 +172,7 @@ export function ForecastWhatIf() {
       </div>
       <div className="flex flex-wrap gap-2 border-t px-5 py-3">
         <span className="text-[11px] font-semibold text-muted">{t('Demand drivers:', 'Facteurs de demande :')}</span>
-        {raw.filter((d) => d.event && d.date >= today()).map((d) => (
+        {raw.filter((d, i, all) => d.event && d.date >= today() && all.findIndex((x) => x.event?.en === d.event!.en && x.date >= today()) === i).map((d) => (
           <Badge key={`${+d.date}-${d.event!.en}`} tone="ai">★ {t(d.event!.en, d.event!.fr)} · {fmtDate(d.date, lang)}{d.event!.lift ? ` · +${d.event!.lift}` : ''}</Badge>
         ))}
         {!raw.some((d) => d.event && d.date >= today()) && !apiMode && <Badge tone="neutral">{t('Weekends +16 pts', 'Week-ends +16 pts')}</Badge>}
