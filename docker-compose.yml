@@ -22,5 +22,10 @@ services:
       - "1025:1025"   # SMTP
       - "8025:8025"   # web inbox: http://localhost:8025
 
+  ai:
+    build: ./ai       # Python forecasting service (FastAPI), called by the API only
+    ports:
+      - "127.0.0.1:8090:8090"
+
 volumes:
   pgdata:
