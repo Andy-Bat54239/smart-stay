@@ -6,9 +6,10 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import ga.lephilo.smartstay.assistant.StubAssistantClient;
 import ga.lephilo.smartstay.forecasting.StubForecastClient;
 
-/** Real PostgreSQL 18 for integration tests (needs Docker running), and a stub in place of the Python forecasting service. */
+/** Real PostgreSQL 18 for integration tests (needs Docker running), and stubs in place of the Python forecasting and assistant services. */
 @TestConfiguration(proxyBeanMethods = false)
 public class TestcontainersConfiguration {
 
@@ -22,5 +23,11 @@ public class TestcontainersConfiguration {
 	@Primary
 	StubForecastClient forecastClient() {
 		return new StubForecastClient();
+	}
+
+	@Bean
+	@Primary
+	StubAssistantClient assistantClient() {
+		return new StubAssistantClient();
 	}
 }
