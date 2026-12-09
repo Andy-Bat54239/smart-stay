@@ -3,6 +3,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY forecast ./forecast
+COPY assistant ./assistant
 COPY main.py .
 USER nobody
 EXPOSE 8090

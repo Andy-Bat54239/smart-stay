@@ -2,7 +2,17 @@
 
 from __future__ import annotations
 
+import json
+import os
+from typing import Any, AsyncIterator
+
+import anthropic
 from fastapi import FastAPI
+from fastapi.responses import StreamingResponse
+
+from assistant.loop import Settings, run_turn
+from assistant.schemas import TurnRequest
+from assistant.spring import SpringTools
 
 from forecast import model
 from forecast.schemas import (
@@ -17,7 +27,12 @@ from forecast.schemas import (
     WeekOut,
 )
 
-app = FastAPI(title="SmartStay AI", version="0.1.0", description="Occupancy forecasting for Auberge Le Philo")
+app = FastAPI(title="SmartStay AI", version="0.2.0", description="Occupancy forecasting and the Philo assistant for Auberge Le Philo")
+
+# Claude is only reachable with a key; without one the assistant answers "offline" and the rest still works
+claude: Any = anthropic.AsyncAnthropic() if os.getenv("ANTHROPIC_API_KEY") else None
+spring = SpringTools(os.getenv("SMARTSTAY_API_URL", "http://localhost:8088"))
+settings = Settings()
 
 
 @app.get("/health")
@@ -56,3 +71,17 @@ def forecast(req: ForecastRequest) -> ForecastResponse:
         ),
         factors=FactorsOut(weekday=f.factors.weekday, month=f.factors.month, holiday_points=f.factors.holiday_points),
     )
+
+
+@app.get("/assistant/status")
+def assistant_status() -> dict[str, Any]:
+    return {"ready": claude is not None, "model": settings.model, "effort": settings.effort}
+
+
+@app.post("/assistant/turn")
+async def assistant_turn(req: TurnRequest) -> StreamingResponse:
+    async def lines() -> AsyncIterator[str]:
+        async for event in run_turn(req, claude, spring, settings):
+            yield json.dumps(event, ensure_ascii=False) + "\n"
+
+    return StreamingResponse(lines(), media_type="application/x-ndjson")
