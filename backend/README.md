@@ -5,7 +5,7 @@ Spring Boot 4.2 on Java 25 (builds with JDK 25 or newer), PostgreSQL 18, Flyway,
 ## Run
 
 ```bash
-docker compose up -d          # from the repo root: PostgreSQL on 5442, Mailpit on 1025/8025
+docker compose up -d          # from the repo root: PostgreSQL on 5442, Mailpit on 1025/8025, the AI service on 8090
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
@@ -205,10 +205,10 @@ history shows delivered (accepted by the provider) and failed.
 | `GET /api/reports/revenue?from&to&grain=day\|week\|month\|year` | reports view | room and services revenue per day, week (from Monday), month or year |
 | `GET /api/reports/mix?from&to` | reports view | channels (with commission), top 5 nationalities + "Other", length of stay (1, 2, 3, 4, 5–6, 7+), average nights |
 | `GET /api/reports/breakdown?from&to&dim=month\|channel\|type\|nationality` | reports view | the report builder: revenue, nights, bookings, ADR per row |
-| `GET /api/reports/export?report&from&to&format=pdf\|xlsx&lang?` | reports view | a file: `performance`, `revenue` (day by day), `arrivals` (arrivals and departures of `from`), `custom` (+ `dim`, `metrics`); in the user's language by default; audited |
+| `GET /api/reports/export?report&from&to&format=pdf\|xlsx&lang?` | reports view | a file: `performance`, `revenue` (day by day), `arrivals` (arrivals and departures of `from`), `forecast` (the stored forecast for `from`–`to`), `custom` (+ `dim`, `metrics`); in the user's language by default; audited |
 | `GET /api/report-schedules` | reports view | scheduled reports with recipients (`eligible` false: skipped), next and last run |
 | `GET /api/report-schedules/recipients` | reports view | staff a report can go to |
-| `POST /api/report-schedules` | managers and admins | `{name, report: performance\|revenue\|arrivals, frequency: daily\|weekly\|monthly, time: "HH:mm", format, recipients: [userId]}`; audited |
+| `POST /api/report-schedules` | managers and admins | `{name, report: performance\|revenue\|arrivals\|forecast, frequency: daily\|weekly\|monthly, time: "HH:mm", format, recipients: [userId]}`; audited |
 | `PATCH /api/report-schedules/{id}` | managers and admins | any of those fields and `active`; audited |
 | `DELETE /api/report-schedules/{id}` | managers and admins | audited |
 
@@ -226,12 +226,39 @@ Ranges are whole days in hotel time, `from` ≤ `to`, three years at most. Defin
 Files are A4 PDFs in the hotel's colours (OpenPDF) or Excel workbooks with one sheet per table and numbers kept as
 numbers (Apache POI). Scheduled reports go out by email with the file attached, at their time in hotel time: daily
 (covering the day before), on Mondays (the previous Monday–Sunday) or on the 1st (the previous month); the arrivals
-report always covers the day it is sent. Recipients are staff accounts; when it is sent, a report only goes to
+report always covers the day it is sent, and the forecast looks ahead from it (7 nights daily, 28 weekly, 90 monthly). Recipients are staff accounts; when it is sent, a report only goes to
 those still active and allowed to view reports, each in their language. The check runs every minute with the
 other schedules (`MessagingSchedule`); a run is taken by moving `next_run_at` first, so it is never sent twice,
 and a run missed while the server was down is sent once, late, for the period it should have covered. Each run is
 audited as a system action. In the dev profile, `DevHistorySeeder` adds a year of past stays (guests marked "Demo
 history", no contact details) and `DevReportSeeder` three demo schedules.
+
+## Forecasting
+
+The occupancy forecast is computed by the Python service in [`ai/`](../ai/README.md) and stored here. Spring sends
+it the rooms per type, the bookings of the last two years (not cancelled) and the manager's events; Python never
+touches the database.
+
+| Endpoint | Who | Notes |
+|---|---|---|
+| `GET /api/forecast?days=` (1–90, default 90) | forecasting view | the latest forecast: per night the hotel and each type (expected, occupancy, low–high, on the books, capacity), holiday, event points; `asOf`, `stale`, `lastAttemptFailed`; method, history days, MAPE, accuracy, the 8 weekly errors and the last 14 nights; events and holidays; price suggestions with their decisions; risk days; staffing; elasticity and prices |
+| `POST /api/forecast/refresh` | forecasting edit | runs it now; `503 forecast-unavailable` if the service can't be reached |
+| `POST /api/forecast/events` | forecasting edit | `{name, start, end, points 1–40}`, from today within the horizon; audited; refreshes the forecast |
+| `DELETE /api/forecast/events/{id}` | forecasting edit | audited; refreshes the forecast |
+| `POST /api/forecast/recommendations` | forecasting edit | `{date, roomType, change, decision: accepted\|dismissed}` for a suggestion currently offered; audited; **room prices never change** |
+
+- **When it runs** (`ForecastSchedule`, off with `smartstay.forecast.scheduled: false`, as in tests): every night at
+  02:00 hotel time, and every 10 minutes if there is no forecast from today yet (retrying a failure after 30
+  minutes); after an event is added or removed; on Refresh. Runs are kept 90 days (the last good one always).
+- **When the service is down** the failed run is recorded, the last good forecast stays (`stale`, with its time),
+  and managers and admins get one notice per outage, not one per attempt.
+- **Derived here, from the stored nights** (`smartstay.forecast.*`, demo values to confirm with the client):
+  price suggestions for the next 14 nights per room type (≥ 92 % → +15 %, ≥ 82 % → +10 %, ≤ 50 % → −10 %,
+  ≤ 40 % → −15 %, on the type's price; none for a type already sold out); overbooking risk over the next 30
+  nights (a type forecast at 95 % or more with rooms left, or already more than full), posted once per night and
+  type to the front desk, managers and admins; staffing for the next 7 nights (1 housekeeper per 5 rooms, at
+  least 2; front desk 2, 3 above 9 rooms; kitchen 1 per 4 rooms, at least 2); the what-if elasticity (−0.9).
+- Tests replace the service with `StubForecastClient` (`TestcontainersConfiguration`).
 
 ## Test
 
@@ -246,7 +273,7 @@ Tests run against a real PostgreSQL 18 started by Testcontainers, so Docker must
 
 - Schema changes are Flyway migrations in `src/main/resources/db/migration` (`V<n>__<name>.sql`); Hibernate only validates (`ddl-auto: validate`).
 - Errors are RFC 9457 problems with a stable `code` property (`ApiException`, `ApiExceptionHandler`); the frontend maps `code` to EN/FR text.
-- Code is organised by module under `ga.lephilo.smartstay` (`common`, `meta`, `auth`, `access`, `audit`, `messaging`, `events`, `notifications`, `guests`, then `rooms`, `reservations`, `billing`, `payments`).
+- Code is organised by module under `ga.lephilo.smartstay` (`common`, `meta`, `auth`, `access`, `audit`, `messaging`, `events`, `notifications`, `guests`, then `rooms`, `reservations`, `billing`, `payments`, `housekeeping`, `automations`, `broadcasts`, `reports`, `forecasting`).
 - A change other pages show calls `Live.changed(...)` (and `NoticeService.post(...)` if someone should be told) inside its transaction.
 - Enums implement `WireEnum`: JSON and query parameters use the frontend's lower-case values (`checked-in`, `guest-data`); the database stores the enum name.
 - Record changes in the audit log with `AuditService.record(...)` inside the same transaction as the change. Methods that must save a failed attempt (wrong password, wrong code) use `@Transactional(noRollbackFor = ApiException.class)`.
