@@ -82,7 +82,7 @@ class AssistantStore {
 
 	void escalate(UUID id, String reason) {
 		jdbc.sql("""
-				UPDATE assistant_conversation SET status = 'WAITING', assigned_to = NULL, escalation_reason = :reason,
+				UPDATE assistant_conversation SET status = 'WAITING', assigned_to = NULL, escalation_reason = :reason, topic = coalesce(topic, 'escalation'),
 				escalated_at = now(), updated_at = now() WHERE id = :id""")
 			.param("id", id).param("reason", reason).update();
 	}

@@ -121,7 +121,9 @@ export function MessageCards({ msg, onBook }: { msg: ChatMsg; onBook: () => void
 export function ChatError({ msg }: { msg: ChatMsg }) {
   const { t } = useLanguage();
   const { askForPerson } = useAI();
+  const { session } = useSession();
   if (!msg.error) return null;
+  const canEscalate = !session || session.role === 'guest';
   const text = msg.error === 'request' ? msg.text : t(codeText(msg.error).en, codeText(msg.error).fr);
   return (
     <div className="rounded-2xl rounded-tl-md border border-warn/30 bg-warn-soft px-3.5 py-2.5 text-[13px] text-foreground">
@@ -130,9 +132,11 @@ export function ChatError({ msg }: { msg: ChatMsg }) {
         {text}
       </p>
       <div className="mt-2 flex flex-wrap gap-1.5">
-        <button onClick={askForPerson} className="inline-flex items-center gap-1 rounded-full border bg-surface px-2.5 py-1 text-[11px] font-semibold text-foreground">
-          <UserRound className="size-3" /> {t('Talk to a person', 'Parler à une personne')}
-        </button>
+        {canEscalate && (
+          <button onClick={askForPerson} className="inline-flex items-center gap-1 rounded-full border bg-surface px-2.5 py-1 text-[11px] font-semibold text-foreground">
+            <UserRound className="size-3" /> {t('Talk to a person', 'Parler à une personne')}
+          </button>
+        )}
         <a href="tel:+24107410608" className="inline-flex items-center gap-1 rounded-full border bg-surface px-2.5 py-1 text-[11px] font-semibold text-foreground">
           <PhoneCall className="size-3" /> +241 074 10 60 80
         </a>

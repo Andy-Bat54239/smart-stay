@@ -214,6 +214,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
     const update = (fn: (x: ChatMsg) => ChatMsg) =>
       setMessages((m) => (m.some((x) => x.id === id) ? m.map((x) => (x.id === id ? fn(x) : x)) : [...m, fn({ id, from: 'ai', text: '', streaming: true })]));
     let status: ChatStatus | null = null;
+    let failed = false;
     try {
       const ref = await ensureChat();
       await sendChat(ref.id, ref.key, q, lang, (e) => {
@@ -246,12 +247,14 @@ export function AIProvider({ children }: { children: ReactNode }) {
             update((x) => ({ ...x, serverId: e.messageId, streaming: false }));
             break;
           case 'error':
+            failed = true;
             if (e.code === 'assistant-offline' || e.code === 'assistant-failed') update((x) => ({ ...x, text: '', streaming: false, error: e.code }));
             else toast.error(t(codeText(e.code).en, codeText(e.code).fr));
             break;
         }
       });
     } catch (err) {
+      failed = true;
       const m = errorText(err);
       update((x) => ({ ...x, text: t(m.en, m.fr), streaming: false, error: 'request', tools: undefined, cards: undefined }));
     } finally {
@@ -259,8 +262,8 @@ export function AIProvider({ children }: { children: ReactNode }) {
       sending.current = false;
       setMessages((m) => m.map((x) => (x.id === id && x.streaming ? { ...x, streaming: false } : x)));
       if (status && status !== 'ai') setChat((c) => (c ? { ...c, status: status as ChatStatus } : c));
-      // the stored transcript has the proposals' state and any event lines
-      void refresh();
+      // the stored transcript has the proposals' state and any event lines (a failed reply isn't stored: keep it shown)
+      if (!failed) void refresh();
     }
   }, [ensureChat, lang, refresh, t]);
 
