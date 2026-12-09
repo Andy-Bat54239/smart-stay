@@ -33,7 +33,7 @@ public class SecurityConfig {
 	SecurityFilterChain api(HttpSecurity http, JsonMapper json, SecurityContextRepository contexts) throws Exception {
 		http
 			.securityContext(c -> c.securityContextRepository(contexts))
-			.csrf(csrf -> csrf.spa().ignoringRequestMatchers("/api/payments/callback/**"))
+			.csrf(csrf -> csrf.spa().ignoringRequestMatchers("/api/payments/callback/**", "/internal/assistant/tools/**"))
 			.formLogin(AbstractHttpConfigurer::disable)
 			.httpBasic(AbstractHttpConfigurer::disable)
 			.logout(AbstractHttpConfigurer::disable)
@@ -46,6 +46,11 @@ public class SecurityConfig {
 						"/api/auth/register", "/api/auth/register/verify", "/api/auth/activate").permitAll()
 				.requestMatchers(HttpMethod.GET, "/api/availability", "/api/add-ons", "/api/quote").permitAll()
 				.requestMatchers(HttpMethod.POST, "/api/payments/callback/*").permitAll()
+				// the assistant: visitors chat without signing in (the service checks who owns a conversation);
+				// the Python service runs tools with a per-turn token
+				.requestMatchers(HttpMethod.POST, "/api/assistant/conversations", "/api/assistant/conversations/*/messages",
+						"/api/assistant/conversations/*/escalate", "/api/assistant/messages/*/rating", "/internal/assistant/tools/*").permitAll()
+				.requestMatchers(HttpMethod.GET, "/api/assistant/conversations/*").permitAll()
 				.requestMatchers("/api/meta", "/actuator/health", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
 				.anyRequest().authenticated())
 			.exceptionHandling(ex -> ex
