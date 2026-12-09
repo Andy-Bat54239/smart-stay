@@ -48,6 +48,9 @@ smartstay:
     directions-en: Ozouri, 37 km from Port-Gentil. Our shuttle leaves from CECADO Matanda.
     directions-fr: Ozouri, à 37 km de Port-Gentil. Notre navette part devant le CECADO Matanda.
     deposit-rate: 0.30         # the booking wizard's 30 % deposit
+  reports:                     # demo assumptions, to confirm with the client
+    cost-ratio: 0.58           # operating costs as a share of revenue (GOPPAR)
+    ota-commission: 0.15       # commission the OTAs take on their bookings
   automations:
     enabled: true              # reminders every 15 min (07:00–21:00 hotel time) and scheduled broadcasts
   session:
