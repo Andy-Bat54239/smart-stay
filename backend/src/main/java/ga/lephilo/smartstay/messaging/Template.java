@@ -67,6 +67,14 @@ public enum Template {
 					+ "Pay by Airtel Money, Moov Money or at the reception: {phone}.",
 			"Bonjour {name}, votre réservation {ref} ({checkIn}) attend son acompte de {deposit}. "
 					+ "Payez par Airtel Money, Moov Money ou à la réception : {phone}."),
+	/** A scheduled report, sent to staff with the file attached. */
+	REPORT(
+			"{report} · {period}",
+			"{report} · {period}",
+			"Hello {name},\n\nHere is the report “{schedule}” for {period}: {report}, attached ({file}).\n\n"
+					+ "Sent automatically by SmartStay. A manager can change or stop it on the Reports page.\n\nSmartStay · Auberge Le Philo",
+			"Bonjour {name},\n\nVoici le rapport « {schedule} » pour la période {period} : {report}, en pièce jointe ({file}).\n\n"
+					+ "Envoyé automatiquement par SmartStay. Un responsable peut le modifier ou l'arrêter depuis la page Rapports.\n\nSmartStay · Auberge Le Philo"),
 	/** A broadcast: the staff write one text, sent as it is whatever the guest's language. */
 	BROADCAST(
 			"{title}",
