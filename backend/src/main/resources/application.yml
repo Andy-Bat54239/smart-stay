@@ -41,8 +41,6 @@ springdoc:
 smartstay:
   version: '@project.version@'
   timezone: Africa/Libreville  # "today" for arrivals, check-ins and past-date checks
-  pricing:
-    tax-rate: 0.10             # from the prototype's invoices; to confirm with the client
   hotel:                       # used in guest messages; from the prototype, to confirm with the client
     phone: +241 074 10 60 80
     directions-en: Ozouri, 37 km from Port-Gentil. Our shuttle leaves from CECADO Matanda.

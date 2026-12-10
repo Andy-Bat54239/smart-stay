@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.UUID;
 
 import ga.lephilo.smartstay.rooms.RoomType;
+import ga.lephilo.smartstay.pricing.Taxes;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
@@ -47,6 +48,11 @@ public class Reservation {
 	@Column(nullable = false)
 	private BookingChannel channel;
 	private long nightlyRate;
+	/** The tax rates in force when the booking was made, in basis points (see {@link Taxes}). */
+	@Column(nullable = false, updatable = false)
+	private int vatBp = Taxes.Rates.LEGACY.vatBp();
+	@Column(nullable = false, updatable = false)
+	private int serviceBp = Taxes.Rates.LEGACY.serviceBp();
 	private String note;
 	@Column(nullable = false, updatable = false)
 	private Instant createdAt = Instant.now();
@@ -69,6 +75,16 @@ public class Reservation {
 		this.nightlyRate = nightlyRate;
 		this.note = note;
 		this.status = ResStatus.PENDING;
+	}
+
+	public Taxes.Rates getTaxRates() {
+		return new Taxes.Rates(vatBp, serviceBp);
+	}
+
+	/** Set once, when the booking is created. */
+	public void setTaxRates(Taxes.Rates rates) {
+		this.vatBp = rates.vatBp();
+		this.serviceBp = rates.serviceBp();
 	}
 
 	public int nights() {

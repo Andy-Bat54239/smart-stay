@@ -128,7 +128,7 @@ class AssistantTools {
 					"fitsParty", s.adults() <= t.capacity()));
 		}
 		return map("checkIn", s.in(), "checkOut", s.out(), "nights", s.nights(), "adults", s.adults(), "types", types,
-				"note", "Prices are per room per night before the 10% tax; use quote for a total.");
+				"note", "Prices are per room per night before tax; use quote for a total.");
 	}
 
 	private Map<String, Object> quote(Map<String, Object> a) {
@@ -160,7 +160,7 @@ class AssistantTools {
 		List<Map<String, Object>> extras = addOns.findAll().stream().filter(AddOn::isActive)
 			.map(x -> map("id", x.getId(), "en", x.getEn(), "fr", x.getFr(), "price", x.getPrice(), "per", x.getPer()))
 			.toList();
-		return map("roomTypes", types.values(), "addOns", extras, "taxRate", pricing.taxRate(), "depositRate", hotel.depositRate(),
+		return map("roomTypes", types.values(), "addOns", extras, "taxRate", pricing.rates().total(), "depositRate", hotel.depositRate(),
 				"note", "Packages are described in the hotel facts.");
 	}
 

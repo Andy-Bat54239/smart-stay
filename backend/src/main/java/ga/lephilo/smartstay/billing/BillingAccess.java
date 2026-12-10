@@ -46,6 +46,7 @@ public class BillingAccess {
 	}
 
 	/** Refunds: finance, manager and admin only, whatever the matrix says about billing. */
+	/** Refunds, tax lines and promo codes: finance, managers and admins. */
 	public static boolean mayRefund(Role role) {
 		return role == Role.FINANCE || role == Role.MANAGER || role == Role.ADMIN;
 	}

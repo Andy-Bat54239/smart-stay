@@ -38,6 +38,7 @@ import ga.lephilo.smartstay.guests.Guest;
 import ga.lephilo.smartstay.guests.GuestRepository;
 import ga.lephilo.smartstay.pricing.AddOn;
 import ga.lephilo.smartstay.pricing.AddOnRepository;
+import ga.lephilo.smartstay.pricing.Taxes;
 import ga.lephilo.smartstay.reservations.ReservationDtos.NewReservation;
 import ga.lephilo.smartstay.reservations.ReservationDtos.ReservationDto;
 import ga.lephilo.smartstay.rooms.Room;
@@ -77,10 +78,13 @@ public class ReservationService {
 	private final NoticeService notices;
 	private final ApplicationEventPublisher events;
 
+	private final Taxes taxes;
+
 	public ReservationService(ReservationRepository reservations, RoomRepository rooms, GuestRepository guests, AddOnRepository addOns,
 			AvailabilityService availability, ActivityService activity, AuditService audit, HotelClock clock,
 			ReservationAccess access, FolioService folios, AutomationService automations, Live live, NoticeService notices,
-			ApplicationEventPublisher events) {
+			ApplicationEventPublisher events, Taxes taxes) {
+		this.taxes = taxes;
 		this.events = events;
 		this.live = live;
 		this.notices = notices;
@@ -165,6 +169,7 @@ public class ReservationService {
 		BookingChannel channel = !staff ? BookingChannel.DIRECT : n.channel() == null ? BookingChannel.WALK_IN : n.channel();
 		Reservation r = new Reservation("LP-" + reservations.nextRef(), guest.getId(), room == null ? n.roomType() : room.getType(),
 				n.checkIn(), n.checkOut(), n.adults(), channel, rate, blank(n.note()));
+		r.setTaxRates(taxes.current());
 		for (String id : n.addOns() == null ? List.<String>of() : n.addOns().stream().distinct().toList()) {
 			AddOn a = addOns.findById(id).filter(AddOn::isActive)
 					.orElseThrow(() -> ApiException.badRequest("unknown-add-on", "Unknown add-on: " + id));

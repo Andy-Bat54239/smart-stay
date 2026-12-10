@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -38,7 +39,10 @@ public class BillingController {
 	private final BillingService billing;
 	private final MobileMoneyService mobileMoney;
 
-	public BillingController(BillingService billing, MobileMoneyService mobileMoney) {
+	private final PriceSettings settings;
+
+	public BillingController(BillingService billing, MobileMoneyService mobileMoney, PriceSettings settings) {
+		this.settings = settings;
 		this.billing = billing;
 		this.mobileMoney = mobileMoney;
 	}
@@ -93,6 +97,18 @@ public class BillingController {
 	@RequiresPermission(module = Module.BILLING)
 	public Reconciliation reconciliation(@RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to) {
 		return billing.reconciliation(from, to, mobileMoney.pendingCount());
+	}
+
+	@GetMapping("/api/tax-lines")
+	@RequiresPermission(module = Module.BILLING)
+	public List<PriceSettings.TaxLineDto> taxLines() {
+		return settings.taxLines();
+	}
+
+	@PutMapping("/api/tax-lines/{code}")
+	@RequiresPermission(module = Module.BILLING, level = Perm.EDIT)
+	public PriceSettings.TaxLineDto updateTax(@PathVariable String code, @RequestBody PriceSettings.TaxUpdate body) {
+		return settings.updateTax(code, body);
 	}
 
 	@GetMapping("/api/promo-codes")

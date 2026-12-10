@@ -24,7 +24,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import ga.lephilo.smartstay.pricing.PricingService;
+import ga.lephilo.smartstay.pricing.Taxes;
 import ga.lephilo.smartstay.common.HotelClock;
 
 /**
@@ -70,12 +70,10 @@ public class DevHistorySeeder implements ApplicationRunner {
 
 	private final JdbcTemplate jdbc;
 	private final HotelClock clock;
-	private final PricingService pricing;
 
-	public DevHistorySeeder(JdbcTemplate jdbc, HotelClock clock, PricingService pricing) {
+	public DevHistorySeeder(JdbcTemplate jdbc, HotelClock clock) {
 		this.jdbc = jdbc;
 		this.clock = clock;
-		this.pricing = pricing;
 	}
 
 	@Override
@@ -106,7 +104,7 @@ public class DevHistorySeeder implements ApplicationRunner {
 		List<Object[]> addOnRows = new ArrayList<>();
 		List<Object[]> chargeRows = new ArrayList<>();
 		List<Object[]> payRows = new ArrayList<>();
-		double tax = pricing.taxRate();
+		Taxes.Rates rates = Taxes.Rates.LEGACY; // history rows get the column default (10 % VAT)
 
 		for (RoomRow room : rooms) {
 			LocalDate day = start;
@@ -151,7 +149,7 @@ public class DevHistorySeeder implements ApplicationRunner {
 					chargeRows.add(new Object[] { UUID.randomUUID(), id, ts(day, LocalTime.of(14, 30), zone), "Promo PHILO10", "Promo PHILO10", amount, "DISCOUNT" });
 					subtotal += amount;
 				}
-				long total = subtotal + Math.round(subtotal * tax);
+				long total = subtotal + Taxes.total(subtotal, rates);
 				long deposit = channel.equals("WALK_IN") || rnd.nextBoolean() ? 0 : Math.round(total * 0.3);
 				if (deposit > 0) {
 					payRows.add(payment(id, ts(day.minusDays(lead), LocalTime.of(11, 0), zone), METHODS[rnd.nextInt(METHODS.length)], deposit, "DEPOSIT"));

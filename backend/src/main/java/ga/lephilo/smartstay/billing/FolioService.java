@@ -15,7 +15,8 @@ import ga.lephilo.smartstay.billing.BillingDtos.FolioLine;
 import ga.lephilo.smartstay.billing.BillingDtos.PaymentDto;
 import ga.lephilo.smartstay.pricing.AddOn;
 import ga.lephilo.smartstay.pricing.AddOnRepository;
-import ga.lephilo.smartstay.pricing.PricingService;
+import ga.lephilo.smartstay.pricing.Taxes;
+import ga.lephilo.smartstay.pricing.Taxes.TaxAmount;
 import ga.lephilo.smartstay.reservations.BookedAddOn;
 import ga.lephilo.smartstay.reservations.Reservation;
 import ga.lephilo.smartstay.rooms.Room;
@@ -23,7 +24,7 @@ import ga.lephilo.smartstay.rooms.RoomRepository;
 
 /**
  * The guest bill, same maths as {@code folio()} in frontend/src/data/store.tsx: room × nights, add-ons
- * and extra charges (discounts negative) make the subtotal; tax is added on top; payments (refunds
+ * and extra charges (discounts negative) make the subtotal; the booking's tax lines are added on top; payments (refunds
  * negative) are taken off to give the balance. The room line uses the rate kept on the booking.
  */
 @Service
@@ -37,15 +38,15 @@ public class FolioService {
 	private final PaymentRepository payments;
 	private final AddOnRepository addOns;
 	private final RoomRepository rooms;
-	private final PricingService pricing;
+	private final Taxes taxes;
 
 	public FolioService(ChargeRepository charges, PaymentRepository payments, AddOnRepository addOns, RoomRepository rooms,
-			PricingService pricing) {
+			Taxes taxes) {
 		this.charges = charges;
 		this.payments = payments;
 		this.addOns = addOns;
 		this.rooms = rooms;
-		this.pricing = pricing;
+		this.taxes = taxes;
 	}
 
 	@Transactional(readOnly = true)
@@ -69,14 +70,15 @@ public class FolioService {
 			lines.add(new FolioLine(c.getEn(), c.getFr(), 1, c.getAmount(), c.getAmount(), c.getKind().wire(), c.getAt()));
 		}
 		long subtotal = lines.stream().mapToLong(FolioLine::amount).sum();
-		long tax = tax(subtotal);
+		List<TaxAmount> taxLines = taxes.apply(subtotal, r.getTaxRates());
+		long tax = taxLines.stream().mapToLong(TaxAmount::amount).sum();
 		long total = subtotal + tax;
 		List<PaymentDto> pays = payments.findByReservationIdOrderByAt(r.getId()).stream()
 				.map(p -> PaymentDto.of(p, r.getRef(), guestName)).toList();
 		long paid = pays.stream().mapToLong(PaymentDto::amount).sum();
 		long balance = total - paid;
-		return new FolioDto(r.getId(), r.getRef(), "FAC-" + r.getRef().substring(3), guestName, r.getStatus(), lines, subtotal, pricing.taxRate(),
-				tax, total, pays, paid, balance, status(paid, balance));
+		return new FolioDto(r.getId(), r.getRef(), "FAC-" + r.getRef().substring(3), guestName, r.getStatus(), lines, subtotal,
+				r.getTaxRates().total(), taxLines, tax, total, pays, paid, balance, status(paid, balance));
 	}
 
 	/** Folio totals for many reservations in three queries. */
@@ -88,7 +90,7 @@ public class FolioService {
 		Map<UUID, Summary> out = new HashMap<>();
 		for (Reservation r : list) {
 			long subtotal = stay(r) + extra.getOrDefault(r.getId(), 0L);
-			long tax = tax(subtotal);
+			long tax = Taxes.total(subtotal, r.getTaxRates());
 			long p = paid.getOrDefault(r.getId(), 0L);
 			out.put(r.getId(), new Summary(subtotal, tax, subtotal + tax, p, subtotal + tax - p));
 		}
@@ -103,10 +105,6 @@ public class FolioService {
 	public static long stay(Reservation r) {
 		int n = r.nights();
 		return r.getNightlyRate() * n + r.getAddOns().stream().mapToLong(a -> a.getUnitPrice() * a.getPer().quantity(r.getAdults(), n)).sum();
-	}
-
-	private long tax(long subtotal) {
-		return Math.round(subtotal * pricing.taxRate());
 	}
 
 	/** paid, partial or unpaid, as on the frontend's invoice. */
