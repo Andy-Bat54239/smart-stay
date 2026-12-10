@@ -46,14 +46,15 @@ export function Kpi({
   const min = spark ? Math.min(...spark) : 0;
   const pts = spark?.map((v, i) => `${(i / (spark.length - 1)) * 100},${28 - ((v - min) / (max - min || 1)) * 24}`).join(' ');
   return (
-    <Card className="relative overflow-hidden p-5">
+    <Card lift className="relative overflow-hidden p-5">
+      <span className="rail-gold absolute inset-y-4 left-0 w-[3px] rounded-r-full" aria-hidden />
       <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold text-muted">{label}</span>
+        <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">{label}</span>
         <span className="grid size-8 place-items-center rounded-lg bg-accent-soft text-ink [&_svg]:size-4">{icon}</span>
       </div>
       <div className="mt-3 flex items-end justify-between gap-2">
         <div>
-          <p className="text-[28px] font-bold leading-none text-foreground tabular">
+          <p className="font-display text-[34px] font-semibold leading-none tracking-tight text-foreground tabular">
             <CountUp value={value} format={format} />
           </p>
           <div className="mt-2 flex items-center gap-1.5 text-[11px]">
