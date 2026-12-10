@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -115,5 +116,18 @@ public class BillingController {
 	@RequiresPermission(module = Module.BILLING)
 	public List<PromoDto> promoCodes() {
 		return billing.promoCodes();
+	}
+
+	@PostMapping("/api/promo-codes")
+	@ResponseStatus(HttpStatus.CREATED)
+	@RequiresPermission(module = Module.BILLING, level = Perm.EDIT)
+	public PromoDto addPromo(@RequestBody BillingDtos.PromoInput body) {
+		return settings.addPromo(body);
+	}
+
+	@PatchMapping("/api/promo-codes/{code}")
+	@RequiresPermission(module = Module.BILLING, level = Perm.EDIT)
+	public PromoDto updatePromo(@PathVariable String code, @RequestBody BillingDtos.PromoInput body) {
+		return settings.updatePromo(code, body);
 	}
 }

@@ -3,6 +3,7 @@ package ga.lephilo.smartstay.billing;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import java.time.LocalDate;
@@ -108,5 +109,41 @@ class PriceSettingsTest extends ApiTestSupport {
 		assertThat(setTax(manager, "NOPE", "{\"rate\":0.1,\"active\":true}").getResponse().getStatus()).isEqualTo(404);
 		MvcResult list = mvc.perform(get("/api/tax-lines").cookie(desk)).andReturn();
 		assertThat((List<String>) read(list, "$[*].code")).containsExactly("VAT", "SERVICE");
+	}
+
+	private MvcResult promo(Cookie who, String method, String path, String json) throws Exception {
+		var req = "POST".equals(method) ? postJson("/api/promo-codes" + path, json) : patch("/api/promo-codes" + path).with(csrf())
+				.contentType(MediaType.APPLICATION_JSON).content(json);
+		return mvc.perform(req.cookie(who)).andReturn();
+	}
+
+	@Test
+	void managersAddAndTurnOffPromoCodes() throws Exception {
+		String code = "NOEL" + (System.nanoTime() % 10000);
+		MvcResult added = promo(manager, "POST", "", "{\"code\":\"%s\",\"pct\":12,\"en\":\"Christmas\",\"fr\":\"Noël\"}".formatted(code.toLowerCase()));
+		assertThat(added.getResponse().getStatus()).isEqualTo(201);
+		assertThat((String) read(added, "$.code")).isEqualTo(code);
+		assertThat((String) read(promo(manager, "POST", "", "{\"code\":\"%s\",\"pct\":5,\"en\":\"Again\"}".formatted(code)), "$.code"))
+				.isEqualTo("promo-exists");
+		assertThat((String) read(promo(manager, "POST", "", "{\"code\":\"A!\",\"pct\":5,\"en\":\"Bad\"}"), "$.code")).isEqualTo("invalid-promo");
+		assertThat((String) read(promo(manager, "POST", "", "{\"code\":\"BIGONE\",\"pct\":80,\"en\":\"Too much\"}"), "$.code")).isEqualTo("invalid-promo");
+		assertThat((String) read(promo(desk, "POST", "", "{\"code\":\"DESK10\",\"pct\":10,\"en\":\"Desk\"}"), "$.code"))
+				.isEqualTo("billing-settings-not-allowed");
+
+		// the reception applies it, then the manager turns it off: the discount given stays, new ones are refused
+		String res = book(330);
+		MvcResult d = mvc.perform(postJson("/api/reservations/" + res + "/discounts", "{\"code\":\"%s\"}".formatted(code)).cookie(desk)).andReturn();
+		assertThat(d.getResponse().getStatus()).isEqualTo(201);
+		long given = num(d, "$.amount");
+		assertThat(promo(manager, "PATCH", "/" + code, "{\"pct\":20,\"en\":\"Christmas\",\"fr\":\"Noël\",\"active\":false}").getResponse().getStatus())
+				.isEqualTo(200);
+		assertThat((String) read(mvc.perform(postJson("/api/reservations/" + res + "/discounts", "{\"code\":\"%s\"}".formatted(code)).cookie(desk))
+				.andReturn(), "$.code")).isEqualTo("unknown-promo-code");
+		assertThat(num(folio(res), "$.lines[1].amount")).isEqualTo(given);
+
+		assertThat((List<String>) read(mvc.perform(get("/api/promo-codes").cookie(desk)).andReturn(), "$[*].code")).doesNotContain(code);
+		assertThat((List<String>) read(mvc.perform(get("/api/promo-codes").cookie(manager)).andReturn(), "$[*].code")).contains(code);
+		assertThat(audit.findAll()).anyMatch(e -> "billing.promo.add".equals(e.getAction()) && code.equals(e.getTarget()))
+				.anyMatch(e -> "billing.promo.update".equals(e.getAction()) && e.getEn().contains("12 % → 20 % (off)"));
 	}
 }

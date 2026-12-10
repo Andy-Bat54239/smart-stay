@@ -313,9 +313,12 @@ public class BillingService {
 	}
 
 	@Transactional(readOnly = true)
+	/** The codes staff can apply; those who manage them also see the ones turned off. */
 	public List<PromoDto> promoCodes() {
-		access.requireStaff(CurrentUser.require(), Perm.VIEW);
-		return promos.findByActiveTrueOrderByCode().stream().map(p -> new PromoDto(p.getCode(), p.getPct(), p.getEn(), p.getFr())).toList();
+		SessionUser me = CurrentUser.require();
+		access.requireStaff(me, Perm.VIEW);
+		return (BillingAccess.mayRefund(me.role()) ? promos.findAllByOrderByCode() : promos.findByActiveTrueOrderByCode()).stream()
+				.map(PromoDto::of).toList();
 	}
 
 	// ── Helpers ──────────────────────────────────────────────────────────────

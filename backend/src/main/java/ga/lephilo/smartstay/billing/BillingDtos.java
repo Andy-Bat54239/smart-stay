@@ -78,7 +78,15 @@ public final class BillingDtos {
 			@Size(max = 300) String reason) {
 	}
 
-	public record PromoDto(String code, int pct, String en, String fr) {
+	public record PromoDto(String code, int pct, String en, String fr, boolean active) {
+
+		static PromoDto of(PromoCode p) {
+			return new PromoDto(p.getCode(), p.getPct(), p.getEn(), p.getFr(), p.isActive());
+		}
+	}
+
+	/** A promo code: {@code code} 3–20 letters or digits (stored in capitals), 1–50 % off; {@code fr} defaults to {@code en}. */
+	public record PromoInput(String code, Integer pct, String en, String fr, Boolean active) {
 	}
 
 	public record MethodTotal(PayMethod method, long count, long total) {
