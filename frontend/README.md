@@ -74,7 +74,8 @@ In API mode:
   codes (`components/billing/BillingSettings.tsx`). Folios and quotes use each booking's own tax rates
   (`taxLines`, `ratesOf` in `store.tsx`); the booking wizard gets the current ones from `/api/quote`. Guests get
   goodwill points with a reason and a points history (`components/LoyaltyHistory.tsx`); the guest dashboard
-  shows their history and their invoices to download.
+  shows their history and their invoices to download. Roles that see billing but not reservations (finance) load the
+  bookings from `/api/billing/folios`.
 
 ## Stack
 

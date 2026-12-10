@@ -283,7 +283,7 @@ export function BookingWizard() {
                                 <BedDouble className="size-4 text-muted" />
                                 <span>
                                   <span className="font-bold text-foreground">{s.room.number}</span>
-                                  <span className="text-muted"> · {t(s.room.view!.en, s.room.view!.fr)} · {t('floor', 'niv.')} {s.room.floor}</span>
+                                  <span className="text-muted">{s.room.view && ` · ${t(s.room.view.en, s.room.view.fr)}`} · {t('floor', 'niv.')} {s.room.floor}</span>
                                 </span>
                                 <Badge tone={i === 0 ? 'ai' : 'neutral'}>{s.score}%</Badge>
                               </button>

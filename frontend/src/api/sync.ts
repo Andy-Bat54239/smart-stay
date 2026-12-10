@@ -33,7 +33,8 @@ export async function loadCore(session: Session): Promise<StoreData> {
     maybe<RoomDto[]>(can('rooms'), '/rooms'),
     maybe<GuestDto[]>(staff && can('guests'), '/guests'),
     maybe<GuestDto>(!staff, '/me/guest'),
-    maybe<ReservationDto[]>(can('reservations') || !staff, '/reservations'),
+    // Finance sees billing but not reservations: the folio list has the same bookings, without their notes.
+    can('reservations') || !staff ? maybe<ReservationDto[]>(true, '/reservations') : maybe<ReservationDto[]>(can('billing'), '/billing/folios'),
     maybe<ChargeDto[]>(staff && can('billing'), '/charges'),
     maybe<PaymentDto[]>(staff && can('billing'), '/payments'),
     maybe<StaffDto[]>(can('security'), '/staff'),
