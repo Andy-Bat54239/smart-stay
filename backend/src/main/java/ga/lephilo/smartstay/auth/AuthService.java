@@ -25,6 +25,7 @@ import ga.lephilo.smartstay.auth.AuthDtos.RegisterRequest;
 import ga.lephilo.smartstay.common.ApiException;
 import ga.lephilo.smartstay.guests.Guest;
 import ga.lephilo.smartstay.guests.GuestRepository;
+import ga.lephilo.smartstay.loyalty.LoyaltyService;
 import ga.lephilo.smartstay.messaging.Channel;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -40,7 +41,7 @@ import jakarta.servlet.http.HttpServletResponse;
 public class AuthService {
 
 	/** Loyalty points given to a guest who signs up. */
-	static final int WELCOME_POINTS = 100;
+	static final int WELCOME_POINTS = LoyaltyService.WELCOME_POINTS;
 
 	private final AppUserRepository users;
 	private final GuestRepository guests;
@@ -54,9 +55,12 @@ public class AuthService {
 	/** Hash compared when the email is unknown, so both cases take the same time. */
 	private final String dummyHash;
 
+	private final LoyaltyService loyalty;
+
 	public AuthService(AppUserRepository users, GuestRepository guests, PasswordEncoder encoder, OtpService otp,
 			OtpChallengeRepository challenges, AuditService audit, PermissionService permissions, SessionManager sessions,
-			NoticeService notices) {
+			NoticeService notices, LoyaltyService loyalty) {
+		this.loyalty = loyalty;
 		this.notices = notices;
 		this.users = users;
 		this.guests = guests;
@@ -172,7 +176,7 @@ public class AuthService {
 		AppUser user = users.findById(c.getUserId()).orElseThrow();
 		if (user.getStatus() == UserStatus.PENDING) {
 			user.setStatus(UserStatus.ACTIVE);
-			guests.findById(user.getGuestId()).ifPresent(g -> g.setLoyalty(g.getLoyalty() + WELCOME_POINTS));
+			guests.findById(user.getGuestId()).ifPresent(loyalty::welcome);
 			audit.recordAs(user.toSessionUser(), AuditCat.GUEST_DATA, "guest.register", user.getGuestId().toString(),
 					new Text("Guest signed up: " + user.getName() + " (verified by " + c.getChannel().wire() + ")",
 							"Inscription client : " + user.getName() + " (vérifiée par " + c.getChannel().wire() + ")"), null);

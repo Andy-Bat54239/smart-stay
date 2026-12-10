@@ -39,6 +39,7 @@ import ga.lephilo.smartstay.guests.GuestRepository;
 import ga.lephilo.smartstay.pricing.AddOn;
 import ga.lephilo.smartstay.pricing.AddOnRepository;
 import ga.lephilo.smartstay.pricing.Taxes;
+import ga.lephilo.smartstay.loyalty.LoyaltyService;
 import ga.lephilo.smartstay.reservations.ReservationDtos.NewReservation;
 import ga.lephilo.smartstay.reservations.ReservationDtos.ReservationDto;
 import ga.lephilo.smartstay.rooms.Room;
@@ -79,11 +80,13 @@ public class ReservationService {
 	private final ApplicationEventPublisher events;
 
 	private final Taxes taxes;
+	private final LoyaltyService loyalty;
 
 	public ReservationService(ReservationRepository reservations, RoomRepository rooms, GuestRepository guests, AddOnRepository addOns,
 			AvailabilityService availability, ActivityService activity, AuditService audit, HotelClock clock,
 			ReservationAccess access, FolioService folios, AutomationService automations, Live live, NoticeService notices,
-			ApplicationEventPublisher events, Taxes taxes) {
+			ApplicationEventPublisher events, Taxes taxes, LoyaltyService loyalty) {
+		this.loyalty = loyalty;
 		this.taxes = taxes;
 		this.events = events;
 		this.live = live;
@@ -326,7 +329,11 @@ public class ReservationService {
 							"Room " + room.getNumber() + " to clean: " + name + " checked out",
 							"Chambre " + room.getNumber() + " à nettoyer : " + name + " est parti(e)");
 				}
-				guests.findById(r.getGuestId()).ifPresent(g -> g.setStays(g.getStays() + 1));
+				Reservation stay = r;
+				guests.findById(r.getGuestId()).ifPresent(g -> {
+					g.setStays(g.getStays() + 1);
+					loyalty.earnStay(g, stay.getId(), folios.summary(stay).subtotal());
+				});
 				activity.log(ActivityKind.CHECKOUT, name + " checked out", name + " est parti(e)");
 			}
 			case CANCELLED -> {
