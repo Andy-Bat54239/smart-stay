@@ -75,7 +75,7 @@ function NavBar() {
     return () => window.removeEventListener('scroll', on);
   }, []);
   return (
-    <header className={cn('fixed inset-x-0 top-0 z-40 transition-all duration-300', scrolled ? 'border-b border-gold-500/15 bg-forest-900/85 py-3 backdrop-blur-xl' : 'py-5')}>
+    <header className={cn('fixed inset-x-0 top-0 z-40 transition-all duration-300', scrolled ? 'border-b border-gold-500/15 bg-forest-900/95 py-3 shadow-[0_8px_30px_-12px_rgba(0,0,0,0.5)] backdrop-blur-xl' : 'py-5')}>
       <div className="mx-auto flex max-w-7xl items-center gap-6 px-4 sm:px-6 lg:px-8">
         <Link to="/" aria-label="Auberge Le Philo"><Wordmark light compact={scrolled} /></Link>
         <nav className="ml-6 hidden items-center gap-6 text-[13px] font-medium text-cream-100/75 lg:flex">
