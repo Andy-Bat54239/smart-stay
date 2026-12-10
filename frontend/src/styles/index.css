@@ -191,11 +191,18 @@
     backdrop-filter: blur(18px) saturate(1.4);
     -webkit-backdrop-filter: blur(18px) saturate(1.4);
   }
+  /* Philo's assistant surfaces: brand forest with a gold hairline (no purple "AI" gradient) */
   .ai-gradient {
-    background: linear-gradient(120deg, #7c5cd6 0%, #c9a227 100%);
+    background: linear-gradient(135deg, var(--forest-700) 0%, var(--forest-800) 55%, var(--forest-900) 100%);
+    border: 1px solid rgba(201, 162, 39, 0.45);
+    color: var(--cream-50);
+  }
+  .dark .ai-gradient {
+    background: linear-gradient(135deg, #2f5f42 0%, var(--forest-700) 100%);
+    border-color: rgba(232, 197, 71, 0.5);
   }
   .ai-text {
-    background: linear-gradient(120deg, var(--ai) 0%, var(--gold-500) 100%);
+    background: linear-gradient(120deg, var(--forest-700) 0%, var(--gold-600) 100%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;

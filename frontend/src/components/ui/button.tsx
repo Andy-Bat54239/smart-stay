@@ -12,7 +12,7 @@ export const buttonVariants = cva(
         gold: 'bg-gold-500 text-forest-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_1px_2px_rgba(120,90,10,0.3)] hover:bg-gold-300 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_6px_16px_-6px_rgba(201,162,39,0.7)]',
         outline: 'border border-line-strong bg-surface text-foreground shadow-[0_1px_0_rgba(255,255,255,0.7)_inset] hover:border-gold-500/50 hover:bg-surface-2',
         ghost: 'text-foreground hover:bg-accent-soft',
-        ai: 'ai-gradient text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_6px_18px_-8px_rgba(124,92,214,0.7)] hover:brightness-110',
+        ai: 'ai-gradient text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_6px_18px_-8px_rgba(27,58,40,0.7)] hover:brightness-110',
         danger: 'bg-bad text-white hover:brightness-110',
       },
       size: {

@@ -99,7 +99,7 @@ export function CopilotPanel() {
           >
             {/* Header */}
             <div className="relative overflow-hidden border-b px-5 py-4">
-              <div className="ai-gradient absolute inset-x-0 top-0 h-0.5" />
+              <div className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-gold-600 via-gold-300 to-gold-600" />
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <div className="grid size-9 place-items-center rounded-xl bg-primary text-gold-300 shadow-sm ring-1 ring-gold-500/30 dark:text-primary-foreground">
