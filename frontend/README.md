@@ -67,8 +67,14 @@ In API mode:
   (`components/assistant/LiveAssistant.tsx`). The per-page copilot insights stay computed in the browser.
 - Still on demo data, because the backend has no module for them yet:
   the security page's sessions list,
-  access requests and settings. Invoice email, split-bill payment links, tax editing and goodwill points say
-  they are not available yet.
+  access requests and settings.
+- Billing on the API: the folio's Email sends the invoice PDF to the guest and PDF downloads the server's file;
+  the split bill gives each share (2–4, adding up to the balance) its own Airtel/Moov request and status
+  (`components/billing/SplitBill.tsx`); the settings tab saves the tax lines and adds, edits and turns off promo
+  codes (`components/billing/BillingSettings.tsx`). Folios and quotes use each booking's own tax rates
+  (`taxLines`, `ratesOf` in `store.tsx`); the booking wizard gets the current ones from `/api/quote`. Guests get
+  goodwill points with a reason and a points history (`components/LoyaltyHistory.tsx`); the guest dashboard
+  shows their history and their invoices to download.
 
 ## Stack
 
@@ -86,7 +92,7 @@ The store (`src/data/store.tsx`) holds the data in memory, from the demo seed or
 | Rooms | `/rooms` | Floor plan for floors 1–4, drag or tap to assign, 30-day heat map, 3D stack view |
 | Guests | `/guests` | Directory with filters, profile drawer (stays, spend, loyalty, preferences, notes, messages, blacklist), ID reveal recorded in the audit log, walk-in registration, CSV export |
 | Housekeeping | `/housekeeping` | Drag-and-drop status board (to clean → in progress → inspection → ready, plus maintenance), cleaner assignment, lost & found, linen stock, team performance |
-| Billing | `/billing` | Printable invoices (PDF via print), charges, discounts and promo codes, split bill, deposits and refunds, simulated Airtel/Moov payments, reconciliation, tax settings |
+| Billing | `/billing` | Printable invoices (PDF via print; a server PDF and email in API mode), charges, discounts and promo codes, split bill, deposits and refunds, simulated Airtel/Moov payments, reconciliation, tax settings |
 | AI Forecasting | `/forecasting` | What-if simulator, demand heat map by room type, dynamic pricing recommendations, local events that update the forecast, staffing plan, overbooking alerts, accuracy tracking |
 | Reports & BI | `/reports` | Occupancy, ADR, RevPAR and GOPPAR; revenue by day/week/month/year; channels; nationalities; length of stay; custom report builder; scheduled reports; AI executive summary |
 | Assistant | `/assistant` | Guests: full-page chat (EN/FR). Staff: inbox for chats handed to a person (take over, reply, hand back, close), a chat with Philo, the FAQ it answers from and its unanswered questions |
@@ -110,7 +116,10 @@ messages are sent to Anthropic to be answered.
 
 - Add-on prices for boat (20 000), quad (15 000) and late checkout (10 000) are placeholders. Transport
   (5 000) and buffet (10 000) come from Le Philo's flyers.
-- The 10% tax rate comes from the prototype's invoices.
+- The 10% VAT comes from the prototype's invoices; the 5% service charge (off) is a placeholder. Both are
+  editable in API mode (Billing → Tax & promos).
+- Loyalty: 1 point per 1 000 FCFA of a stay before tax, 100 welcome points, tiers at 500 / 2 000 / 5 000
+  points (`src/lib/loyalty.ts`) and goodwill of up to 1 000 points at a time are demo values.
 - The demo forecast model and its accuracy (94.3%) are invented; in API mode the accuracy is measured. Gabon's
   public holidays (`ai/forecast/holidays.py`, Eid dates for 2025–2028 only), the price suggestion rules
   (≥ 92 % → +15 %, ≥ 82 % → +10 %, ≤ 50 % → −10 %, ≤ 40 % → −15 %), the overbooking threshold (95 %), the

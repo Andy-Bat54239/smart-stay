@@ -50,7 +50,7 @@ Emails (staff invitations) go to Mailpit at http://localhost:8025.
 | Endpoint | Who | What |
 |---|---|---|
 | `GET /api/availability?from&to` | public | free units, lowest price and capacity per room type |
-| `GET /api/add-ons`, `GET /api/quote?roomType&from&to&adults&addOns` | public | add-on catalogue and stay price (room × nights + add-ons + 10 % tax) |
+| `GET /api/add-ons`, `GET /api/quote?roomType&from&to&adults&addOns` | public | add-on catalogue and stay price (room × nights + add-ons + the current tax lines, `taxes` one per line) |
 | `GET /api/rooms`, `GET /api/rooms/free?from&to` | rooms: view | rooms; rooms bookable on all those nights |
 | `PATCH /api/rooms/{id}/status` | rooms: edit | housekeeping and front-desk status changes ("occupied" only comes from a check-in); `note` says why a room goes into maintenance |
 | `GET/POST /api/guests`, `PATCH /api/guests/{id}` | guests | directory (ID numbers masked), walk-in registration, edits |
@@ -69,8 +69,23 @@ Emails (staff invitations) go to Mailpit at http://localhost:8025.
 ## Billing and mobile money
 
 A folio is computed on the server the same way as `folio()` in the frontend: room × nights at the rate kept on
-the booking, add-ons, extra charges and discounts, then 10 % tax (`smartstay.pricing.tax-rate`), minus payments.
-Bookings carry `total`, `paid` and `balance` from it. Amounts sent by the client are always checked against it.
+the booking, add-ons, extra charges and discounts, then the tax lines, minus payments. Bookings carry `total`,
+`paid`, `balance` and the tax rates they were made with (`vatRate`, `serviceRate`). Amounts sent by the client
+are always checked against it.
+
+**Tax lines** (`tax_line`, V20): VAT (10 %, on) and a service charge (5 %, off), both on the subtotal (rooms,
+add-ons, charges, discounts); the service charge isn't taxed itself. Each line is `round(subtotal × rate)`. A
+booking keeps the rates in force when it was made (`reservation.vat_bp`/`service_bp`), so changing a rate never
+changes an existing invoice. Finance, managers and admins change them (`billing-settings-not-allowed` for
+others); each change is audited (settings, medium).
+
+**Promo codes** (`promo_code`): `CODE` of 3–20 letters/digits, 1–50 %, EN/FR labels. They are never deleted
+(discounts point to them), only turned off; a discount already given keeps its amount.
+
+**Invoices** are made on request from the folio, not stored: an A4 PDF (`billing/InvoicePdf`, OpenPDF) in the
+guest's language, numbered `FAC-` + the booking number. Emailing one sends the `INVOICE` template with the PDF
+attached, whatever the guest's contact preferences say (staff asked for it); it shows in the guest's message
+history and is audited (guest data).
 
 | Endpoint | Who | Notes |
 |---|---|---|
@@ -82,10 +97,17 @@ Bookings carry `total`, `paid` and `balance` from it. Amounts sent by the client
 | `POST /api/payments/mobile-money` | billing edit; guests for their own bookings | Airtel/Moov push request; optional `Idempotency-Key` header |
 | `GET /api/payments/intents/{id}` | same | poll until `succeeded`, `failed` or `expired` |
 | `POST /api/payments/callback/{provider}` | public, signed | provider callback; no session or CSRF |
-| `GET /api/payments`, `GET /api/charges`, `GET /api/billing/reconciliation`, `GET /api/promo-codes` | billing view | ledger, extra charges and discounts (`reservationId` optional), totals by method, active codes |
+| `GET /api/payments`, `GET /api/charges`, `GET /api/billing/reconciliation` | billing view | ledger, extra charges and discounts (`reservationId` optional), totals by method |
+| `GET /api/reservations/{id}/invoice.pdf?lang=en\|fr` | billing view; guests for their own bookings | the invoice PDF (the guest's language by default) |
+| `POST /api/reservations/{id}/invoice/email` | billing edit | emails the PDF to the guest → `{to, invoiceNo}`; `guest-no-email` |
+| `GET /api/tax-lines`, `PUT /api/tax-lines/{code}` | billing view; edit: finance, manager, admin | `{rate 0–0.30, active}`; `invalid-tax` |
+| `GET /api/promo-codes` | billing view | active codes (all codes for finance, managers, admins) |
+| `POST /api/promo-codes`, `PATCH /api/promo-codes/{code}` | billing edit: finance, manager, admin | `{code, pct, en, fr}` / `{pct, en, fr, active}`; `promo-exists`, `invalid-promo` |
 
 Mobile money goes through the `MobileMoneyGateway` interface (`payments/`). Each succeeded request becomes exactly
 one payment: settling locks the request row and only acts while it is pending, and `payment.intent_id` is unique.
+A booking may have several requests waiting at once (a split bill): each to a different phone
+(`payment-in-progress` for the same phone twice), and together at most the balance (`pending-exceeds-balance`).
 Requests are settled by whichever comes first: a poll, the provider's callback, or the background sweep
 (every 15 s), which also expires requests nobody answered within `intent-ttl` (2 min).
 
@@ -108,6 +130,21 @@ first channel (email, SMS, WhatsApp) their contact preferences allow and they ha
 never undoes the change. The language is the guest's account language, or French without an account.
 
 In dev, `DevBillingSeeder` adds the frontend's demo payments and charges to bookings LP-4810…LP-4825.
+
+## Loyalty points
+
+`guest.loyalty` is the balance; every change to it is a `loyalty_entry` (V21) written in the same transaction
+through the `Guest` entity, so the history always adds up to the balance. Kinds: `welcome` (100 points at
+sign-up), `stay` (at check-out, 1 point per 1 000 FCFA of the stay before tax, once per booking;
+`smartstay.loyalty.points-per-thousand`, a demo value), `goodwill` (staff, with a reason) and `opening` (the
+balance a guest had before the history existed; `DevLoyaltySeeder` adds it for the demo guests). Guests get no
+message when they earn points, and points can't be redeemed or removed yet.
+
+| Endpoint | Who | Notes |
+|---|---|---|
+| `GET /api/guests/{id}/loyalty` | guests view | `{balance, entries: [{points, kind, ref, note, by, at}]}` |
+| `POST /api/guests/{id}/loyalty` | guests edit | `{points 1–1 000, note}`; audited (guest data, medium); `invalid-points`, `points-reason-required` |
+| `GET /api/me/loyalty` | the signed-in guest | their own history |
 
 ## Housekeeping
 
