@@ -111,6 +111,14 @@ class NotificationsTest extends ApiTestSupport {
 		String fin = financeStream.getResponse().getContentAsString();
 		assertThat(fin).contains("event:ready").doesNotContain("\"rooms\"").doesNotContain("Room " + room.getNumber());
 
+		// a new booking: finance's folio list follows it, without the room or guest topics
+		var free = room(RoomType.DUO, RoomStatus.AVAILABLE);
+		var in = java.time.LocalDate.now().plusDays(300);
+		mvc.perform(postJson("/api/reservations", """
+				{"guestId":"%s","roomType":"Duo","roomId":"%s","checkIn":"%s","checkOut":"%s","adults":1}"""
+				.formatted(guestRecord("Live Folio").getId(), free.getId(), in, in.plusDays(1))).cookie(desk)).andExpect(status().isCreated());
+		assertThat(financeStream.getResponse().getContentAsString()).contains("\"reservations\"").doesNotContain("\"guests\"");
+
 		mvc.perform(get("/api/events")).andExpect(status().isUnauthorized());
 	}
 

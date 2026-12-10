@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import ga.lephilo.smartstay.access.Module;
+import ga.lephilo.smartstay.reservations.ReservationDtos.ReservationDto;
 import ga.lephilo.smartstay.access.Perm;
 import ga.lephilo.smartstay.access.RequiresPermission;
 import ga.lephilo.smartstay.billing.BillingDtos.ChargeDto;
@@ -104,6 +105,13 @@ public class BillingController {
 	@RequiresPermission(module = Module.BILLING)
 	public Reconciliation reconciliation(@RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to) {
 		return billing.reconciliation(from, to, mobileMoney.pendingCount());
+	}
+
+	/** Bookings with their folio totals, for staff who see billing but not reservations (finance). */
+	@GetMapping("/api/billing/folios")
+	@RequiresPermission(module = Module.BILLING)
+	public List<ReservationDto> folios() {
+		return billing.folios();
 	}
 
 	@GetMapping("/api/reservations/{id}/invoice.pdf")

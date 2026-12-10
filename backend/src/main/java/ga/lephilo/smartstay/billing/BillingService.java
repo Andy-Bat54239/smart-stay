@@ -42,6 +42,8 @@ import ga.lephilo.smartstay.common.ApiException;
 import ga.lephilo.smartstay.common.HotelClock;
 import ga.lephilo.smartstay.common.Money;
 import ga.lephilo.smartstay.guests.Guest;
+import ga.lephilo.smartstay.reservations.ReservationService;
+import ga.lephilo.smartstay.reservations.ReservationDtos.ReservationDto;
 import ga.lephilo.smartstay.guests.GuestRepository;
 import ga.lephilo.smartstay.messaging.GuestNotifier;
 import ga.lephilo.smartstay.messaging.Template;
@@ -75,9 +77,13 @@ public class BillingService {
 	private final NoticeService notices;
 	private final Live live;
 
+	private final ReservationService reservationService;
+
 	public BillingService(BillingAccess access, FolioService folios, ChargeRepository charges, PaymentRepository payments,
 			PromoCodeRepository promos, ReservationRepository reservations, GuestRepository guests, AuditService audit,
-			ActivityService activity, GuestNotifier notifier, HotelClock clock, NoticeService notices, Live live) {
+			ActivityService activity, GuestNotifier notifier, HotelClock clock, NoticeService notices, Live live,
+			ReservationService reservationService) {
+		this.reservationService = reservationService;
 		this.notices = notices;
 		this.live = live;
 		this.access = access;
@@ -94,6 +100,17 @@ public class BillingService {
 	}
 
 	// ── Folio ────────────────────────────────────────────────────────────────
+
+	/** Every booking with its folio totals, without the booking note (billing doesn't need it). Staff only. */
+	@Transactional(readOnly = true)
+	public List<ReservationDto> folios() {
+		access.requireStaff(CurrentUser.require(), Perm.VIEW);
+		return reservationService.list(null, null, null, null).stream()
+				.map(r -> new ReservationDto(r.id(), r.ref(), r.guestId(), r.guestName(), r.roomId(), r.roomNumber(), r.roomType(), r.checkIn(),
+						r.checkOut(), r.nights(), r.adults(), r.status(), r.channel(), r.addOns(), r.nightlyRate(), r.total(), r.paid(), r.balance(),
+						null, r.createdAt(), r.vatRate(), r.serviceRate()))
+				.toList();
+	}
 
 	@Transactional(readOnly = true)
 	public FolioDto folio(UUID reservationId) {

@@ -97,6 +97,7 @@ history and is audited (guest data).
 | `POST /api/payments/mobile-money` | billing edit; guests for their own bookings | Airtel/Moov push request; optional `Idempotency-Key` header |
 | `GET /api/payments/intents/{id}` | same | poll until `succeeded`, `failed` or `expired` |
 | `POST /api/payments/callback/{provider}` | public, signed | provider callback; no session or CSRF |
+| `GET /api/billing/folios` | billing view (staff) | every booking with its folio totals, as `/api/reservations` but without notes: finance sees billing, not reservations; the `reservations` live topic also goes to billing viewers |
 | `GET /api/payments`, `GET /api/charges`, `GET /api/billing/reconciliation` | billing view | ledger, extra charges and discounts (`reservationId` optional), totals by method |
 | `GET /api/reservations/{id}/invoice.pdf?lang=en\|fr` | billing view; guests for their own bookings | the invoice PDF (the guest's language by default) |
 | `POST /api/reservations/{id}/invoice/email` | billing edit | emails the PDF to the guest → `{to, invoiceNo}`; `guest-no-email` |

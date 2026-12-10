@@ -95,6 +95,23 @@ class InvoiceTest extends ApiTestSupport {
 	}
 
 	@Test
+	void financeListsFoliosWithoutBookingNotes() throws Exception {
+		jdbc.sql("UPDATE reservation SET note = 'Allergic to peanuts' WHERE id = ?::uuid").param(resId).update();
+		Cookie finance = session(user(Role.FINANCE, false));
+		assertThat(mvc.perform(get("/api/reservations").cookie(finance)).andReturn().getResponse().getStatus()).isEqualTo(403);
+		MvcResult list = mvc.perform(get("/api/billing/folios").cookie(finance)).andReturn();
+		assertThat(list.getResponse().getStatus()).isEqualTo(200);
+		String path = "$[?(@.id == '" + resId + "')]";
+		assertThat((java.util.List<String>) read(list, path + ".ref")).containsExactly(ref);
+		assertThat((java.util.List<String>) read(list, path + ".guestName")).containsExactly("Jean Invoice");
+		assertThat((java.util.List<Object>) read(list, path + ".note")).containsOnlyNulls();
+		assertThat((java.util.List<Number>) read(list, path + ".paid")).extracting(Number::longValue).containsExactly(50000L);
+
+		assertThat(mvc.perform(get("/api/billing/folios").cookie(session(user(Role.HOUSEKEEPING, false)))).andReturn().getResponse().getStatus()).isEqualTo(403);
+		assertThat(mvc.perform(get("/api/billing/folios").cookie(session(user(Role.GUEST, false)))).andReturn().getResponse().getStatus()).isEqualTo(403);
+	}
+
+	@Test
 	void staffEmailTheInvoiceAsAnAttachment(CapturedOutput output) throws Exception {
 		jdbc.sql("UPDATE guest SET email = ? WHERE id = ?").params("jean.invoice@test.ga", guest.getId()).update();
 		MvcResult sent = mvc.perform(postJson("/api/reservations/" + resId + "/invoice/email", "{}").cookie(desk)).andReturn();

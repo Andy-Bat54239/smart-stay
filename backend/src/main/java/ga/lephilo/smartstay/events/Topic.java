@@ -42,7 +42,11 @@ public enum Topic implements WireEnum {
 		if ((this == MESSAGING || this == ASSISTANT) && !role.isStaff()) {
 			return false;
 		}
-		return permissions.allows(role, module, Perm.VIEW) || (role == Role.GUEST && GUEST_OWN.contains(this));
+		if (permissions.allows(role, module, Perm.VIEW) || (role == Role.GUEST && GUEST_OWN.contains(this))) {
+			return true;
+		}
+		// billing's folio list follows the bookings (finance sees billing, not reservations)
+		return this == RESERVATIONS && role.isStaff() && permissions.allows(role, Module.BILLING, Perm.VIEW);
 	}
 
 	@Override
