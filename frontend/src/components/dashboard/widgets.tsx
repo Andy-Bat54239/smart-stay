@@ -49,7 +49,7 @@ export function Kpi({
     <Card lift className="relative overflow-hidden p-5">
       <span className="rail-gold absolute inset-y-4 left-0 w-[3px] rounded-r-full" aria-hidden />
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">{label}</span>
+        <span className="truncate text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">{label}</span>
         <span className="grid size-8 place-items-center rounded-lg bg-accent-soft text-ink [&_svg]:size-4">{icon}</span>
       </div>
       <div className="mt-3 flex items-end justify-between gap-2">

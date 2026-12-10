@@ -180,11 +180,11 @@ export default function LandingPage() {
         <div className="pointer-events-none absolute -bottom-40 -left-20 size-[420px] rounded-full bg-forest-500/30 blur-3xl" />
         <div className="relative mx-auto grid max-w-7xl items-start gap-12 px-4 sm:px-6 lg:grid-cols-[1.15fr_1fr] lg:px-8">
           <div>
-            <motion.p initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mb-5 inline-flex items-center gap-2 rounded-full border border-gold-500/30 bg-gold-500/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-gold-300">
+            <motion.p initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mb-6 inline-flex items-center gap-2 rounded-full border border-gold-500/25 bg-gold-500/[0.08] px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-gold-300 backdrop-blur">
               <MapPin className="size-3" /> Ozouri · 37 km {t('from', 'de')} Port-Gentil
             </motion.p>
-            <motion.h1 initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.08 }} className="font-display text-[44px] font-semibold leading-[1.02] text-cream-50 sm:text-6xl lg:text-7xl">
-              {t('Live an', 'Vivez un')} <em className="font-medium text-gold-300">{t('unforgettable', 'séjour')}</em>
+            <motion.h1 initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.08 }} className="font-display text-[46px] font-normal leading-[0.98] tracking-[-0.03em] text-cream-50 sm:text-6xl lg:text-[84px]">
+              {t('Live an', 'Vivez un')} <em className="font-normal italic text-gold-300">{t('unforgettable', 'séjour')}</em>
               <br />
               {t('stay.', 'inoubliable.')}
             </motion.h1>
@@ -218,6 +218,23 @@ export default function LandingPage() {
         </div>
       </section>
 
+      {/* AT A GLANCE */}
+      <section aria-label={t('At a glance', 'En bref')} className="relative z-10 mx-auto -mt-10 max-w-7xl px-4 sm:px-6 lg:px-8">
+        <dl className="grid grid-cols-2 divide-line overflow-hidden rounded-3xl border border-line bg-surface shadow-lift md:grid-cols-4 md:divide-x">
+          {[
+            { k: '12', l: t('rooms · 4 types', 'chambres · 4 types') },
+            { k: '37 km', l: t('from Port-Gentil', 'de Port-Gentil') },
+            { k: fcfa(PACKAGES[0].price, false), l: t('FCFA · 2-night stay from', 'FCFA · séjour 2 nuits dès') },
+            { k: 'Airtel · Moov', l: t('Mobile Money accepted', 'Mobile Money accepté') },
+          ].map((s) => (
+            <div key={s.l} className="border-b border-line px-6 py-5 md:border-b-0 [&:nth-child(odd)]:border-r md:[&:nth-child(odd)]:border-r-0">
+              <dt className="font-display text-2xl font-medium tracking-tight text-ink tabular">{s.k}</dt>
+              <dd className="mt-1 text-xs text-muted">{s.l}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
       {/* STAYS */}
       <section id="stays" className="mx-auto max-w-7xl px-4 py-24 sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-end justify-between gap-6">
@@ -235,11 +252,11 @@ export default function LandingPage() {
                 viewport={{ once: true, margin: '-80px' }}
                 transition={{ delay: i * 0.08 }}
                 whileHover={{ y: -6 }}
-                className={cn('relative flex flex-col rounded-3xl border p-7 shadow-card', featured ? 'bg-forest-800 text-cream-50 dark:bg-forest-700/40' : 'bg-surface')}
+                className={cn('relative flex flex-col rounded-3xl border p-7 shadow-card', featured ? 'border-gold-500/40 bg-gradient-to-b from-forest-800 to-forest-900 text-cream-50 shadow-lift ring-1 ring-gold-500/20 dark:from-forest-700/50 dark:to-forest-800/40' : 'border-line bg-surface')}
               >
                 {featured && <span className="absolute -top-3 left-7 rounded-full bg-gold-500 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-forest-900">{t('Most booked', 'Le plus réservé')}</span>}
                 <p className={cn('text-[11px] font-bold uppercase tracking-[0.18em]', featured ? 'text-gold-300' : 'text-gold-600 dark:text-gold-300')}>{t(p.en, p.fr)}</p>
-                <p className={cn('mt-3 font-display text-4xl font-semibold tabular', featured ? 'text-cream-50' : 'text-ink')}>
+                <p className={cn('mt-3 font-display text-[42px] font-medium tracking-tight tabular', featured ? 'text-cream-50' : 'text-ink')}>
                   {fcfa(p.price, false)} <span className="font-sans text-sm font-semibold opacity-60">FCFA</span>
                 </p>
                 <ul className="mt-6 flex-1 space-y-2.5 text-sm">
@@ -271,9 +288,10 @@ export default function LandingPage() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
                 transition={{ delay: i * 0.04 }}
-                className="group rounded-2xl border border-gold-500/15 bg-cream-100/[0.04] p-5 transition-colors hover:border-gold-500/40 hover:bg-gold-500/10"
+                className="group relative overflow-hidden rounded-2xl border border-gold-500/15 bg-cream-100/[0.035] p-5 transition-[border-color,background-color,transform] duration-300 hover:-translate-y-1 hover:border-gold-500/40 hover:bg-gold-500/10"
               >
-                <div className="grid size-11 place-items-center rounded-xl bg-gold-500/15 text-gold-300 transition-transform group-hover:scale-110"><e.icon className="size-5" /></div>
+                <span className="absolute right-4 top-3 font-display text-3xl italic text-cream-100/[0.07] tabular">{String(i + 1).padStart(2, '0')}</span>
+                <div className="grid size-11 place-items-center rounded-xl bg-gold-500/15 text-gold-300 ring-1 ring-gold-500/20 transition-transform group-hover:scale-110"><e.icon className="size-5" /></div>
                 <p className="mt-4 font-semibold text-cream-50">{t(e.en, e.fr)}</p>
                 <p className="mt-0.5 text-xs text-cream-100/55">{t(e.den, e.dfr)}</p>
               </motion.div>
@@ -291,7 +309,7 @@ export default function LandingPage() {
               <div className="overflow-hidden rounded-3xl border shadow-card">
                 <img src={ev.img} alt={t(ev.en, ev.fr)} loading="lazy" className="aspect-[2/3] w-full object-cover transition-transform duration-500 group-hover:scale-105" />
               </div>
-              <h3 className="mt-4 font-sans text-base font-bold text-foreground">{t(ev.en, ev.fr)}</h3>
+              <h3 className="mt-4 font-display text-xl font-medium tracking-tight text-foreground">{t(ev.en, ev.fr)}</h3>
               <p className="mt-1 text-xs text-muted">{t(ev.den, ev.dfr)}</p>
             </motion.article>
           ))}
