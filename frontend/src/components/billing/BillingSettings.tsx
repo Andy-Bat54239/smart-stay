@@ -145,12 +145,12 @@ export function BillingSettings({ onPromosChanged }: { onPromosChanged: () => vo
           ))}
           {!promos.length && <p className="text-xs text-muted">{t('No promo codes yet.', 'Aucun code promo.')}</p>}
           {canEdit && (
-            <div className="mt-3 grid gap-2 rounded-xl border border-dashed p-3 sm:grid-cols-[110px_70px_1fr_1fr_auto] sm:items-end">
+            <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl border border-dashed p-3">
               <Field label={t('Code', 'Code')}><Input value={add.code} onChange={(e) => setAdd({ ...add, code: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} maxLength={20} /></Field>
               <Field label="%"><Input type="number" min={1} max={50} value={add.pct} onChange={(e) => setAdd({ ...add, pct: e.target.value })} /></Field>
               <Field label={t('Label (EN)', 'Libellé (EN)')}><Input value={add.en} onChange={(e) => setAdd({ ...add, en: e.target.value })} maxLength={60} /></Field>
               <Field label={t('Label (FR)', 'Libellé (FR)')}><Input value={add.fr} onChange={(e) => setAdd({ ...add, fr: e.target.value })} maxLength={60} placeholder={add.en} /></Field>
-              <Button size="sm" disabled={add.code.length < 3 || !+add.pct || +add.pct > 50 || !add.en.trim()} onClick={addPromo}><Plus /> {t('Add', 'Ajouter')}</Button>
+              <Button size="sm" className="col-span-2 justify-self-end" disabled={add.code.length < 3 || !+add.pct || +add.pct > 50 || !add.en.trim()} onClick={addPromo}><Plus /> {t('Add', 'Ajouter')}</Button>
             </div>
           )}
         </div>

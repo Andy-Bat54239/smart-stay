@@ -174,7 +174,7 @@ export function BookingWizard() {
       <DialogContent
         className="max-w-2xl"
         title={done ? t('Booking confirmed', 'Réservation confirmée') : t('New reservation', 'Nouvelle réservation')}
-        description={done ? undefined : t('Live availability · prices in FCFA incl. 10% tax', 'Disponibilité en direct · prix en FCFA TTC (10 %)')}
+        description={done ? undefined : t(`Live availability · prices in FCFA incl. ${q.taxes.map((x) => `${x.en} ${pctLabel(x.rate, 'en')}`).join(' + ') || 'tax'}`, `Disponibilité en direct · prix en FCFA TTC (${q.taxes.map((x) => `${x.fr} ${pctLabel(x.rate, 'fr')}`).join(' + ') || 'taxes'})`)}
       >
         {done ? (
           <div className="px-6 py-8 text-center">
