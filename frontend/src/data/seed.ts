@@ -70,9 +70,19 @@ export interface Reservation {
   balance?: number;
   guestName?: string;
   roomNumber?: string;
+  /** The tax rates in force when the booking was made (API): later changes don't touch it. */
+  vatRate?: number;
+  serviceRate?: number;
 }
 
 export const TAX_RATE = 0.1; // matches the prototype's invoices (10 %)
+
+/** Tax rates as fractions: VAT and the service charge, both on the subtotal. */
+export interface TaxRates {
+  vat: number;
+  service: number;
+}
+export const DEMO_TAX: TaxRates = { vat: TAX_RATE, service: 0 };
 
 export const ROOM_TYPE_INFO: Record<RoomType, { en: string; fr: string; capacity: number; color: string }> = {
   Solo: { en: 'Solo', fr: 'Solo', capacity: 1, color: '#4a8060' },

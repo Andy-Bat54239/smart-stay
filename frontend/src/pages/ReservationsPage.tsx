@@ -14,7 +14,7 @@ import { Avatar, Segmented } from '@/components/ui/misc';
 import { RES_STATUS, ResStatusBadge } from '@/components/ui/status';
 import { useLanguage } from '@/context/LanguageContext';
 import { useSession } from '@/context/SessionContext';
-import { quote, resTotal, suggestRooms, useStore } from '@/data/store';
+import { pctLabel, quote, ratesOf, resTotal, suggestRooms, useStore } from '@/data/store';
 import { ADD_ONS, type Reservation, type ResStatus } from '@/data/seed';
 import { cn, fcfa, fmtDate, nights, today } from '@/lib/utils';
 
@@ -44,7 +44,7 @@ function Detail({ res, onClose }: { res: Reservation | null; onClose: () => void
   const g = r ? store.guest(r.guestId) : undefined;
   const room = r ? store.room(r.roomId) : undefined;
   const n = r ? nights(r.checkIn, r.checkOut) : 0;
-  const q = r ? quote(r.nightlyRate ?? room?.price ?? store.rooms.find((x) => x.type === r.roomType)?.price ?? 0, n, r.adults, r.addOns) : null;
+  const q = r ? quote(r.nightlyRate ?? room?.price ?? store.rooms.find((x) => x.type === r.roomType)?.price ?? 0, n, r.adults, r.addOns, 0, ratesOf(r)) : null;
   const sugg = r && !r.roomId ? suggestRooms(store.rooms, store.reservations, r, g).slice(0, 3) : [];
   const set = (status: ResStatus) => {
     const ref = r!.ref;
@@ -107,7 +107,7 @@ function Detail({ res, onClose }: { res: Reservation | null; onClose: () => void
             {r.note && <p className="rounded-xl bg-warn-soft px-3 py-2 text-xs text-foreground">📝 {r.note}</p>}
 
             <div className="rounded-2xl border p-4 text-sm">
-              {[[t('Room', 'Chambre'), q.room], [t('Add-ons', 'Options'), q.extras], [t('Tax 10%', 'TVA 10 %'), q.tax]].map(([l, v]) => (
+              {[[t('Room', 'Chambre'), q.room], [t('Add-ons', 'Options'), q.extras], ...q.taxes.map((x) => [`${t(x.en, x.fr)} ${pctLabel(x.rate, lang)}`, x.amount])].map(([l, v]) => (
                 <div key={l as string} className="flex justify-between py-0.5 text-muted"><span>{l}</span><span className="tabular text-foreground">{fcfa(v as number)}</span></div>
               ))}
               <div className="my-2 border-t" />

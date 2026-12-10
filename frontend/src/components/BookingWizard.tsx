@@ -10,15 +10,15 @@ import { Button } from './ui/button';
 import { Badge } from './ui/badge';
 import { useLanguage } from '@/context/LanguageContext';
 import { useSession } from '@/context/SessionContext';
-import { quote, suggestRooms, useStore } from '@/data/store';
-import { useTypeAvailability } from '@/data/availability';
+import { pctLabel, quote, suggestRooms, useStore } from '@/data/store';
+import { useTaxRates, useTypeAvailability } from '@/data/availability';
 import { api } from '@/api/client';
 import { PAY_FAILURES, useApiError } from '@/api/errors';
 import { toReservation } from '@/api/mappers';
 import { apiMode } from '@/api/mode';
 import { requestMobileMoney, useIntent } from '@/api/payments';
 import type { IntentDto, ReservationDto } from '@/api/types';
-import { ADD_ONS, ROOM_TYPE_INFO, TAX_RATE, type PayMethod, type Reservation, type RoomType } from '@/data/seed';
+import { ADD_ONS, ROOM_TYPE_INFO, type PayMethod, type Reservation, type RoomType } from '@/data/seed';
 import { cn, dayOffset, fcfa, fmtDate, nights } from '@/lib/utils';
 
 export const PAY_METHODS: { id: PayMethod; en: string; fr: string; icon: typeof Wallet; hint: { en: string; fr: string } }[] = [
@@ -64,7 +64,8 @@ export function BookingWizard() {
 
   const avail = useTypeAvailability(from, to, adults);
   const nightly = store.rooms.find((r) => r.id === roomId)?.price ?? avail[type].price ?? 0;
-  const q = quote(nightly, n, adults, addOns);
+  const rates = useTaxRates(type, from, to);
+  const q = quote(nightly, n, adults, addOns, 0, rates);
 
   const draft: Reservation = {
     id: 'draft',
@@ -369,7 +370,7 @@ export function BookingWizard() {
                         <p className="mb-3 font-bold text-foreground">{t('Price breakdown', 'Détail du prix')}</p>
                         <Row l={`${type} × ${n} ${t('nt', 'nuit')}`} v={fcfa(q.room)} />
                         <Row l={t('Add-ons', 'Options')} v={fcfa(q.extras)} />
-                        <Row l={`${t('Tax', 'TVA')} ${TAX_RATE * 100}%`} v={fcfa(q.tax)} />
+                        {q.taxes.map((x) => <Row key={x.code} l={`${t(x.en, x.fr)} ${pctLabel(x.rate, lang)}`} v={fcfa(x.amount)} />)}
                         <div className="my-2 border-t" />
                         <Row l={t('Total', 'Total')} v={fcfa(q.total)} strong />
                         <p className="mt-3 text-[11px] text-muted">{t('30% deposit secures the booking.', 'Un acompte de 30 % confirme la réservation.')}</p>

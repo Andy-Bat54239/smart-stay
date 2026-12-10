@@ -71,6 +71,8 @@ export interface ReservationDto {
   balance: number;
   note: string | null;
   createdAt: string;
+  vatRate: number;
+  serviceRate: number;
 }
 
 export interface ChargeDto {

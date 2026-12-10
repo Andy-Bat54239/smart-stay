@@ -396,7 +396,8 @@ public class ReservationService {
 			out.add(new ReservationDto(r.getId(), r.getRef(), r.getGuestId(), names.get(r.getGuestId()), r.getRoomId(),
 					r.getRoomId() == null ? null : numbers.get(r.getRoomId()), r.getRoomType(), r.getCheckIn(), r.getCheckOut(),
 					r.nights(), r.getAdults(), r.getStatus(), r.getChannel(),
-					r.getAddOns().stream().map(BookedAddOn::getAddOnId).toList(), r.getNightlyRate(), f.total(), f.paid(), f.balance(), r.getNote(), r.getCreatedAt()));
+					r.getAddOns().stream().map(BookedAddOn::getAddOnId).toList(), r.getNightlyRate(), f.total(), f.paid(), f.balance(), r.getNote(), r.getCreatedAt(),
+					r.getTaxRates().vatBp() / 10000.0, r.getTaxRates().serviceBp() / 10000.0));
 		}
 		return out;
 	}

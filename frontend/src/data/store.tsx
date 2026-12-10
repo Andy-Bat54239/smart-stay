@@ -12,7 +12,8 @@ import {
   seedGuests,
   seedReservations,
   seedRooms,
-  TAX_RATE,
+  DEMO_TAX,
+  type TaxRates,
   type Guest,
   type Reservation,
   type ResStatus,
@@ -498,7 +499,33 @@ export function useStore() {
 }
 
 // ── Pricing ──────────────────────────────────────────────────────────────────
-export function quote(nightly: number, n: number, adults: number, addOnIds: string[], discountPct = 0) {
+export interface TaxAmount {
+  code: 'VAT' | 'SERVICE';
+  en: string;
+  fr: string;
+  rate: number;
+  amount: number;
+}
+
+/** Each line is round(subtotal × rate), as on the server (rates kept in basis points there). */
+export function taxLines(subtotal: number, rates: TaxRates): TaxAmount[] {
+  const line = (rate: number) => Math.round((subtotal * Math.round(rate * 10000)) / 10000);
+  const out: TaxAmount[] = [];
+  if (rates.vat > 0) out.push({ code: 'VAT', en: 'VAT', fr: 'TVA', rate: rates.vat, amount: line(rates.vat) });
+  if (rates.service > 0) out.push({ code: 'SERVICE', en: 'Service charge', fr: 'Frais de service', rate: rates.service, amount: line(rates.service) });
+  return out;
+}
+
+/** A booking's rates: the ones it was made with (API), or the demo's. */
+export const ratesOf = (r: Reservation): TaxRates => (r.vatRate !== undefined ? { vat: r.vatRate, service: r.serviceRate ?? 0 } : DEMO_TAX);
+
+/** "10 %" / "10%" */
+export const pctLabel = (rate: number, lang: 'en' | 'fr') => {
+  const p = Math.round(rate * 10000) / 100;
+  return lang === 'fr' ? `${String(p).replace('.', ',')} %` : `${p}%`;
+};
+
+export function quote(nightly: number, n: number, adults: number, addOnIds: string[], discountPct = 0, rates: TaxRates = DEMO_TAX) {
   const room = nightly * n;
   const extras = addOnIds.reduce((sum, id) => {
     const a = ADD_ONS.find((x) => x.id === id);
@@ -507,14 +534,15 @@ export function quote(nightly: number, n: number, adults: number, addOnIds: stri
   }, 0);
   const discount = Math.round((room + extras) * (discountPct / 100));
   const subtotal = room + extras - discount;
-  const tax = Math.round(subtotal * TAX_RATE);
-  return { room, extras, discount, subtotal, tax, total: subtotal + tax };
+  const taxes = taxLines(subtotal, rates);
+  const tax = taxes.reduce((t, x) => t + x.amount, 0);
+  return { room, extras, discount, subtotal, taxes, tax, total: subtotal + tax };
 }
 
 export function resTotal(r: Reservation, rooms: Room[]) {
   if (r.total !== undefined) return r.total; // API: the server's folio total
   const nightly = rooms.find((x) => x.id === r.roomId)?.price ?? rooms.find((x) => x.type === r.roomType)!.price;
-  return quote(nightly, nights(r.checkIn, r.checkOut), r.adults, r.addOns).total;
+  return quote(nightly, nights(r.checkIn, r.checkOut), r.adults, r.addOns, 0, ratesOf(r)).total;
 }
 
 /** Rooms free for the whole [from, to) range. */
@@ -590,9 +618,10 @@ export function folio(r: Reservation, s: { rooms: Room[]; charges: Charge[]; pay
   });
   s.charges.filter((c) => c.resId === r.id).forEach((c) => lines.push({ en: c.en, fr: c.fr, qty: 1, unit: c.amount, amount: c.amount, kind: c.kind, at: c.at }));
   const subtotal = lines.reduce((t, l) => t + l.amount, 0);
-  const tax = Math.round(subtotal * TAX_RATE);
+  const taxes = taxLines(subtotal, ratesOf(r));
+  const tax = taxes.reduce((t, x) => t + x.amount, 0);
   const total = subtotal + tax;
   const pays = s.payments.filter((p) => p.resId === r.id);
   const paid = pays.reduce((t, p) => t + p.amount, 0);
-  return { lines, subtotal, tax, total, payments: pays, paid, balance: total - paid };
+  return { lines, subtotal, taxes, tax, total, payments: pays, paid, balance: total - paid };
 }

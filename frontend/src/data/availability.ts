@@ -3,7 +3,7 @@ import { api } from '@/api/client';
 import { isoDay } from '@/api/mappers';
 import { apiMode } from '@/api/mode';
 import type { TypeAvailabilityDto } from '@/api/types';
-import { ROOM_TYPE_INFO, type RoomType } from './seed';
+import { DEMO_TAX, ROOM_TYPE_INFO, type RoomType, type TaxRates } from './seed';
 import { availableRooms, useStore } from './store';
 
 export interface TypeAvailability {
@@ -54,4 +54,25 @@ export function useTypeAvailability(from: Date, to: Date, adults: number): Recor
       TYPES.map((tp) => [tp, { left: free.filter((r) => r.type === tp && r.capacity >= adults).length, price: rooms.find((r) => r.type === tp)?.price, capacity: ROOM_TYPE_INFO[tp].capacity }]),
     ) as Record<RoomType, TypeAvailability>;
   }, [server, key, valid, adults, rooms, reservations]); // eslint-disable-line
+}
+
+/**
+ * The tax rates a new booking of {@code type} would get: the demo's, or in API mode the ones the public
+ * /api/quote uses (finance can change them, for new bookings only).
+ */
+export function useTaxRates(type: RoomType, from: Date, to: Date): TaxRates {
+  const [rates, setRates] = useState<TaxRates>(DEMO_TAX);
+  const valid = to > from;
+  const key = `${type}_${isoDay(from)}_${isoDay(to)}`;
+  useEffect(() => {
+    if (!apiMode || !valid) return;
+    let live = true;
+    api<{ taxes: { code: string; rate: number }[] }>('/quote', { query: { roomType: type, from: isoDay(from), to: isoDay(to) } })
+      .then((q) => live && setRates({ vat: q.taxes.find((x) => x.code === 'VAT')?.rate ?? 0, service: q.taxes.find((x) => x.code === 'SERVICE')?.rate ?? 0 }))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [key, valid]); // eslint-disable-line
+  return rates;
 }

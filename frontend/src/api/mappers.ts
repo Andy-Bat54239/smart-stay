@@ -58,6 +58,8 @@ export const toReservation = (r: ReservationDto): Reservation => ({
   balance: r.balance,
   guestName: r.guestName,
   roomNumber: opt(r.roomNumber),
+  vatRate: r.vatRate,
+  serviceRate: r.serviceRate,
 });
 
 export const toCharge = (c: ChargeDto): Charge => ({ id: c.id, resId: c.resId, at: new Date(c.at), en: c.en, fr: c.fr, amount: c.amount, kind: c.kind });
