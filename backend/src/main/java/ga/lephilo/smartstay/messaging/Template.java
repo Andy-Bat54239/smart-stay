@@ -68,6 +68,13 @@ public enum Template {
 			"Bonjour {name}, votre réservation {ref} ({checkIn}) attend son acompte de {deposit}. "
 					+ "Payez par Airtel Money, Moov Money ou à la réception : {phone}."),
 	/** A scheduled report, sent to staff with the file attached. */
+	INVOICE(
+			"Your invoice {invoiceNo} · Auberge Le Philo",
+			"Votre facture {invoiceNo} · Auberge Le Philo",
+			"Hello {name},\n\nPlease find attached your invoice {invoiceNo} for booking {ref} ({file}). Total {total}, balance due {balance}.\n\n"
+					+ "Thank you for choosing Auberge Le Philo. Any question: {phone}.\n\nAuberge Le Philo · Port-Gentil",
+			"Bonjour {name},\n\nVeuillez trouver ci-joint votre facture {invoiceNo} pour la réservation {ref} ({file}). Total {total}, reste à payer {balance}.\n\n"
+					+ "Merci d'avoir choisi l'Auberge Le Philo. Une question : {phone}.\n\nAuberge Le Philo · Port-Gentil"),
 	REPORT(
 			"{report} · {period}",
 			"{report} · {period}",

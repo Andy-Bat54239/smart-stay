@@ -65,6 +65,13 @@ public class NotificationService {
 		return send(Channel.EMAIL, recipient, lang, template, vars, null, files);
 	}
 
+	/** An email with files attached to a guest (an invoice): it shows in that guest's communication history. */
+	@Transactional(propagation = Propagation.REQUIRES_NEW, noRollbackFor = ApiException.class)
+	public OutboundMessage email(String recipient, Lang lang, Template template, Map<String, String> vars, UUID guestId,
+			List<EmailSender.Attachment> files) {
+		return send(Channel.EMAIL, recipient, lang, template, vars, guestId, files);
+	}
+
 	private OutboundMessage send(Channel channel, String recipient, Lang lang, Template template, Map<String, String> vars, UUID guestId,
 			List<EmailSender.Attachment> files) {
 		String body = render(template.body(lang), vars);
