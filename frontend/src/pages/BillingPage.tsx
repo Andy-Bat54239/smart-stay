@@ -15,11 +15,13 @@ import { PAY_METHODS } from '@/components/BookingWizard';
 import { Wordmark } from '@/components/Logo';
 import { useLanguage } from '@/context/LanguageContext';
 import { useSession } from '@/context/SessionContext';
-import { folio, useStore } from '@/data/store';
+import { folio, pctLabel, useStore } from '@/data/store';
 import { TAX_LINES, type Charge, type Payment } from '@/data/seed2';
 import type { PayMethod, Reservation } from '@/data/seed';
 import { cn, compact, downloadCsv, fcfa, fmtDate, nights, sleep, today } from '@/lib/utils';
-import { api } from '@/api/client';
+import { api, download } from '@/api/client';
+import { SplitBill } from '@/components/billing/SplitBill';
+import { BillingSettings, type PromoDto } from '@/components/billing/BillingSettings';
 import { PAY_FAILURES, useApiError } from '@/api/errors';
 import { apiMode } from '@/api/mode';
 import { requestMobileMoney, useIntent } from '@/api/payments';
@@ -33,19 +35,17 @@ const DEMO_PROMOS: Promos = {
   TOMBOLA: { pct: 5, en: 'Tombola winner 5%', fr: 'Gagnant tombola 5 %' },
 };
 
-/** Active promo codes: the API's in API mode, the demo list otherwise. */
-function usePromos(): Promos {
+/** Active promo codes: the API's in API mode (fetched again when {@code version} changes), the demo list otherwise. */
+function usePromos(version: number): Promos {
   const [promos, setPromos] = useState<Promos>(apiMode ? {} : DEMO_PROMOS);
   useEffect(() => {
     if (!apiMode) return;
-    api<{ code: string; pct: number; en: string; fr: string }[]>('/promo-codes')
-      .then((list) => setPromos(Object.fromEntries(list.map(({ code, ...p }) => [code, p]))))
+    api<PromoDto[]>('/promo-codes')
+      .then((list) => setPromos(Object.fromEntries(list.filter((p) => p.active).map(({ code, pct, en, fr }) => [code, { pct, en, fr }]))))
       .catch(() => {});
-  }, []);
+  }, [version]);
   return promos;
 }
-
-const notYet = { en: 'Not available yet with the live API.', fr: 'Pas encore disponible avec l’API.' };
 
 type Panel = null | 'charge' | 'discount' | 'pay' | 'refund' | 'split';
 
@@ -75,7 +75,6 @@ function FolioView({ r, promos }: { r: Reservation; promos: Promos }) {
     }
   });
   const mobile = pay.method === 'airtel' || pay.method === 'moov';
-  const [ways, setWays] = useState(2);
   const canRefund = session?.role === 'finance' || session?.role === 'manager' || session?.role === 'admin';
 
   const addCharge = (kind: Charge['kind'], en: string, fr: string, amount: number) =>
@@ -130,6 +129,17 @@ function FolioView({ r, promos }: { r: Reservation; promos: Promos }) {
 
   const status = f.balance <= 0 ? 'paid' : f.paid > 0 ? 'partial' : 'unpaid';
 
+  const emailInvoice = async () => {
+    if (!apiMode) return toast.success(t(`Invoice emailed to ${g?.email}`, `Facture envoyée à ${g?.email}`));
+    try {
+      const sent = await api<{ to: string; invoiceNo: string }>(`/reservations/${r.id}/invoice/email`, { method: 'POST' });
+      toast.success(t(`Invoice ${sent.invoiceNo} emailed to ${sent.to}`, `Facture ${sent.invoiceNo} envoyée à ${sent.to}`));
+    } catch (err) {
+      fail(err);
+    }
+  };
+  const pdf = () => (apiMode ? download(`/reservations/${r.id}/invoice.pdf?lang=${lang}`, `FAC-${r.ref.slice(3)}.pdf`).catch(fail) : window.print());
+
   return (
     <div className="space-y-4">
       {/* Action bar */}
@@ -139,8 +149,8 @@ function FolioView({ r, promos }: { r: Reservation; promos: Promos }) {
         <Button size="sm" variant="outline" onClick={() => setPanel('split')}><Split /> {t('Split bill', 'Partager')}</Button>
         {canRefund && f.paid > 0 && <Button size="sm" variant="outline" onClick={() => setPanel('refund')}><RotateCcw /> {t('Refund', 'Rembourser')}</Button>}
         <div className="flex-1" />
-        <Button size="sm" variant="ghost" onClick={() => (apiMode ? toast(t(notYet.en, notYet.fr)) : toast.success(t(`Invoice emailed to ${g?.email}`, `Facture envoyée à ${g?.email}`)))}><Mail /> {t('Email', 'Email')}</Button>
-        <Button size="sm" variant="ghost" onClick={() => window.print()}><Printer /> PDF</Button>
+        <Button size="sm" variant="ghost" onClick={emailInvoice}><Mail /> {t('Email', 'Email')}</Button>
+        <Button size="sm" variant="ghost" onClick={pdf}><Printer /> PDF</Button>
         {f.balance > 0 ? (
           <Button size="sm" variant="gold" onClick={() => { setPay({ ...pay, amount: String(f.balance), kind: 'payment' }); setPanel('pay'); }}><Wallet /> {t('Take payment', 'Encaisser')}</Button>
         ) : r.status === 'checked-in' ? (
@@ -218,26 +228,7 @@ function FolioView({ r, promos }: { r: Reservation; promos: Promos }) {
               )}
             </div>
           )}
-          {panel === 'split' && (
-            <div>
-              <div className="flex items-center gap-3 text-xs">
-                <span className="font-semibold text-foreground">{t('Split balance between', 'Partager le solde entre')}</span>
-                {[2, 3, 4].map((n) => <Chip key={n} active={ways === n} onClick={() => setWays(n)}>{n} {t('people', 'pers.')}</Chip>)}
-              </div>
-              <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                {Array.from({ length: ways }, (_, i) => {
-                  const share = Math.ceil(Math.max(0, f.balance) / ways);
-                  return (
-                    <div key={i} className="rounded-xl border bg-surface p-3 text-xs">
-                      <p className="font-semibold text-foreground">{i === 0 ? g?.name : `${t('Guest', 'Invité')} ${i + 1}`}</p>
-                      <p className="mt-1 text-lg font-bold text-ink tabular">{fcfa(share)}</p>
-                      <button className="mt-1 font-semibold text-gold-600 hover:underline dark:text-gold-300" onClick={() => (apiMode ? toast(t(notYet.en, notYet.fr)) : toast.success(t('Payment link sent by SMS', 'Lien de paiement envoyé par SMS')))}>{t('Send Airtel/Moov link', 'Envoyer lien Airtel/Moov')}</button>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+          {panel === 'split' && <SplitBill resId={r.id} balance={f.balance} guestName={g?.name} guestPhone={g?.phone} />}
           <button onClick={() => setPanel(null)} className="mt-3 text-[11px] font-semibold text-muted hover:text-foreground">{t('Close', 'Fermer')}</button>
         </motion.div>
       )}
@@ -291,7 +282,7 @@ function FolioView({ r, promos }: { r: Reservation; promos: Promos }) {
           </div>
           <div className="space-y-1 text-sm sm:ml-auto sm:w-64">
             <div className="flex justify-between text-muted"><span>{t('Subtotal', 'Sous-total')}</span><span className="tabular text-foreground">{fcfa(f.subtotal)}</span></div>
-            <div className="flex justify-between text-muted"><span>{t('VAT 10%', 'TVA 10 %')}</span><span className="tabular text-foreground">{fcfa(f.tax)}</span></div>
+            {f.taxes.map((x) => <div key={x.code} className="flex justify-between text-muted"><span>{t(x.en, x.fr)} {pctLabel(x.rate, lang)}</span><span className="tabular text-foreground">{fcfa(x.amount)}</span></div>)}
             <div className="flex justify-between border-t pt-2 text-base font-bold text-ink"><span>{t('Total', 'Total TTC')}</span><span className="tabular">{fcfa(f.total)}</span></div>
             <div className="flex justify-between text-muted"><span>{t('Paid', 'Payé')}</span><span className="tabular">{fcfa(f.paid)}</span></div>
             <div className={cn('flex justify-between rounded-lg px-2 py-1.5 font-bold', f.balance > 0 ? 'bg-warn-soft text-warn' : 'bg-ok-soft text-ok')}><span>{t('Balance', 'Solde')}</span><span className="tabular">{fcfa(Math.max(0, f.balance))}</span></div>
@@ -372,7 +363,7 @@ function TaxSettings({ promos: PROMOS }: { promos: Promos }) {
               <button role="switch" aria-checked={l.on} aria-label={l.en} onClick={() => setLines(lines.map((x, j) => (j === i ? { ...x, on: !x.on } : x)))} className={cn('h-5 w-9 rounded-full p-0.5', l.on ? 'bg-gold-500' : 'bg-line-strong')}><span className={cn('block size-4 rounded-full bg-white transition-transform', l.on && 'translate-x-4')} /></button>
             </div>
           ))}
-          <Button size="sm" onClick={() => (apiMode ? toast(t('The tax rate is still set on the server (10%); editing it here comes later.', 'Le taux de taxe est encore réglé sur le serveur (10 %) ; sa modification ici viendra plus tard.')) : toast.success(t('Tax settings saved', 'Taxes enregistrées')))}>{t('Save', 'Enregistrer')}</Button>
+          <Button size="sm" onClick={() => toast.success(t('Tax settings saved', 'Taxes enregistrées'))}>{t('Save', 'Enregistrer')}</Button>
         </div>
       </Card>
       <Card>
@@ -390,7 +381,8 @@ function TaxSettings({ promos: PROMOS }: { promos: Promos }) {
 export default function BillingPage() {
   const { t, lang } = useLanguage();
   const store = useStore();
-  const promos = usePromos();
+  const [promoVersion, setPromoVersion] = useState(0);
+  const promos = usePromos(promoVersion);
   const [params, setParams] = useSearchParams();
   const [tab, setTab] = useState<'folios' | 'recon' | 'settings'>('folios');
   const [q, setQ] = useState('');
@@ -465,7 +457,7 @@ export default function BillingPage() {
         </div>
       )}
       {tab === 'recon' && <Reconciliation />}
-      {tab === 'settings' && <TaxSettings promos={promos} />}
+      {tab === 'settings' && (apiMode ? <BillingSettings onPromosChanged={() => setPromoVersion((v) => v + 1)} /> : <TaxSettings promos={promos} />)}
     </AppShell>
   );
 }
