@@ -102,15 +102,24 @@ public class MobileMoneyService {
 			throw ApiException.badRequest("use-refund", "Record refunds with the refund action");
 		}
 		Reservation r = BillingService.open(access.reservation(n.reservationId(), Perm.EDIT));
-		if (intents.existsByReservationIdAndStatus(r.getId(), IntentStatus.PENDING)) {
-			throw ApiException.conflict("payment-in-progress", "A mobile-money request is already waiting for the guest's PIN on " + r.getRef());
-		}
 		billing.checkWithinBalance(r, n.amount());
 		String phone = n.phone() != null && !n.phone().isBlank() ? n.phone() : guests.findById(r.getGuestId()).map(Guest::getPhone).orElse(null);
 		if (phone == null || phone.isBlank()) {
 			throw ApiException.badRequest("phone-required", "Enter the phone number to send the request to");
 		}
 		phone = phone.replaceAll("[^+0-9]", "");
+		// a split bill sends several requests at once: to different phones, and together within the balance
+		if (intents.existsByReservationIdAndStatusAndPhone(r.getId(), IntentStatus.PENDING, phone)) {
+			throw ApiException.conflict("payment-in-progress", "A mobile-money request is already waiting for the PIN on this phone for " + r.getRef());
+		}
+		long waiting = intents.pendingTotal(r.getId());
+		if (waiting > 0) {
+			long balance = billing.balance(r);
+			if (waiting + n.amount() > balance) {
+				throw ApiException.conflict("pending-exceeds-balance", "Requests already waiting on " + r.getRef() + " come to " + Money.fcfa(waiting)
+						+ "; at most " + Money.fcfa(Math.max(0, balance - waiting)) + " more can be asked");
+			}
+		}
 
 		Instant now = Instant.now();
 		PaymentIntent i = intents.saveAndFlush(new PaymentIntent(r.getId(), n.method(), gateway.provider(), phone, n.amount(), kind, key, me.id(),

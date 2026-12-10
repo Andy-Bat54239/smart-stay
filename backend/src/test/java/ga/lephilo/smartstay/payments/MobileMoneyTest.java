@@ -161,6 +161,18 @@ class MobileMoneyTest extends ApiTestSupport {
 	}
 
 	@Test
+	void aSplitBillSendsSeveralRequestsWithinTheBalance() throws Exception {
+		long balance = ((Number) read(mvc.perform(get("/api/reservations/" + resId + "/folio").cookie(desk)).andReturn(), "$.balance")).longValue();
+		long share = balance / 3;
+		// phones ending 99 never answer, so the requests stay waiting
+		assertThat(start(desk, resId, "+241 07 10 01 99", share, null).getResponse().getStatus()).isEqualTo(201);
+		assertThat(start(desk, resId, "+241 07 10 02 99", share, null).getResponse().getStatus()).isEqualTo(201);
+		assertThat((String) read(start(desk, resId, "+241 07 10 03 99", share + 3, null), "$.code")).isEqualTo("pending-exceeds-balance");
+		assertThat((String) read(start(desk, resId, "+241 07 10 02 99", 100, null), "$.code")).isEqualTo("payment-in-progress");
+		assertThat(start(desk, resId, "+241 07 10 03 99", balance - 2 * share, null).getResponse().getStatus()).isEqualTo(201);
+	}
+
+	@Test
 	void amountsAreCheckedAgainstTheBalance() throws Exception {
 		assertThat((String) read(start(desk, resId, "+241 07 11 22 33", 10_000_000, null), "$.code")).isEqualTo("amount-exceeds-balance");
 	}

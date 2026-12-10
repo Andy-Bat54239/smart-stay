@@ -240,6 +240,10 @@ public class BillingService {
 	}
 
 	/** Refuses a payment larger than what is still due. */
+	public long balance(Reservation r) {
+		return folios.summary(r).balance();
+	}
+
 	public void checkWithinBalance(Reservation r, long amount) {
 		long balance = folios.summary(r).balance();
 		if (amount > balance) {
