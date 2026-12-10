@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { addDays, differenceInCalendarDays, isSameDay, isWeekend } from 'date-fns';
 import { motion } from 'motion/react';
-import { CalendarPlus, ChevronLeft, ChevronRight, Download, GanttChart, List, Search, Sparkles, BedDouble, Phone, Mail } from 'lucide-react';
+import { CalendarPlus, ChevronLeft, ChevronRight, Download, GanttChart, List, Search, BedDouble, Phone, Mail } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAI } from '@/components/ai/AIContext';
@@ -84,7 +84,7 @@ function Detail({ res, onClose }: { res: Reservation | null; onClose: () => void
 
             {staff && sugg.length > 0 && (
               <div className="rounded-2xl border border-ai/25 bg-ai-soft/60 p-4">
-                <p className="flex items-center gap-1.5 text-xs font-bold text-ai"><Sparkles className="size-3.5" /> {t('Best rooms for this guest', 'Meilleures chambres pour ce client')}</p>
+                <p className="flex items-center gap-1.5 text-xs font-bold text-ai">{t('Best rooms for this guest', 'Meilleures chambres pour ce client')}</p>
                 <div className="mt-3 space-y-2">
                   {sugg.map((s) => (
                     <div key={s.room.id} className="flex items-center gap-3 rounded-xl bg-surface p-2.5">

@@ -2,12 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { differenceInCalendarDays, isSameDay } from 'date-fns';
 import { motion } from 'motion/react';
-import {
-  Activity, BedDouble, CalendarCheck, CalendarPlus, CheckCircle2, Clock, Coins, Crown, KeyRound, LogIn, LogOut, Percent, Play,
-  ShieldCheck, Sparkles, Sun, Users, Wrench, Bus, Utensils, Anchor, Wifi, MessageSquareText,
-  Download,
-  FileText,
-} from 'lucide-react';
+import { Activity, BedDouble, CalendarCheck, CalendarPlus, CheckCircle2, Clock, Coins, Crown, KeyRound, LogIn, LogOut, Percent, Play, ShieldCheck, Sun, Users, Wrench, Bus, Utensils, Anchor, Wifi, MessageSquareText, Download, FileText, SprayCan, ConciergeBell, ListChecks, Target } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppShell } from '@/components/layout/AppShell';
 import { ActivityFeed, FrontDesk, Kpi, PaymentMixCard, RevenueChart, RoomStrip } from '@/components/dashboard/widgets';
@@ -67,7 +62,7 @@ function GuestView() {
 
   const services = [
     { icon: Clock, en: 'Late checkout', fr: 'Départ tardif' },
-    { icon: Sparkles, en: 'Room cleaning', fr: 'Ménage' },
+    { icon: SprayCan, en: 'Room cleaning', fr: 'Ménage' },
     { icon: Bus, en: 'Shuttle seat', fr: 'Place navette' },
     { icon: Utensils, en: 'Dinner table', fr: 'Table au dîner' },
     { icon: Anchor, en: 'Boat tour', fr: 'Balade bateau' },
@@ -136,7 +131,7 @@ function GuestView() {
       </Card>
 
       <Card className="xl:col-span-2">
-        <CardHeader icon={<Sparkles />} title={t('Request a service', 'Demander un service')} subtitle={t('Handled by reception in minutes', 'Traité par l’accueil en quelques minutes')} />
+        <CardHeader icon={<ConciergeBell />} title={t('Request a service', 'Demander un service')} subtitle={t('Handled by reception in minutes', 'Traité par l’accueil en quelques minutes')} />
         <div className="grid grid-cols-2 gap-2 p-5 sm:grid-cols-3">
           {services.map((s) => (
             <button key={s.en} onClick={() => (s.en.startsWith('Talk') ? setCopilotOpen(true) : toast.success(t(`Request sent: ${s.en}`, `Demande envoyée : ${s.fr}`)))} className="flex items-center gap-3 rounded-xl border px-3 py-3 text-left text-[13px] font-semibold text-foreground transition-colors hover:border-gold-500 hover:bg-accent-soft">
@@ -205,7 +200,7 @@ function ReceptionView() {
         <Kpi label={t('Occupancy now', 'Occupation')} value={k.occ} format={(n) => `${n.toFixed(0)}%`} icon={<Percent />} hint={t('12 rooms', '12 chambres')} />
         <Kpi label={t('Arrivals today', 'Arrivées')} value={k.arrivals.length} icon={<LogIn />} hint={t(`${k.arrivals.filter((r) => r.status === 'checked-in').length} done`, `${k.arrivals.filter((r) => r.status === 'checked-in').length} faites`)} />
         <Kpi label={t('Departures today', 'Départs')} value={k.departures.length} icon={<LogOut />} />
-        <Kpi label={t('Rooms to clean', 'À nettoyer')} value={k.dirty} icon={<Sparkles />} />
+        <Kpi label={t('Rooms to clean', 'À nettoyer')} value={k.dirty} icon={<SprayCan />} />
       </div>
       <div className="grid gap-5 xl:grid-cols-[1.4fr_1fr]">
         <FrontDesk />
@@ -232,7 +227,7 @@ function HousekeepingView() {
   return (
     <div className="grid gap-5 xl:grid-cols-[1.5fr_1fr]">
       <Card>
-        <CardHeader icon={<Sparkles />} title={t('My task queue', 'Mes tâches')} subtitle={t('AI-prioritised: rooms with arrivals today first', 'Priorisé par l’IA : chambres avec arrivée en premier')} />
+        <CardHeader icon={<ListChecks />} title={t('My task queue', 'Mes tâches')} subtitle={t('AI-prioritised: rooms with arrivals today first', 'Priorisé par l’IA : chambres avec arrivée en premier')} />
         <div className="space-y-2 p-4">
           {queue
             .sort((a, b) => Number(urgent(b.id)) - Number(urgent(a.id)))
@@ -350,7 +345,7 @@ function ManagerView({ admin }: { admin?: boolean }) {
       {admin && (
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <Kpi label={t('Active users', 'Utilisateurs actifs')} value={14} icon={<Users />} hint={t('6 staff · 8 guests', '6 personnel · 8 clients')} />
-          <Kpi label={t('Forecast accuracy', 'Précision prévision')} value={apiMode ? store.forecast?.accuracy ?? 0 : MODEL_INFO.accuracy} format={(n) => (apiMode && store.forecast?.accuracy === undefined ? '—' : `${n.toFixed(1)}%`)} icon={<Sparkles />} />
+          <Kpi label={t('Forecast accuracy', 'Précision prévision')} value={apiMode ? store.forecast?.accuracy ?? 0 : MODEL_INFO.accuracy} format={(n) => (apiMode && store.forecast?.accuracy === undefined ? '—' : `${n.toFixed(1)}%`)} icon={<Target />} />
           <Kpi label={t('Failed logins (24h)', 'Échecs connexion (24h)')} value={3} icon={<ShieldCheck />} hint={t('none locked', 'aucun blocage')} />
           <Kpi label={t('MFA coverage', 'Couverture MFA')} value={100} format={(n) => `${n.toFixed(0)}%`} icon={<KeyRound />} hint={t('all staff', 'tout le personnel')} />
         </div>
@@ -398,7 +393,7 @@ export default function DashboardPage() {
       }
       actions={
         <>
-          <Button variant="ai" size="sm" onClick={() => setCopilotOpen(true)}><Sparkles /> {t('Brief me', 'Résumé IA')}</Button>
+          <Button variant="ai" size="sm" onClick={() => setCopilotOpen(true)}>{t('Brief me', 'Résumé IA')}</Button>
           {(role === 'receptionist' || role === 'manager' || role === 'admin' || role === 'guest') && (
             <Button size="sm" onClick={() => setBookingOpen(true)}><CalendarPlus /> {t('New booking', 'Réserver')}</Button>
           )}

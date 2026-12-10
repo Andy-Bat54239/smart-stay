@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { addDays } from 'date-fns';
-import { Ban, Crown, Download, Eye, Mail, MessageCircle, Phone, Plus, Search, ShieldAlert, Sparkles, Star, UserPlus, X } from 'lucide-react';
+import { Ban, Crown, Download, Eye, Mail, MessageCircle, Phone, Plus, Search, ShieldAlert, Star, UserPlus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppShell } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/button';
@@ -284,7 +284,7 @@ function WalkIn({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boole
           </Field>
           <Field label={t('Address', 'Adresse')} className="sm:col-span-2"><Input value={f.address} onChange={up('address')} /></Field>
           {dup && (
-            <p className="flex items-center gap-2 rounded-xl bg-ai-soft px-3 py-2 text-xs text-foreground sm:col-span-2"><Sparkles className="size-3.5 text-ai" /> {t(`Possible duplicate: ${dup.name} already has a profile.`, `Doublon possible : ${dup.name} a déjà un profil.`)}</p>
+            <p className="flex items-center gap-2 rounded-xl bg-ai-soft px-3 py-2 text-xs text-foreground sm:col-span-2">{t(`Possible duplicate: ${dup.name} already has a profile.`, `Doublon possible : ${dup.name} a déjà un profil.`)}</p>
           )}
         </div>
         <div className="flex justify-end gap-2 border-t bg-surface-2 px-6 py-3">

@@ -2,9 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { format } from 'date-fns';
 import { motion, useScroll, useTransform } from 'motion/react';
-import {
-  Anchor, ArrowRight, Bike, Bus, CalendarDays, Check, Flame, Mail, MapPin, Music, Phone, Sparkles, Ticket, Trophy, Users, Utensils, Wifi,
-} from 'lucide-react';
+import { Anchor, ArrowRight, Bike, Bus, CalendarDays, Check, Flame, Mail, MapPin, Music, Phone, Ticket, Trophy, Users, Utensils, Wifi } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useSession } from '@/context/SessionContext';
 import { useTypeAvailability } from '@/data/availability';
@@ -156,7 +154,7 @@ function AvailabilityBar() {
         onSubmit={(e) => { e.preventDefault(); if (aiQ.trim()) { ask(aiQ); setAiQ(''); } }}
         className="mt-2 flex items-center gap-2 rounded-2xl bg-surface/60 px-3 py-1.5"
       >
-        <Sparkles className="size-4 shrink-0 text-ai" />
+        <span className="font-display text-sm font-semibold leading-none text-ink">P</span>
         <input value={aiQ} onChange={(e) => setAiQ(e.target.value)} placeholder={t('Or just ask: “a quiet room for 2 this weekend with a boat trip”', 'Ou demandez : « une chambre calme pour 2 ce week-end avec balade en bateau »')} className="h-9 min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted" />
         <button className="shrink-0 rounded-lg px-2 py-1 text-xs font-bold text-ai hover:bg-ai-soft">{t('Ask AI', 'Demander')}</button>
       </form>
@@ -204,7 +202,7 @@ export default function LandingPage() {
               <img src={packagesImg} alt={t('Le Philo stay packages', 'Forfaits séjour Le Philo')} className="h-[520px] w-full object-cover object-top" />
             </div>
             <motion.div animate={{ y: [0, -8, 0] }} transition={{ repeat: Infinity, duration: 5, ease: 'easeInOut' }} className="glass absolute -left-10 top-16 rounded-2xl border px-4 py-3 shadow-pop">
-              <div className="flex items-center gap-2 text-[11px] font-bold text-ai"><Sparkles className="size-3.5" /> {t('AI forecast', 'Prévision IA')}</div>
+              <div className="flex items-center gap-2 text-[11px] font-bold text-ai">{t('AI forecast', 'Prévision IA')}</div>
               <div className="mt-1 text-sm font-semibold text-foreground">{t('This weekend is filling fast', 'Ce week-end se remplit vite')}</div>
             </motion.div>
             <motion.div animate={{ y: [0, 8, 0] }} transition={{ repeat: Infinity, duration: 6, ease: 'easeInOut' }} className="glass absolute -right-6 bottom-20 flex items-center gap-3 rounded-2xl border px-4 py-3 shadow-pop">
@@ -332,7 +330,7 @@ export default function LandingPage() {
             </ul>
             <div className="mt-8 flex flex-wrap gap-2">
               <Button onClick={() => setBookingOpen(true)}>{t('Book a stay', 'Réserver un séjour')}</Button>
-              <Button variant="ai" onClick={() => setCopilotOpen(true)}><Sparkles /> {t('Ask the assistant', 'Demander à l’assistant')}</Button>
+              <Button variant="ai" onClick={() => setCopilotOpen(true)}>{t('Ask the assistant', 'Demander à l’assistant')}</Button>
             </div>
           </div>
         </div>
@@ -354,7 +352,7 @@ export default function LandingPage() {
         onClick={() => setCopilotOpen(true)}
         className="ai-gradient fixed bottom-6 right-6 z-30 flex items-center gap-2 rounded-full py-3 pl-4 pr-5 text-sm font-semibold text-white shadow-pop"
       >
-        <Sparkles className="size-4" /> {t('Ask Philo', 'Demander à Philo')}
+        {t('Ask Philo', 'Demander à Philo')}
       </motion.button>
     </div>
   );

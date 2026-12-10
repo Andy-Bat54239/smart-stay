@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { format } from 'date-fns';
 import { AnimatePresence, motion } from 'motion/react';
-import { BedDouble, Check, CreditCard, Landmark, Loader2, Minus, Plus, Smartphone, Sparkles, Wallet, XCircle } from 'lucide-react';
+import { BedDouble, Check, CreditCard, Landmark, Loader2, Minus, Plus, Smartphone, Wallet, XCircle } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { useAI } from './ai/AIContext';
@@ -272,7 +272,7 @@ export function BookingWizard() {
 
                       {suggestions.length > 0 && (
                         <div className="rounded-xl border border-ai/25 bg-ai-soft/60 p-3">
-                          <p className="mb-2 flex items-center gap-1.5 text-xs font-bold text-ai"><Sparkles className="size-3.5" /> {t('AI room match', 'Suggestion IA')}</p>
+                          <p className="mb-2 flex items-center gap-1.5 text-xs font-bold text-ai">{t('AI room match', 'Suggestion IA')}</p>
                           <div className="flex flex-wrap gap-2">
                             {suggestions.map((s, i) => (
                               <button

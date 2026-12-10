@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Gift, LogOut, Sparkles, Wallet } from 'lucide-react';
+import { Gift, LogOut, Wallet } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { cn, fmtDate } from '@/lib/utils';
 import { api } from '@/api/client';
@@ -22,7 +22,7 @@ export interface LoyaltyHistoryDto {
 }
 
 const KIND: Record<LoyaltyKind, { en: string; fr: string; icon: typeof Gift }> = {
-  welcome: { en: 'Welcome bonus', fr: 'Bonus de bienvenue', icon: Sparkles },
+  welcome: { en: 'Welcome bonus', fr: 'Bonus de bienvenue', icon: Gift },
   stay: { en: 'Stay', fr: 'Séjour', icon: LogOut },
   goodwill: { en: 'Goodwill', fr: 'Geste commercial', icon: Gift },
   opening: { en: 'Earlier balance', fr: 'Solde antérieur', icon: Wallet },

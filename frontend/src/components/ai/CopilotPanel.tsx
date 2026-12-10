@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowUp, Lightbulb, Mic, RotateCcw, Sparkles, ThumbsDown, ThumbsUp, X, UserRound } from 'lucide-react';
+import { ArrowUp, Lightbulb, Mic, RotateCcw, ThumbsDown, ThumbsUp, X, UserRound } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLanguage } from '@/context/LanguageContext';
 import { useSession } from '@/context/SessionContext';
@@ -102,8 +102,8 @@ export function CopilotPanel() {
               <div className="ai-gradient absolute inset-x-0 top-0 h-0.5" />
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="ai-gradient grid size-9 place-items-center rounded-xl text-white shadow-sm">
-                    <Sparkles className="size-4" />
+                  <div className="grid size-9 place-items-center rounded-xl bg-primary text-gold-300 shadow-sm ring-1 ring-gold-500/30 dark:text-primary-foreground">
+                    <span className="font-display text-sm font-semibold leading-none">P</span>
                   </div>
                   <div>
                     <div className="font-bold text-foreground">Philo AI</div>
@@ -166,8 +166,8 @@ export function CopilotPanel() {
                 ) : (
                 <motion.div key={m.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className={cn('flex gap-2.5', m.from === 'user' && 'justify-end')}>
                   {m.from === 'ai' && (
-                    <div className="ai-gradient mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg text-white">
-                      <Sparkles className="size-3.5" />
+                    <div className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg bg-primary text-gold-300 ring-1 ring-gold-500/30 dark:text-primary-foreground">
+                      <span className="font-display text-xs font-semibold leading-none">P</span>
                     </div>
                   )}
                   <div className={cn('max-w-[85%]', m.from === 'user' && 'order-first')}>
@@ -220,8 +220,8 @@ export function CopilotPanel() {
 
               {thinking && (
                 <div className="flex items-center gap-2.5">
-                  <div className="ai-gradient grid size-7 place-items-center rounded-lg text-white">
-                    <Sparkles className="size-3.5 animate-spin [animation-duration:2.5s]" />
+                  <div className="grid size-7 animate-pulse place-items-center rounded-lg bg-primary text-gold-300 ring-1 ring-gold-500/30 dark:text-primary-foreground">
+                    <span className="font-display text-xs font-semibold leading-none">P</span>
                   </div>
                   <div className="ai-shimmer rounded-2xl border px-4 py-2.5 text-xs text-muted">{t('Thinking…', 'Réflexion…')}</div>
                 </div>

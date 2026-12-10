@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { addDays } from 'date-fns';
 import { AnimatePresence, motion } from 'motion/react';
-import { BedDouble, Box, Flame, GripVertical, Hand, Layers, MousePointerClick, Sparkles, Sprout, Wrench, User, Check } from 'lucide-react';
+import { BedDouble, Box, Flame, GripVertical, Hand, Layers, MousePointerClick, Sprout, Wrench, User, Check } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppShell } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/button';
@@ -339,7 +339,7 @@ export default function RoomsPage() {
             </div>
             {dragging && (
               <div className="border-t bg-ai-soft/50 px-4 py-3 text-xs text-foreground">
-                <p className="flex items-center gap-1.5 font-bold text-ai"><Sparkles className="size-3.5" /> {t('AI is ranking rooms…', 'L’IA classe les chambres…')}</p>
+                <p className="flex items-center gap-1.5 font-bold text-ai">{t('AI is ranking rooms…', 'L’IA classe les chambres…')}</p>
                 <p className="mt-1 text-muted">{t('★ marks the best match for', '★ indique le meilleur choix pour')} {store.guest(dragging.guestId)?.name} ({initials(store.guest(dragging.guestId)?.name ?? '')}). {t('Greyed rooms are unavailable for these dates.', 'Les chambres grisées ne sont pas libres à ces dates.')}</p>
                 <button onClick={() => setDragging(null)} className="mt-2 font-semibold text-muted hover:text-foreground">{t('Cancel', 'Annuler')}</button>
               </div>

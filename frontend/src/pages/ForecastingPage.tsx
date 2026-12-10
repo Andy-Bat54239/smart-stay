@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { addDays, format, isWeekend } from 'date-fns';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { AlertTriangle, CalendarPlus, Check, Download, FileSpreadsheet, Gauge, RefreshCw, Sparkles, Tag, Users, X } from 'lucide-react';
+import { AlertTriangle, CalendarPlus, Check, Download, FileSpreadsheet, Gauge, RefreshCw, Tag, Users, X, TrendingUp } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppShell } from '@/components/layout/AppShell';
 import { ForecastWhatIf } from '@/components/dashboard/ForecastWhatIf';
@@ -237,7 +237,7 @@ function AccuracyCard({ history, weeks, subtitle, bar }: { history: { label: str
   const { t } = useLanguage();
   return (
     <Card>
-      <CardHeader icon={<Sparkles />} title={t('Forecast vs actual', 'Prévision vs réel')} subtitle={subtitle} />
+      <CardHeader icon={<TrendingUp />} title={t('Forecast vs actual', 'Prévision vs réel')} subtitle={subtitle} />
       <div className="flex gap-4 px-5 pt-3 text-[11px] font-semibold text-muted">
         <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded bg-[var(--series-1)]" /> {t('Actual', 'Réel')}</span>
         <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 border-t-2 border-dashed border-[var(--series-2)]" /> {t('Predicted', 'Prévu')}</span>

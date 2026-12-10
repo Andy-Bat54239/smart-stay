@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { enGB, fr } from 'date-fns/locale';
-import { CalendarCheck, CheckCheck, CircleAlert, CreditCard, Mail, Megaphone, MessageCircle, Plug, Send, Smartphone, Sparkles, Wrench, Zap, LogIn, Settings2, Bell } from 'lucide-react';
+import { CalendarCheck, CheckCheck, CircleAlert, CreditCard, Mail, Megaphone, MessageCircle, Plug, Send, Smartphone, Wrench, Zap, LogIn, Settings2, Bell, SprayCan } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppShell } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/button';
@@ -21,7 +21,7 @@ import { apiMode } from '@/api/mode';
 import type { BroadcastDto, MessagingStatusDto } from '@/api/types';
 import { toBroadcast } from '@/api/mappers';
 
-const KIND_ICON: Record<Notice['kind'], typeof Bell> = { booking: CalendarCheck, checkin: LogIn, housekeeping: Sparkles, maintenance: Wrench, payment: CreditCard, promo: Megaphone, system: Settings2, ai: Zap };
+const KIND_ICON: Record<Notice['kind'], typeof Bell> = { booking: CalendarCheck, checkin: LogIn, housekeeping: SprayCan, maintenance: Wrench, payment: CreditCard, promo: Megaphone, system: Settings2, ai: Zap };
 const KIND_TONE: Record<Notice['kind'], string> = { booking: 'bg-accent-soft text-ink', checkin: 'bg-info-soft text-info', housekeeping: 'bg-ai-soft text-ai', maintenance: 'bg-bad-soft text-bad', payment: 'bg-ok-soft text-ok', promo: 'bg-warn-soft text-warn', system: 'bg-surface-2 text-muted', ai: 'bg-ai-soft text-ai' };
 const CH: { id: Channel; en: string; fr: string; icon: typeof Mail }[] = [
   { id: 'sms', en: 'SMS', fr: 'SMS', icon: Smartphone },
@@ -155,7 +155,7 @@ function Composer() {
   return (
     <div className="grid gap-5 xl:grid-cols-[1fr_300px]">
       <Card>
-        <CardHeader icon={<Megaphone />} title={t('Broadcast message', 'Message de diffusion')} subtitle={t('Promotions and announcements to guests or staff', 'Promotions et annonces aux clients ou au personnel')} action={<Button size="sm" variant="ai" onClick={draftAI}><Sparkles /> {t('Draft with AI', 'Rédiger avec l’IA')}</Button>} />
+        <CardHeader icon={<Megaphone />} title={t('Broadcast message', 'Message de diffusion')} subtitle={t('Promotions and announcements to guests or staff', 'Promotions et annonces aux clients ou au personnel')} action={<Button size="sm" variant="ai" onClick={draftAI}>{t('Draft with AI', 'Rédiger avec l’IA')}</Button>} />
         <div className="grid gap-3 p-5 sm:grid-cols-2">
           <Field label={t('Audience', 'Audience')}><Select value={f.audience} onChange={(e) => setF({ ...f, audience: e.target.value as Audience })}>{AUDIENCES.map((a) => <option key={a.id} value={a.id}>{t(a.en, a.fr)} ({reach[a.id] ?? '…'})</option>)}</Select></Field>
           <Field label={t('Type', 'Type')}>

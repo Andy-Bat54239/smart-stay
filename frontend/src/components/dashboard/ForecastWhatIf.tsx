@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import * as Slider from '@radix-ui/react-slider';
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { AlertTriangle, Megaphone, Sparkles, Users, Wand2 } from 'lucide-react';
+import { AlertTriangle, Megaphone, Users, Wand2, TrendingUp } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useStore } from '@/data/store';
 import { forecastSeries } from '@/data/forecast';
@@ -62,7 +62,7 @@ export function ForecastWhatIf() {
   return (
     <Card id="whatif" className="scroll-mt-24">
       <CardHeader
-        icon={<Sparkles />}
+        icon={<TrendingUp />}
         title={t('Occupancy forecast & what-if', 'Prévision d’occupation & simulation')}
         subtitle={series.empty ? t('No forecast yet', 'Pas encore de prévision') : t(series.model.en, series.model.fr)}
         action={

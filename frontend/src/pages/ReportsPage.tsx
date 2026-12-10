@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { addDays, subMonths, subWeeks, subYears } from 'date-fns';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { BarChart3, CalendarClock, Download, FileText, Globe2, LayoutGrid, Moon, Plus, Printer, Sparkles, Trash2, Wand2 } from 'lucide-react';
+import { BarChart3, CalendarClock, Download, FileText, Globe2, LayoutGrid, Moon, Plus, Printer, Trash2, Wand2, Target } from 'lucide-react';
 import { apiMode } from '@/api/mode';
 import { change, exportReport, hotelTime, nationalityLabel, presetPeriod, useBreakdown, useRecipients, useReportData, type Dim, type Period, type Preset } from '@/api/reports';
 import { useApiError } from '@/api/errors';
@@ -184,7 +184,7 @@ function ExecSummary({ live }: { live?: { kpis?: KpiReportDto; mix?: MixDto; per
   return (
     <Card className="print-area">
       <CardHeader
-        icon={<Sparkles />}
+        icon={<FileText />}
         title={t('AI executive summary', 'Synthèse IA')}
         subtitle={apiMode ? t('Written from the figures of the chosen period', 'Rédigée à partir des chiffres de la période choisie') : t('Written from this month’s live data', 'Rédigée à partir des données du mois')}
         action={
@@ -521,9 +521,9 @@ export default function ReportsPage() {
                   </div>
                 ))}
                 {apiMode ? (
-                  otaFee > 0 && <p className="rounded-xl bg-ai-soft px-3 py-2 text-[11px] text-foreground"><Sparkles className="mr-1 inline size-3 text-ai" />{t(`OTA commission this period: about ${fcfa(otaFee)}.`, `Commission OTA sur la période : environ ${fcfa(otaFee)}.`)}</p>
+                  otaFee > 0 && <p className="rounded-xl bg-ai-soft px-3 py-2 text-[11px] text-foreground">{t(`OTA commission this period: about ${fcfa(otaFee)}.`, `Commission OTA sur la période : environ ${fcfa(otaFee)}.`)}</p>
                 ) : (
-                  <p className="rounded-xl bg-ai-soft px-3 py-2 text-[11px] text-foreground"><Sparkles className="mr-1 inline size-3 text-ai" />{t('Shifting 5 pts from OTA to direct saves ~180k FCFA/month in commission.', 'Transférer 5 pts de l’OTA vers le direct économise ~180k FCFA/mois de commission.')}</p>
+                  <p className="rounded-xl bg-ai-soft px-3 py-2 text-[11px] text-foreground">{t('Shifting 5 pts from OTA to direct saves ~180k FCFA/month in commission.', 'Transférer 5 pts de l’OTA vers le direct économise ~180k FCFA/mois de commission.')}</p>
                 )}
               </div>
             </Card>
@@ -562,7 +562,7 @@ export default function ReportsPage() {
 
         {on.includes('accuracy') && (
           <Card>
-            <CardHeader icon={<Sparkles />} title={t('Forecast accuracy report', 'Rapport de précision')} subtitle={apiMode ? t('Last 8 weeks, each forecast 7 days ahead — lower MAPE is better', '8 dernières semaines, prévues 7 jours avant — un MAPE plus bas est meilleur') : t('Weekly MAPE — lower is better', 'MAPE hebdomadaire — plus bas = mieux')} />
+            <CardHeader icon={<Target />} title={t('Forecast accuracy report', 'Rapport de précision')} subtitle={apiMode ? t('Last 8 weeks, each forecast 7 days ahead — lower MAPE is better', '8 dernières semaines, prévues 7 jours avant — un MAPE plus bas est meilleur') : t('Weekly MAPE — lower is better', 'MAPE hebdomadaire — plus bas = mieux')} />
             <div className="grid gap-3 p-5 sm:grid-cols-4">
               {(apiMode
                 ? [

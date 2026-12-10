@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router';
 import * as Popover from '@radix-ui/react-popover';
 import { AnimatePresence, motion } from 'motion/react';
-import { Bell, ChevronsLeft, ChevronsRight, LogOut, Menu, Moon, Search, Sparkles, Sun, X, Check } from 'lucide-react';
+import { Bell, ChevronsLeft, ChevronsRight, LogOut, Menu, Moon, Search, Sun, X, Check } from 'lucide-react';
 import { apiMode } from '@/api/mode';
 import { useLanguage } from '@/context/LanguageContext';
 import { ROLE_LABEL, ROLE_PROFILES, useSession, type Role } from '@/context/SessionContext';
@@ -107,7 +107,7 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
       {!collapsed && (
         <div className="relative z-10 m-3 rounded-2xl border border-gold-500/20 bg-gradient-to-br from-gold-500/15 to-transparent p-4">
           <div className="flex items-center gap-2 text-xs font-bold text-gold-300">
-            <Sparkles className="size-3.5" /> Philo AI
+            Philo AI
           </div>
           <p className="mt-1 text-[11px] leading-relaxed text-cream-100/65">{t('Press ⌘K anywhere to search or ask a question.', 'Appuyez sur ⌘K partout pour chercher ou poser une question.')}</p>
         </div>
@@ -291,8 +291,7 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
                   onClick={() => setCopilotOpen(!copilotOpen)}
                   className={cn('flex h-9 items-center gap-1.5 rounded-xl px-3 text-[13px] font-semibold', copilotOpen ? 'ai-gradient text-white' : 'border border-ai/30 bg-ai-soft text-ai hover:brightness-95')}
                 >
-                  <Sparkles className="size-4" />
-                  <span className="hidden sm:inline">AI</span>
+                  <span className="font-semibold">AI</span>
                 </button>
               </Tip>
               <div className="ml-1 hidden h-6 w-px bg-line-strong sm:block" />

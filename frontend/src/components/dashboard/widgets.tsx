@@ -4,7 +4,7 @@ import { isSameDay, formatDistanceToNowStrict } from 'date-fns';
 import { enGB, fr } from 'date-fns/locale';
 import { animate, motion } from 'motion/react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, LabelList } from 'recharts';
-import { ArrowDownRight, ArrowUpRight, BedDouble, CircleDollarSign, DoorOpen, LogIn, LogOut, Sparkles } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, BedDouble, CircleDollarSign, DoorOpen, LogIn, LogOut, Activity } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLanguage } from '@/context/LanguageContext';
 import { useStore } from '@/data/store';
@@ -159,7 +159,7 @@ export function ActivityFeed() {
   const color = { checkin: 'bg-info', checkout: 'bg-muted', booking: 'bg-gold-500', room: 'bg-warn', payment: 'bg-ok', ai: 'bg-ai' } as const;
   return (
     <Card>
-      <CardHeader icon={<Sparkles />} title={t('Live activity', 'Activité en direct')} action={<span className="flex items-center gap-1.5 text-[11px] font-semibold text-ok"><span className="size-1.5 animate-pulse rounded-full bg-ok" /> Live</span>} />
+      <CardHeader icon={<Activity />} title={t('Live activity', 'Activité en direct')} action={<span className="flex items-center gap-1.5 text-[11px] font-semibold text-ok"><span className="size-1.5 animate-pulse rounded-full bg-ok" /> Live</span>} />
       <div className="relative space-y-0.5 p-3">
         {activity.slice(0, 7).map((a) => (
           <motion.div key={a.id} layout initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} className="flex gap-3 rounded-xl px-2 py-2">

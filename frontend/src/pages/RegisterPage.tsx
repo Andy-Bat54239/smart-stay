@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { AnimatePresence, motion } from 'motion/react';
 import { OTPInput, type SlotProps } from 'input-otp';
-import { ArrowLeft, Check, Eye, EyeOff, MailCheck, Sparkles } from 'lucide-react';
+import { ArrowLeft, Check, Eye, EyeOff, MailCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLanguage } from '@/context/LanguageContext';
 import { fromMe, useSession } from '@/context/SessionContext';
@@ -216,7 +216,7 @@ export default function RegisterPage() {
                   </div>
 
                   <div className="mt-5 rounded-2xl border bg-surface p-4">
-                    <p className="flex items-center gap-1.5 text-xs font-bold text-foreground"><Sparkles className="size-3.5 text-ai" /> {t('Preferences (optional) — the AI uses these to pick your room', 'Préférences (facultatif) — l’IA s’en sert pour choisir votre chambre')}</p>
+                    <p className="flex items-center gap-1.5 text-xs font-bold text-foreground">{t('Preferences (optional) — the AI uses these to pick your room', 'Préférences (facultatif) — l’IA s’en sert pour choisir votre chambre')}</p>
                     <div className="mt-3 flex flex-wrap gap-1.5">
                       {['Solo', 'Duo', 'VIP'].map((r) => <Chip key={r} active={roomPref === r} onClick={() => setRoomPref(roomPref === r ? '' : r)}>{r}</Chip>)}
                       <span className="mx-1 w-px bg-line-strong" />

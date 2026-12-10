@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { isSameDay } from 'date-fns';
 import { motion } from 'motion/react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { AlertTriangle, ArrowRight, CheckCircle2, ClipboardCheck, Download, PackagePlus, Plus, Search, Sparkles, Sprout, Wrench } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CheckCircle2, ClipboardCheck, Download, PackagePlus, Plus, Search, Sprout, Wrench } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppShell } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/button';
@@ -268,7 +268,7 @@ function Inventory() {
           );
         })}
         {store.stock.some((s) => s.qty / s.par < 0.4) && (
-          <p className="flex items-start gap-2 rounded-xl bg-ai-soft px-3 py-2 text-xs text-foreground"><Sparkles className="mt-0.5 size-3.5 text-ai" /> {t('AI: weekend occupancy forecast is high — order towels and soap kits before Friday.', 'IA : forte occupation prévue ce week-end — commandez serviettes et kits avant vendredi.')}</p>
+          <p className="flex items-start gap-2 rounded-xl bg-ai-soft px-3 py-2 text-xs text-foreground">{t('AI: weekend occupancy forecast is high — order towels and soap kits before Friday.', 'IA : forte occupation prévue ce week-end — commandez serviettes et kits avant vendredi.')}</p>
         )}
       </div>
     </Card>

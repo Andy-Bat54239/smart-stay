@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { AnimatePresence, motion } from 'motion/react';
 import { OTPInput, type SlotProps } from 'input-otp';
-import { ArrowLeft, Eye, EyeOff, Lock, Mail, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, Lock, Mail, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLanguage } from '@/context/LanguageContext';
 import { fromMe, ROLE_LABEL, ROLE_PROFILES, useSession, type Role } from '@/context/SessionContext';
@@ -145,7 +145,7 @@ export default function LoginPage() {
                 { en: 'Ask anything with ⌘K — in English or French', fr: 'Posez vos questions avec ⌘K — en français ou en anglais' },
               ].map((f, i) => (
                 <motion.div key={f.en} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.2 + i * 0.1 }} className="flex items-center gap-3 rounded-2xl border border-gold-500/15 bg-cream-100/[0.04] px-4 py-3 text-sm text-cream-100/85">
-                  <Sparkles className="size-4 shrink-0 text-gold-300" /> {t(f.en, f.fr)}
+                  <span className="size-1.5 shrink-0 rounded-full bg-gold-500" /> {t(f.en, f.fr)}
                 </motion.div>
               ))}
             </div>

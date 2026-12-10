@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { enGB, fr } from 'date-fns/locale';
 import { motion } from 'motion/react';
-import { ArrowUp, BookOpen, Bot, CheckCircle2, Inbox, MessageSquareText, Mic, Plus, RotateCcw, Send, Sparkles, ThumbsDown, ThumbsUp, UserRound } from 'lucide-react';
+import { ArrowUp, BookOpen, Bot, CheckCircle2, Inbox, MessageSquareText, Mic, Plus, RotateCcw, Send, ThumbsDown, ThumbsUp, UserRound } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAI } from '@/components/ai/AIContext';
@@ -36,7 +36,7 @@ function ChatPanel({ tall }: { tall?: boolean }) {
     <Card className={cn('flex flex-col overflow-hidden', tall ? 'h-[calc(100vh-220px)] min-h-[520px]' : 'h-[560px]')}>
       <div className="flex items-center justify-between border-b px-5 py-3">
         <div className="flex items-center gap-3">
-          <div className="ai-gradient grid size-9 place-items-center rounded-xl text-white"><Sparkles className="size-4" /></div>
+          <div className="grid size-9 place-items-center rounded-xl bg-primary text-gold-300 ring-1 ring-gold-500/30 dark:text-primary-foreground"><span className="font-display text-sm font-semibold leading-none">P</span></div>
           <div><p className="text-sm font-bold text-foreground">Philo AI</p><p className="flex items-center gap-1.5 text-[11px] text-muted"><span className="size-1.5 rounded-full bg-ok" /> {apiMode ? t('Runs on Claude · a receptionist can take over', 'Fonctionne avec Claude · la réception peut prendre le relais') : t('Online · replies instantly', 'En ligne · répond instantanément')}</p></div>
         </div>
         <div className="flex items-center gap-2">
@@ -56,7 +56,7 @@ function ChatPanel({ tall }: { tall?: boolean }) {
         )}
         {messages.map((m) => m.from === 'event' ? <EventLine key={m.id} msg={m} /> : m.from === 'staff' ? <StaffBubble key={m.id} msg={m} /> : (
           <motion.div key={m.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className={cn('flex gap-2.5', m.from === 'user' && 'justify-end')}>
-            {m.from === 'ai' && <div className="ai-gradient mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg text-white"><Sparkles className="size-3.5" /></div>}
+            {m.from === 'ai' && <div className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg bg-primary text-gold-300 ring-1 ring-gold-500/30 dark:text-primary-foreground"><span className="font-display text-xs font-semibold leading-none">P</span></div>}
             <div className="max-w-[78%]">
               <ToolChips msg={m} />
               {m.error ? <ChatError msg={m} /> : (m.text || !m.tools?.length) && (
@@ -156,7 +156,7 @@ function StaffInbox() {
           {cur.status !== 'resolved' && (
             <div className="border-t p-3">
               <div className="mb-2 flex gap-1.5 overflow-x-auto">
-                <span className="flex shrink-0 items-center gap-1 text-[11px] font-semibold text-ai"><Sparkles className="size-3" /> {t('Suggested:', 'Suggestion :')}</span>
+                <span className="flex shrink-0 items-center gap-1 text-[11px] font-semibold text-ai">{t('Suggested:', 'Suggestion :')}</span>
                 {[t('Of course! I’ve noted it — see you soon.', 'Bien sûr ! C’est noté — à très bientôt.'), t('Our driver will meet you at arrivals with a Le Philo sign.', 'Notre chauffeur vous attendra à l’arrivée avec une pancarte Le Philo.')].map((s) => (
                   <button key={s} onClick={() => setReply(s)} className="shrink-0 rounded-full border px-3 py-1 text-[11px] text-muted hover:text-foreground">{s}</button>
                 ))}
@@ -198,7 +198,7 @@ function Knowledge() {
             <Field label={t('Answer', 'Réponse')}><Textarea value={nq.a} onChange={(e) => setNq({ ...nq, a: e.target.value })} className="min-h-[60px]" /></Field>
             <Button size="sm" disabled={!nq.q || !nq.a} onClick={() => { setFaqs([...faqs, nq]); setNq({ q: '', a: '' }); }}><Plus /> {t('Add to knowledge base', 'Ajouter')}</Button>
           </div>
-          <Button size="sm" variant="ai" onClick={() => toast.success(t('Assistant retrained with the latest answers', 'Assistant mis à jour avec les dernières réponses'))}><Sparkles /> {t('Publish to assistant', 'Publier vers l’assistant')}</Button>
+          <Button size="sm" variant="ai" onClick={() => toast.success(t('Assistant retrained with the latest answers', 'Assistant mis à jour avec les dernières réponses'))}>{t('Publish to assistant', 'Publier vers l’assistant')}</Button>
         </div>
       </Card>
       <Card>
