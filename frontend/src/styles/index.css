@@ -14,16 +14,16 @@
   --gold-500: #c9a227;
   --gold-300: #e8c547;
   --cream-50: #fbf8f2;
-  --cream-100: #f5f0e8;
+  --cream-100: #f6f1e7;
   --cream-200: #eae4d5;
 
-  --background: var(--cream-100);
+  --background: #f6f2e9;
   --surface: #ffffff;
-  --surface-2: #faf7f0;
+  --surface-2: #f9f6ee;
   --elevated: rgba(255, 255, 255, 0.72);
   --foreground: #1a1a18;
   --muted-foreground: #6b6459;
-  --border: rgba(27, 58, 40, 0.11);
+  --border: rgba(27, 58, 40, 0.09);
   --border-strong: rgba(27, 58, 40, 0.2);
   --primary: var(--forest-800);
   --primary-foreground: var(--cream-100);
@@ -51,7 +51,8 @@
   --series-3: #7c5cd6;
   --chart-grid: rgba(27, 58, 40, 0.08);
 
-  --shadow-card: 0 1px 2px rgba(17, 37, 26, 0.04), 0 8px 24px -12px rgba(17, 37, 26, 0.12);
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.8) inset, 0 1px 2px rgba(17, 37, 26, 0.05), 0 12px 28px -18px rgba(17, 37, 26, 0.18);
+  --shadow-lift: 0 1px 0 rgba(255, 255, 255, 0.8) inset, 0 2px 4px rgba(17, 37, 26, 0.06), 0 22px 40px -22px rgba(17, 37, 26, 0.28);
   --shadow-pop: 0 24px 60px -20px rgba(11, 26, 17, 0.35);
   --sidebar: var(--forest-800);
 }
@@ -84,7 +85,8 @@
   --series-2: #b88c16;
   --series-3: #9277ec;
   --chart-grid: rgba(242, 237, 227, 0.07);
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px -12px rgba(0, 0, 0, 0.5);
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 28px -18px rgba(0, 0, 0, 0.6);
+  --shadow-lift: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 2px 4px rgba(0, 0, 0, 0.35), 0 22px 40px -22px rgba(0, 0, 0, 0.8);
   --shadow-pop: 0 24px 60px -20px rgba(0, 0, 0, 0.7);
   --sidebar: #0a140e;
 }
@@ -128,10 +130,11 @@
   --color-cream-200: var(--cream-200);
   --color-sidebar: var(--sidebar);
   --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
-  --font-display: 'Playfair Display', Georgia, serif;
+  --font-display: 'Fraunces', Georgia, serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
   --shadow-card: var(--shadow-card);
   --shadow-pop: var(--shadow-pop);
+  --shadow-lift: var(--shadow-lift);
 }
 
 @layer base {
@@ -151,10 +154,21 @@
     font-family: var(--font-sans);
     font-size: 14px;
     transition: background-color 0.3s ease;
+    background-image:
+      radial-gradient(900px 420px at 85% -80px, rgba(201, 162, 39, 0.10), transparent 70%),
+      radial-gradient(700px 380px at -5% -60px, rgba(45, 90, 61, 0.09), transparent 70%);
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+  }
+  .dark body {
+    background-image:
+      radial-gradient(900px 420px at 85% -80px, rgba(201, 162, 39, 0.07), transparent 70%),
+      radial-gradient(700px 380px at -5% -60px, rgba(74, 128, 96, 0.10), transparent 70%);
   }
   h1, h2, h3 {
     font-family: var(--font-display);
-    letter-spacing: -0.01em;
+    letter-spacing: -0.02em;
+    font-optical-sizing: auto;
   }
   ::selection {
     background: rgba(201, 162, 39, 0.35);
@@ -170,6 +184,8 @@
 
 @layer utilities {
   .tabular { font-variant-numeric: tabular-nums; }
+  .hairline-top { box-shadow: inset 0 1px 0 var(--border-strong); }
+  .rail-gold { background: linear-gradient(180deg, var(--gold-300), var(--gold-600)); }
   .glass {
     background: var(--elevated);
     backdrop-filter: blur(18px) saturate(1.4);
