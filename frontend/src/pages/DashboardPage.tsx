@@ -5,6 +5,8 @@ import { motion } from 'motion/react';
 import {
   Activity, BedDouble, CalendarCheck, CalendarPlus, CheckCircle2, Clock, Coins, Crown, KeyRound, LogIn, LogOut, Percent, Play,
   ShieldCheck, Sparkles, Sun, Users, Wrench, Bus, Utensils, Anchor, Wifi, MessageSquareText,
+  Download,
+  FileText,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppShell } from '@/components/layout/AppShell';
@@ -20,6 +22,9 @@ import { ROLE_LABEL, useSession } from '@/context/SessionContext';
 import { resTotal, useStore } from '@/data/store';
 import { MODEL_INFO, revenueByMonth } from '@/data/seed';
 import { apiMode } from '@/api/mode';
+import { download } from '@/api/client';
+import { useApiError } from '@/api/errors';
+import { LoyaltyHistory, useLoyalty } from '@/components/LoyaltyHistory';
 import { tierOf } from '@/lib/loyalty';
 import { compact, fcfa, fmtDate, nights, today } from '@/lib/utils';
 
@@ -55,6 +60,10 @@ function GuestView() {
   const pts = guest?.loyalty ?? 0;
   const tier = tierOf(pts);
   const tierMax = tier.next ?? pts;
+  const [hist] = useLoyalty(apiMode && guest ? '/me/loyalty' : null, pts);
+  const fail = useApiError();
+  // every stay with something on its bill, latest first: the guest downloads its invoice (API mode)
+  const invoices = [...mine].filter((r) => r.status !== 'pending').sort((a, b) => +b.checkIn - +a.checkIn);
 
   const services = [
     { icon: Clock, en: 'Late checkout', fr: 'Départ tardif' },
@@ -118,6 +127,12 @@ function GuestView() {
           </div>
         </div>
         <p className="mt-3 text-center text-xs text-muted">{tier.next ? t(`${tierMax - pts} pts to the next tier`, `${tierMax - pts} pts avant le niveau suivant`) : t('Top tier reached 🎉', 'Niveau maximum atteint 🎉')}</p>
+        {hist && (
+          <div className="mt-4 border-t pt-3">
+            <p className="mb-1 text-[11px] font-semibold text-muted">{t('Points history · 1 point per 1 000 FCFA of each stay', 'Historique · 1 point par tranche de 1 000 FCFA de chaque séjour')}</p>
+            <LoyaltyHistory entries={hist.entries} max={4} />
+          </div>
+        )}
       </Card>
 
       <Card className="xl:col-span-2">
@@ -145,6 +160,22 @@ function GuestView() {
           <Badge tone={current && current.paid >= total ? 'ok' : 'warn'} className="mt-3">{current && current.paid >= total ? t('Fully paid', 'Soldé') : t('Balance due at checkout', 'Solde au départ')}</Badge>
         </div>
       </Card>}
+
+      {apiMode && invoices.length > 0 && (
+        <Card className={current ? 'xl:col-span-3' : ''}>
+          <CardHeader icon={<FileText />} title={t('My invoices', 'Mes factures')} subtitle={t('PDF in your language', 'PDF dans votre langue')} />
+          <div className="divide-y px-5 pb-3">
+            {invoices.map((r) => (
+              <div key={r.id} className="flex items-center gap-3 py-2 text-xs">
+                <span className="font-mono text-muted">FAC-{r.ref.slice(3)}</span>
+                <span className="flex-1 text-foreground">{fmtDate(r.checkIn, lang, 'd MMM')} → {fmtDate(r.checkOut, lang, 'd MMM yyyy')}</span>
+                <span className="font-semibold tabular text-foreground">{fcfa(resTotal(r, store.rooms))}</span>
+                <Button size="sm" variant="ghost" onClick={() => download(`/reservations/${r.id}/invoice.pdf?lang=${lang}`, `FAC-${r.ref.slice(3)}.pdf`).catch(fail)}><Download /> PDF</Button>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       <Card className="xl:col-span-3">
         <CardHeader icon={<CalendarCheck />} title={t('Upcoming stays', 'Séjours à venir')} action={<Button size="sm" variant="outline" onClick={() => setBookingOpen(true)}><CalendarPlus /> {t('New', 'Nouveau')}</Button>} />

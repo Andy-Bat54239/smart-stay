@@ -21,6 +21,7 @@ import { tierOf } from '@/lib/loyalty';
 import { api, download } from '@/api/client';
 import { useApiError } from '@/api/errors';
 import { apiMode } from '@/api/mode';
+import { LoyaltyHistory, useLoyalty, type LoyaltyHistoryDto } from '@/components/LoyaltyHistory';
 import { ContactPrefsTable, templateLabel, useGuestMessages } from '@/components/messaging';
 
 function useGuestStats() {
@@ -56,6 +57,9 @@ function Profile({ guest, onClose }: { guest: Guest | null; onClose: () => void 
   const stats = useGuestStats();
   const canEdit = session?.role !== 'finance';
   const sent = useGuestMessages(guest?.id);
+  const [hist, setHist] = useLoyalty(apiMode && guest ? `/guests/${guest.id}/loyalty` : null, g?.loyalty);
+  const [gw, setGw] = useState<{ points: string; note: string } | null>(null);
+  const [giving, setGiving] = useState(false);
   if (!g) return <Dialog open={false} />;
   const s = stats[g.id];
   const tier = tierOf(g.loyalty);
@@ -119,12 +123,46 @@ function Profile({ guest, onClose }: { guest: Guest | null; onClose: () => void 
             <div className="flex items-center justify-between text-xs">
               <span className="flex items-center gap-1.5 font-bold text-ink"><Crown className="size-3.5" /> {t(tier.en, tier.fr)} · {g.loyalty} pts</span>
               {canEdit && !apiMode && <button className="font-semibold text-muted hover:text-foreground" onClick={() => { patch({ loyalty: g.loyalty + 250 }); toast.success(t('+250 goodwill points', '+250 points offerts')); }}>+250 {t('goodwill', 'geste')}</button>}
+              {canEdit && apiMode && !gw && <button className="font-semibold text-muted hover:text-foreground" onClick={() => setGw({ points: '250', note: '' })}>+ {t('goodwill', 'geste')}</button>}
             </div>
             {tier.next && (
               <>
                 <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-line-strong"><div className="h-full rounded-full bg-gold-500" style={{ width: `${(g.loyalty / tier.next) * 100}%` }} /></div>
                 <p className="mt-1 text-[11px] text-muted">{tier.next - g.loyalty} {t('pts to next tier', 'pts avant le niveau suivant')}</p>
               </>
+            )}
+            {gw && (
+              <form
+                className="mt-3 grid gap-2 sm:grid-cols-[80px_1fr_auto] sm:items-end"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setGiving(true);
+                  try {
+                    const h = await api<LoyaltyHistoryDto>(`/guests/${g.id}/loyalty`, { method: 'POST', body: { points: +gw.points, note: gw.note.trim() } });
+                    setHist(h);
+                    toast.success(t(`+${gw.points} goodwill points for ${g.name}`, `+${gw.points} points offerts à ${g.name}`));
+                    setGw(null);
+                    store.reload();
+                  } catch (err) {
+                    fail(err);
+                  } finally {
+                    setGiving(false);
+                  }
+                }}
+              >
+                <Field label={t('Points', 'Points')}><Input type="number" min={1} max={1000} value={gw.points} onChange={(e) => setGw({ ...gw, points: e.target.value })} /></Field>
+                <Field label={t('Why (kept in the history and audit log)', 'Motif (gardé dans l’historique et l’audit)')}><Input value={gw.note} maxLength={200} onChange={(e) => setGw({ ...gw, note: e.target.value })} placeholder={t('e.g. Noisy room on the first night', 'ex. Chambre bruyante la première nuit')} /></Field>
+                <div className="flex gap-1">
+                  <Button size="sm" type="submit" disabled={giving || !(+gw.points >= 1 && +gw.points <= 1000) || !gw.note.trim()}>{t('Give', 'Offrir')}</Button>
+                  <Button size="sm" type="button" variant="ghost" onClick={() => setGw(null)}>{t('Cancel', 'Annuler')}</Button>
+                </div>
+              </form>
+            )}
+            {hist && (
+              <div className="mt-3 border-t pt-2">
+                <p className="mb-1 text-[11px] font-semibold text-muted">{t('Points history', 'Historique des points')}</p>
+                <LoyaltyHistory entries={hist.entries} max={5} />
+              </div>
             )}
           </div>
 
