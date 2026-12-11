@@ -405,9 +405,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const latest = useRef(state);
   latest.current = state;
 
-  // API mode: one load at a time; a reload asked for meanwhile runs once more right after.
+  // API mode: one load at a time; a reload asked for meanwhile runs once more right after, with the
+  // session as it is then (access may have changed while the first load ran).
   const inFlight = useRef<Promise<void> | null>(null);
   const again = useRef(false);
+  const current = useRef(session);
+  current.current = session;
   const reload = useCallback(async () => {
     if (!apiMode || !session) return;
     if (inFlight.current) {
@@ -417,8 +420,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const run = async () => {
       do {
         again.current = false;
+        const who = current.current;
+        if (!who) return;
         try {
-          raw({ type: 'load', data: await loadCore(session), actor: 'system', role: 'system' });
+          raw({ type: 'load', data: await loadCore(who), actor: 'system', role: 'system' });
         } catch (err) {
           fail(err);
         }
