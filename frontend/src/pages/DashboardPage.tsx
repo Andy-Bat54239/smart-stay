@@ -2,10 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { differenceInCalendarDays, isSameDay } from 'date-fns';
 import { motion } from 'motion/react';
-import {
-  Activity, BedDouble, CalendarCheck, CalendarPlus, CheckCircle2, Clock, Coins, Crown, KeyRound, LogIn, LogOut, Percent, Play,
-  ShieldCheck, Sparkles, Sun, Users, Wrench, Bus, Utensils, Anchor, Wifi, MessageSquareText,
-} from 'lucide-react';
+import { Activity, BedDouble, CalendarCheck, CalendarPlus, CheckCircle2, Clock, Coins, Crown, KeyRound, LogIn, LogOut, Percent, Play, ShieldCheck, Sun, Users, Wrench, Bus, Utensils, Anchor, Wifi, MessageSquareText, Download, FileText, SprayCan, ConciergeBell, ListChecks, Target } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppShell } from '@/components/layout/AppShell';
 import { ActivityFeed, FrontDesk, Kpi, PaymentMixCard, RevenueChart, RoomStrip } from '@/components/dashboard/widgets';
@@ -19,6 +16,10 @@ import { useLanguage } from '@/context/LanguageContext';
 import { ROLE_LABEL, useSession } from '@/context/SessionContext';
 import { resTotal, useStore } from '@/data/store';
 import { MODEL_INFO, revenueByMonth } from '@/data/seed';
+import { apiMode } from '@/api/mode';
+import { download } from '@/api/client';
+import { useApiError } from '@/api/errors';
+import { LoyaltyHistory, useLoyalty } from '@/components/LoyaltyHistory';
 import { tierOf } from '@/lib/loyalty';
 import { compact, fcfa, fmtDate, nights, today } from '@/lib/utils';
 
@@ -54,10 +55,14 @@ function GuestView() {
   const pts = guest?.loyalty ?? 0;
   const tier = tierOf(pts);
   const tierMax = tier.next ?? pts;
+  const [hist] = useLoyalty(apiMode && guest ? '/me/loyalty' : null, pts);
+  const fail = useApiError();
+  // every stay with something on its bill, latest first: the guest downloads its invoice (API mode)
+  const invoices = [...mine].filter((r) => r.status !== 'pending').sort((a, b) => +b.checkIn - +a.checkIn);
 
   const services = [
     { icon: Clock, en: 'Late checkout', fr: 'Départ tardif' },
-    { icon: Sparkles, en: 'Room cleaning', fr: 'Ménage' },
+    { icon: SprayCan, en: 'Room cleaning', fr: 'Ménage' },
     { icon: Bus, en: 'Shuttle seat', fr: 'Place navette' },
     { icon: Utensils, en: 'Dinner table', fr: 'Table au dîner' },
     { icon: Anchor, en: 'Boat tour', fr: 'Balade bateau' },
@@ -73,7 +78,7 @@ function GuestView() {
             <div>
               <Badge tone="gold" className="bg-gold-500/20 text-gold-300">{t('Current stay', 'Séjour en cours')} · {current.ref}</Badge>
               <p className="mt-4 font-display text-4xl font-semibold">{t('Room', 'Chambre')} {room.number}</p>
-              <p className="mt-1 text-sm text-cream-100/70">{room.type} · {t(room.view!.en, room.view!.fr)} · {t('floor', 'niveau')} {room.floor}</p>
+              <p className="mt-1 text-sm text-cream-100/70">{room.type}{room.view ? ` · ${t(room.view.en, room.view.fr)}` : ''}{room.floor ? ` · ${t('floor', 'niveau')} ${room.floor}` : ''}</p>
               <div className="mt-6 flex flex-wrap gap-6 text-sm">
                 <div><p className="text-[11px] uppercase tracking-wider text-cream-100/50">{t('Arrived', 'Arrivée')}</p><p className="font-semibold">{fmtDate(current.checkIn, lang, 'EEE d MMM')}</p></div>
                 <div><p className="text-[11px] uppercase tracking-wider text-cream-100/50">{t('Departure', 'Départ')}</p><p className="font-semibold">{fmtDate(current.checkOut, lang, 'EEE d MMM')} · 12:00</p></div>
@@ -117,10 +122,16 @@ function GuestView() {
           </div>
         </div>
         <p className="mt-3 text-center text-xs text-muted">{tier.next ? t(`${tierMax - pts} pts to the next tier`, `${tierMax - pts} pts avant le niveau suivant`) : t('Top tier reached 🎉', 'Niveau maximum atteint 🎉')}</p>
+        {hist && (
+          <div className="mt-4 border-t pt-3">
+            <p className="mb-1 text-[11px] font-semibold text-muted">{t('Points history · 1 point per 1 000 FCFA of each stay', 'Historique · 1 point par tranche de 1 000 FCFA de chaque séjour')}</p>
+            <LoyaltyHistory entries={hist.entries} max={4} />
+          </div>
+        )}
       </Card>
 
       <Card className="xl:col-span-2">
-        <CardHeader icon={<Sparkles />} title={t('Request a service', 'Demander un service')} subtitle={t('Handled by reception in minutes', 'Traité par l’accueil en quelques minutes')} />
+        <CardHeader icon={<ConciergeBell />} title={t('Request a service', 'Demander un service')} subtitle={t('Handled by reception in minutes', 'Traité par l’accueil en quelques minutes')} />
         <div className="grid grid-cols-2 gap-2 p-5 sm:grid-cols-3">
           {services.map((s) => (
             <button key={s.en} onClick={() => (s.en.startsWith('Talk') ? setCopilotOpen(true) : toast.success(t(`Request sent: ${s.en}`, `Demande envoyée : ${s.fr}`)))} className="flex items-center gap-3 rounded-xl border px-3 py-3 text-left text-[13px] font-semibold text-foreground transition-colors hover:border-gold-500 hover:bg-accent-soft">
@@ -144,6 +155,22 @@ function GuestView() {
           <Badge tone={current && current.paid >= total ? 'ok' : 'warn'} className="mt-3">{current && current.paid >= total ? t('Fully paid', 'Soldé') : t('Balance due at checkout', 'Solde au départ')}</Badge>
         </div>
       </Card>}
+
+      {apiMode && invoices.length > 0 && (
+        <Card className={current ? 'xl:col-span-3' : ''}>
+          <CardHeader icon={<FileText />} title={t('My invoices', 'Mes factures')} subtitle={t('PDF in your language', 'PDF dans votre langue')} />
+          <div className="divide-y px-5 pb-3">
+            {invoices.map((r) => (
+              <div key={r.id} className="flex items-center gap-3 py-2 text-xs">
+                <span className="font-mono text-muted">FAC-{r.ref.slice(3)}</span>
+                <span className="flex-1 text-foreground">{fmtDate(r.checkIn, lang, 'd MMM')} → {fmtDate(r.checkOut, lang, 'd MMM yyyy')}</span>
+                <span className="font-semibold tabular text-foreground">{fcfa(resTotal(r, store.rooms))}</span>
+                <Button size="sm" variant="ghost" onClick={() => download(`/reservations/${r.id}/invoice.pdf?lang=${lang}`, `FAC-${r.ref.slice(3)}.pdf`).catch(fail)}><Download /> PDF</Button>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       <Card className="xl:col-span-3">
         <CardHeader icon={<CalendarCheck />} title={t('Upcoming stays', 'Séjours à venir')} action={<Button size="sm" variant="outline" onClick={() => setBookingOpen(true)}><CalendarPlus /> {t('New', 'Nouveau')}</Button>} />
@@ -173,7 +200,7 @@ function ReceptionView() {
         <Kpi label={t('Occupancy now', 'Occupation')} value={k.occ} format={(n) => `${n.toFixed(0)}%`} icon={<Percent />} hint={t('12 rooms', '12 chambres')} />
         <Kpi label={t('Arrivals today', 'Arrivées')} value={k.arrivals.length} icon={<LogIn />} hint={t(`${k.arrivals.filter((r) => r.status === 'checked-in').length} done`, `${k.arrivals.filter((r) => r.status === 'checked-in').length} faites`)} />
         <Kpi label={t('Departures today', 'Départs')} value={k.departures.length} icon={<LogOut />} />
-        <Kpi label={t('Rooms to clean', 'À nettoyer')} value={k.dirty} icon={<Sparkles />} />
+        <Kpi label={t('Rooms to clean', 'À nettoyer')} value={k.dirty} icon={<SprayCan />} />
       </div>
       <div className="grid gap-5 xl:grid-cols-[1.4fr_1fr]">
         <FrontDesk />
@@ -188,23 +215,25 @@ function ReceptionView() {
 function HousekeepingView() {
   const { t } = useLanguage();
   const store = useStore();
-  const [inProgress, setInProgress] = useState<string[]>([]);
   const [doneCount, setDoneCount] = useState(0);
   const queue = store.rooms.filter((r) => r.status === 'dirty' || r.status === 'maintenance');
   const stayovers = store.rooms.filter((r) => r.status === 'occupied');
   const arrivalsToday = store.reservations.filter((r) => isSameDay(r.checkIn, today()) && r.status !== 'cancelled').map((r) => r.roomId);
   const total = queue.length + doneCount;
+  const taskOf = (id: string) => store.tasks.find((x) => x.roomId === id);
+  // The API sends the priority with each task (housekeeping can't read bookings there).
+  const urgent = (id: string) => (taskOf(id)?.priority ?? (arrivalsToday.includes(id) ? 'high' : undefined)) === 'high';
 
   return (
     <div className="grid gap-5 xl:grid-cols-[1.5fr_1fr]">
       <Card>
-        <CardHeader icon={<Sparkles />} title={t('My task queue', 'Mes tâches')} subtitle={t('AI-prioritised: rooms with arrivals today first', 'Priorisé par l’IA : chambres avec arrivée en premier')} />
+        <CardHeader icon={<ListChecks />} title={t('My task queue', 'Mes tâches')} subtitle={t('AI-prioritised: rooms with arrivals today first', 'Priorisé par l’IA : chambres avec arrivée en premier')} />
         <div className="space-y-2 p-4">
           {queue
-            .sort((a, b) => Number(arrivalsToday.includes(b.id)) - Number(arrivalsToday.includes(a.id)))
+            .sort((a, b) => Number(urgent(b.id)) - Number(urgent(a.id)))
             .map((r) => {
-              const busy = inProgress.includes(r.id);
-              const priority = arrivalsToday.includes(r.id);
+              const task = taskOf(r.id);
+              const priority = urgent(r.id);
               return (
                 <motion.div layout key={r.id} className="flex items-center gap-3 rounded-2xl border p-3">
                   <div className="grid size-12 place-items-center rounded-xl bg-surface-2 font-bold text-foreground tabular">{r.number}</div>
@@ -212,17 +241,19 @@ function HousekeepingView() {
                     <div className="flex flex-wrap items-center gap-1.5">
                       <RoomStatusBadge status={r.status} />
                       {priority && <Badge tone="bad">{t('Arrival today', 'Arrivée aujourd’hui')}</Badge>}
-                      {busy && <Badge tone="info">{t('In progress', 'En cours')}</Badge>}
+                      {r.status === 'dirty' && task?.stage === 'in-progress' && <Badge tone="info">{t('In progress', 'En cours')}</Badge>}
+                      {r.status === 'dirty' && task?.stage === 'inspection' && <Badge tone="warn">{t('Awaiting inspection', 'En attente d’inspection')}</Badge>}
+                      {task?.assignee && <span className="text-[11px] text-muted">{task.assignee}</span>}
                     </div>
-                    <p className="mt-1 text-xs text-muted">{r.type} · {t('floor', 'niveau')} {r.floor} · {r.status === 'maintenance' ? t('A/C repair', 'Réparation clim') : t('Full turnover · ~35 min', 'Remise à blanc · ~35 min')}</p>
+                    <p className="mt-1 text-xs text-muted">{r.type} · {t('floor', 'niveau')} {r.floor} · {r.status === 'maintenance' ? r.maintenanceNote ?? t('Maintenance', 'Maintenance') : t('Full turnover · ~35 min', 'Remise à blanc · ~35 min')}</p>
                   </div>
                   {r.status === 'maintenance' ? (
-                    <Button size="sm" variant="outline" onClick={() => { store.dispatch({ type: 'room', roomId: r.id, status: 'dirty' }); toast(t('Repair logged — room needs cleaning', 'Réparation notée — chambre à nettoyer')); }}><Wrench /> {t('Fixed', 'Réparé')}</Button>
-                  ) : busy ? (
-                    <Button size="sm" variant="primary" onClick={() => { store.dispatch({ type: 'room', roomId: r.id, status: 'available' }); setInProgress(inProgress.filter((x) => x !== r.id)); setDoneCount(doneCount + 1); toast.success(t(`Room ${r.number} ready — reception notified`, `Chambre ${r.number} prête — accueil prévenu`)); }}><CheckCircle2 /> {t('Done', 'Terminé')}</Button>
-                  ) : (
-                    <Button size="sm" variant="outline" onClick={() => setInProgress([...inProgress, r.id])}><Play /> {t('Start', 'Commencer')}</Button>
-                  )}
+                    <Button size="sm" variant="outline" onClick={() => { store.dispatch({ type: 'room', roomId: r.id, status: 'dirty' }).then((ok) => ok && toast(t('Repair logged — room needs cleaning', 'Réparation notée — chambre à nettoyer'))); }}><Wrench /> {t('Fixed', 'Réparé')}</Button>
+                  ) : task?.stage === 'in-progress' ? (
+                    <Button size="sm" variant="primary" onClick={() => { store.dispatch({ type: 'task-stage', id: task.id, stage: 'inspection' }).then((ok) => { if (!ok) return; setDoneCount(doneCount + 1); toast.success(t(`Room ${r.number} cleaned — waiting for inspection`, `Chambre ${r.number} nettoyée — en attente d’inspection`)); }); }}><CheckCircle2 /> {t('Done', 'Terminé')}</Button>
+                  ) : task?.stage === 'todo' ? (
+                    <Button size="sm" variant="outline" onClick={() => store.dispatch({ type: 'task-stage', id: task.id, stage: 'in-progress' })}><Play /> {t('Start', 'Commencer')}</Button>
+                  ) : null}
                 </motion.div>
               );
             })}
@@ -298,6 +329,7 @@ function FinanceView() {
 /* ───────────────────────────── Manager / Admin ───────────────────────────── */
 function ManagerView({ admin }: { admin?: boolean }) {
   const { t } = useLanguage();
+  const store = useStore();
   const k = useOpsKpis();
   const month = revenueByMonth[revenueByMonth.length - 1];
   const prev = revenueByMonth[revenueByMonth.length - 2];
@@ -313,7 +345,7 @@ function ManagerView({ admin }: { admin?: boolean }) {
       {admin && (
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <Kpi label={t('Active users', 'Utilisateurs actifs')} value={14} icon={<Users />} hint={t('6 staff · 8 guests', '6 personnel · 8 clients')} />
-          <Kpi label={t('Forecast accuracy', 'Précision prévision')} value={MODEL_INFO.accuracy} format={(n) => `${n.toFixed(1)}%`} icon={<Sparkles />} />
+          <Kpi label={t('Forecast accuracy', 'Précision prévision')} value={apiMode ? store.forecast?.accuracy ?? 0 : MODEL_INFO.accuracy} format={(n) => (apiMode && store.forecast?.accuracy === undefined ? '—' : `${n.toFixed(1)}%`)} icon={<Target />} />
           <Kpi label={t('Failed logins (24h)', 'Échecs connexion (24h)')} value={3} icon={<ShieldCheck />} hint={t('none locked', 'aucun blocage')} />
           <Kpi label={t('MFA coverage', 'Couverture MFA')} value={100} format={(n) => `${n.toFixed(0)}%`} icon={<KeyRound />} hint={t('all staff', 'tout le personnel')} />
         </div>
@@ -361,7 +393,7 @@ export default function DashboardPage() {
       }
       actions={
         <>
-          <Button variant="ai" size="sm" onClick={() => setCopilotOpen(true)}><Sparkles /> {t('Brief me', 'Résumé IA')}</Button>
+          <Button variant="ai" size="sm" onClick={() => setCopilotOpen(true)}>{t('Brief me', 'Résumé IA')}</Button>
           {(role === 'receptionist' || role === 'manager' || role === 'admin' || role === 'guest') && (
             <Button size="sm" onClick={() => setBookingOpen(true)}><CalendarPlus /> {t('New booking', 'Réserver')}</Button>
           )}

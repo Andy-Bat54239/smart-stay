@@ -25,8 +25,13 @@ public final class AuthDtos {
 	}
 
 	/** The signed-in user, with the permission map the frontend uses for its sidebar and routes. */
+	/** {@code permissions} are the person's effective access: their role's, raised by their active grants. */
 	public record Me(UUID id, Role role, String name, String email, String phone, UUID guestId, Lang lang,
-			Map<String, String> permissions) {
+			Map<String, String> permissions, List<MyGrant> grants) {
+	}
+
+	/** Extra access approved for this person, until the end of {@code until} (or until revoked when null). */
+	public record MyGrant(String module, String level, java.time.LocalDate until) {
 	}
 
 	/** Where a one-time code was sent ({@code destination} is masked). */

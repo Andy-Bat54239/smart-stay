@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowUp, Lightbulb, Mic, RotateCcw, Sparkles, ThumbsDown, ThumbsUp, X, UserRound } from 'lucide-react';
+import { ArrowUp, Lightbulb, Mic, RotateCcw, ThumbsDown, ThumbsUp, X, UserRound } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLanguage } from '@/context/LanguageContext';
 import { useSession } from '@/context/SessionContext';
 import { useStore } from '@/data/store';
 import { cn } from '@/lib/utils';
+import { apiMode } from '@/api/mode';
 import { useAI } from './AIContext';
+import { ChatError, EventLine, MessageCards, StaffBubble, StatusBanner, ToolChips } from './ChatParts';
 import { suggestedPrompts } from './brain';
 import { pageInsights } from './insights';
 
@@ -30,7 +32,7 @@ function Rich({ text }: { text: string }) {
 }
 
 export function CopilotPanel() {
-  const { copilotOpen, setCopilotOpen, messages, thinking, ask, rate, reset, setBookingOpen } = useAI();
+  const { copilotOpen, setCopilotOpen, messages, thinking, ask, rate, reset, setBookingOpen, askForPerson } = useAI();
   const { t, lang } = useLanguage();
   const { session } = useSession();
   const store = useStore();
@@ -97,11 +99,11 @@ export function CopilotPanel() {
           >
             {/* Header */}
             <div className="relative overflow-hidden border-b px-5 py-4">
-              <div className="ai-gradient absolute inset-x-0 top-0 h-0.5" />
+              <div className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-gold-600 via-gold-300 to-gold-600" />
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="ai-gradient grid size-9 place-items-center rounded-xl text-white shadow-sm">
-                    <Sparkles className="size-4" />
+                  <div className="grid size-9 place-items-center rounded-xl bg-primary text-gold-300 shadow-sm ring-1 ring-gold-500/30 dark:text-primary-foreground">
+                    <span className="font-display text-sm font-semibold leading-none">P</span>
                   </div>
                   <div>
                     <div className="font-bold text-foreground">Philo AI</div>
@@ -123,6 +125,8 @@ export function CopilotPanel() {
                 </div>
               </div>
             </div>
+
+            <StatusBanner />
 
             {/* Body */}
             <div ref={scroller} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5 scrollbar-thin">
@@ -154,23 +158,34 @@ export function CopilotPanel() {
                 </div>
               )}
 
-              {messages.map((m) => (
+              {messages.map((m) =>
+                m.from === 'event' ? (
+                  <EventLine key={m.id} msg={m} />
+                ) : m.from === 'staff' ? (
+                  <StaffBubble key={m.id} msg={m} />
+                ) : (
                 <motion.div key={m.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className={cn('flex gap-2.5', m.from === 'user' && 'justify-end')}>
                   {m.from === 'ai' && (
-                    <div className="ai-gradient mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg text-white">
-                      <Sparkles className="size-3.5" />
+                    <div className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg bg-primary text-gold-300 ring-1 ring-gold-500/30 dark:text-primary-foreground">
+                      <span className="font-display text-xs font-semibold leading-none">P</span>
                     </div>
                   )}
                   <div className={cn('max-w-[85%]', m.from === 'user' && 'order-first')}>
+                    <ToolChips msg={m} />
+                    {m.error ? (
+                      <ChatError msg={m} />
+                    ) : (m.text || !m.tools?.length) && (
                     <div
                       className={cn(
-                        'rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed',
+                        'whitespace-pre-line rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed',
                         m.from === 'user' ? 'rounded-br-md bg-primary text-primary-foreground' : 'rounded-tl-md border bg-surface-2 text-foreground',
                       )}
                     >
                       <Rich text={m.text} />
                       {m.streaming && <span className="ml-0.5 inline-block h-3.5 w-1.5 translate-y-0.5 animate-pulse rounded-sm bg-ai" />}
                     </div>
+                    )}
+                    <MessageCards msg={m} onBook={() => { setBookingOpen(true); if (window.innerWidth < 1024) setCopilotOpen(false); }} />
                     {m.actions && (
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         {m.actions.map((a) => (
@@ -188,7 +203,7 @@ export function CopilotPanel() {
                         ))}
                       </div>
                     )}
-                    {m.from === 'ai' && !m.streaming && (
+                    {m.from === 'ai' && !m.streaming && !m.error && (!apiMode || m.serverId) && (
                       <div className="mt-1.5 flex items-center gap-1 text-muted">
                         <button onClick={() => rate(m.id, 'up')} className={cn('rounded p-1 hover:text-ok', m.rating === 'up' && 'text-ok')} aria-label="Helpful">
                           <ThumbsUp className="size-3" />
@@ -200,12 +215,13 @@ export function CopilotPanel() {
                     )}
                   </div>
                 </motion.div>
-              ))}
+                ),
+              )}
 
               {thinking && (
                 <div className="flex items-center gap-2.5">
-                  <div className="ai-gradient grid size-7 place-items-center rounded-lg text-white">
-                    <Sparkles className="size-3.5 animate-spin [animation-duration:2.5s]" />
+                  <div className="grid size-7 animate-pulse place-items-center rounded-lg bg-primary text-gold-300 ring-1 ring-gold-500/30 dark:text-primary-foreground">
+                    <span className="font-display text-xs font-semibold leading-none">P</span>
                   </div>
                   <div className="ai-shimmer rounded-2xl border px-4 py-2.5 text-xs text-muted">{t('Thinking…', 'Réflexion…')}</div>
                 </div>
@@ -221,7 +237,7 @@ export function CopilotPanel() {
                   </button>
                 ))}
                 {(!role || role === 'guest') && (
-                  <button onClick={() => ask(t('Talk to a receptionist', 'Parler à un réceptionniste'))} className="flex shrink-0 items-center gap-1 rounded-full border bg-surface-2 px-3 py-1 text-[11px] font-medium text-muted hover:text-foreground">
+                  <button onClick={askForPerson} className="flex shrink-0 items-center gap-1 rounded-full border bg-surface-2 px-3 py-1 text-[11px] font-medium text-muted hover:text-foreground">
                     <UserRound className="size-3" /> {t('Human', 'Humain')}
                   </button>
                 )}
@@ -248,7 +264,11 @@ export function CopilotPanel() {
                   <ArrowUp className="size-4" />
                 </button>
               </div>
-              <p className="mt-2 text-center text-[10px] text-muted">{t('Demo assistant · answers use sample data', 'Assistant de démonstration · données fictives')}</p>
+              <p className="mt-2 text-center text-[10px] text-muted">
+                {apiMode
+                  ? t('Philo runs on Claude (Anthropic) and can make mistakes · a receptionist can take over', 'Philo fonctionne avec Claude (Anthropic) et peut se tromper · un(e) réceptionniste peut prendre le relais')
+                  : t('Demo assistant · answers use sample data', 'Assistant de démonstration · données fictives')}
+              </p>
             </div>
           </motion.aside>
         </>

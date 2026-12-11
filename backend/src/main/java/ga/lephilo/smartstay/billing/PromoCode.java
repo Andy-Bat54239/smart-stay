@@ -25,6 +25,21 @@ public class PromoCode {
 	protected PromoCode() {
 	}
 
+	public PromoCode(String code, int pct, String en, String fr) {
+		this.code = code;
+		this.pct = pct;
+		this.en = en;
+		this.fr = fr;
+		this.active = true;
+	}
+
+	public void update(int pct, String en, String fr, boolean active) {
+		this.pct = pct;
+		this.en = en;
+		this.fr = fr;
+		this.active = active;
+	}
+
 	public String getCode() { return code; }
 	public int getPct() { return pct; }
 	public String getEn() { return en; }

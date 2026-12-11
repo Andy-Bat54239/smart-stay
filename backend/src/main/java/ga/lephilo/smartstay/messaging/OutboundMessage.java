@@ -42,11 +42,13 @@ public class OutboundMessage {
 	private String provider;
 	private String providerRef;
 	private String error;
+	private UUID guestId;
 
 	protected OutboundMessage() {
 	}
 
-	OutboundMessage(Channel channel, String recipient, Template template, Lang lang, String body, String provider) {
+	OutboundMessage(Channel channel, String recipient, Template template, Lang lang, String body, String provider, UUID guestId) {
+		this.guestId = guestId;
 		this.channel = channel;
 		this.recipient = recipient;
 		this.template = template;
@@ -76,4 +78,5 @@ public class OutboundMessage {
 	public String getProvider() { return provider; }
 	public String getProviderRef() { return providerRef; }
 	public String getError() { return error; }
+	public UUID getGuestId() { return guestId; }
 }

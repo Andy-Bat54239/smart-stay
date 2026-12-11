@@ -1,7 +1,4 @@
-import {
-  BedDouble, Bell, CalendarRange, FileBarChart, LayoutDashboard, MessageSquareText, Receipt, ShieldCheck,
-  Sparkles, TrendingUp, Users, type LucideIcon,
-} from 'lucide-react';
+import { BedDouble, Bell, CalendarRange, FileBarChart, LayoutDashboard, MessageSquareText, Receipt, ShieldCheck, TrendingUp, Users, type LucideIcon, SprayCan } from 'lucide-react';
 import type { Role } from '@/context/SessionContext';
 import type { Module, Perm } from '@/data/seed2';
 
@@ -22,7 +19,7 @@ export const NAV: NavItem[] = [
   { en: 'Reservations', fr: 'Réservations', to: '/reservations', icon: CalendarRange, group: 'main', module: 'reservations' },
   { en: 'Rooms', fr: 'Chambres', to: '/rooms', icon: BedDouble, group: 'main', module: 'rooms' },
   { en: 'Guests', fr: 'Clients', to: '/guests', icon: Users, group: 'main', module: 'guests' },
-  { en: 'Housekeeping', fr: 'Housekeeping', to: '/housekeeping', icon: Sparkles, group: 'ops', module: 'housekeeping' },
+  { en: 'Housekeeping', fr: 'Housekeeping', to: '/housekeeping', icon: SprayCan, group: 'ops', module: 'housekeeping' },
   { en: 'Billing', fr: 'Facturation', to: '/billing', icon: Receipt, group: 'ops', module: 'billing' },
   { en: 'AI Forecasting', fr: 'Prévisions IA', to: '/forecasting', icon: TrendingUp, group: 'ops', module: 'forecasting' },
   { en: 'Reports & BI', fr: 'Rapports & BI', to: '/reports', icon: FileBarChart, group: 'ops', module: 'reports' },

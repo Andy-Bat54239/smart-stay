@@ -2,7 +2,7 @@ import { Command } from 'cmdk';
 import { useNavigate } from 'react-router';
 import { AnimatePresence, motion } from 'motion/react';
 import { useState } from 'react';
-import { BedDouble, CalendarPlus, CornerDownLeft, Languages, LogOut, Moon, Search, Sparkles, Sun, User } from 'lucide-react';
+import { BedDouble, CalendarPlus, CornerDownLeft, Languages, LogOut, Moon, Search, Sun, User } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useSession } from '@/context/SessionContext';
 import { useTheme } from '@/context/ThemeContext';
@@ -65,8 +65,8 @@ export function CommandPalette() {
                 {q.trim().length > 1 && (
                   <Command.Group heading="Philo AI" className={group}>
                     <Command.Item value={`ask-ai ${q}`} onSelect={run(() => ask(q))} className={item}>
-                      <div className="ai-gradient grid size-7 place-items-center rounded-lg text-white [&_svg]:!text-white">
-                        <Sparkles />
+                      <div className="grid size-7 place-items-center rounded-lg bg-primary text-gold-300 dark:text-primary-foreground">
+                        <span className="font-display text-xs font-semibold leading-none">P</span>
                       </div>
                       <span className="flex-1">
                         {t('Ask AI:', 'Demander à l’IA :')} <span className="font-semibold">“{q}”</span>

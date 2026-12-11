@@ -2,12 +2,14 @@ import { useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router';
 import * as Popover from '@radix-ui/react-popover';
 import { AnimatePresence, motion } from 'motion/react';
-import { Bell, ChevronsLeft, ChevronsRight, LogOut, Menu, Moon, Search, Sparkles, Sun, X, Check } from 'lucide-react';
+import { Bell, ChevronsLeft, ChevronsRight, KeyRound, LogOut, Menu, Moon, Search, Sun, X, Check } from 'lucide-react';
+import { apiMode } from '@/api/mode';
 import { useLanguage } from '@/context/LanguageContext';
 import { ROLE_LABEL, ROLE_PROFILES, useSession, type Role } from '@/context/SessionContext';
 import { useTheme } from '@/context/ThemeContext';
 import { useStore } from '@/data/store';
-import { cn } from '@/lib/utils';
+import { cn, fmtDate } from '@/lib/utils';
+import { RequestAccessDialog } from '../security/RequestAccess';
 import { useAI } from '../ai/AIContext';
 import { Wordmark, LogoBadge } from '../Logo';
 import { Avatar, Kbd, Tip } from '../ui/misc';
@@ -33,7 +35,7 @@ function useCollapsed() {
 }
 
 function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { session } = useSession();
   const store = useStore();
   const items = NAV.filter((n) => session && canSee(store.permissions, session.role, n));
@@ -42,7 +44,7 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
   const counters: Record<string, number> = session?.role === 'guest' ? {} : { '/reservations': unassigned, '/rooms': dirty };
 
   return (
-    <div className="grain relative flex h-full flex-col bg-sidebar text-cream-100">
+    <div className="grain relative flex h-full flex-col bg-gradient-to-b from-sidebar to-forest-950 text-cream-100">
       <div className={cn('flex items-center border-b border-gold-500/15 py-5', collapsed ? 'justify-center px-2' : 'px-5')}>
         <Link to="/" onClick={onNavigate} aria-label="Auberge Le Philo">
           {collapsed ? <LogoBadge size={36} /> : <Wordmark light />}
@@ -55,7 +57,7 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
           if (!list.length) return null;
           return (
             <div key={g.id}>
-              {!collapsed && <div className="mb-1.5 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-gold-500/55">{t(g.en, g.fr)}</div>}
+              {!collapsed && <div className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-cream-100/35">{t(g.en, g.fr)}</div>}
               <div className="space-y-0.5">
                 {list.map((item) => {
                   const link = (
@@ -67,17 +69,32 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
                         cn(
                           'group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-colors',
                           collapsed && 'justify-center px-0',
-                          isActive ? 'text-forest-900' : 'text-cream-100/70 hover:bg-gold-500/10 hover:text-cream-50',
+                          isActive ? 'text-gold-300' : 'text-cream-100/65 hover:bg-cream-100/[0.05] hover:text-cream-50',
                         )
                       }
                     >
                       {({ isActive }) => (
                         <>
-                          {isActive && <motion.span layoutId="nav-pill" className="absolute inset-0 rounded-xl bg-gold-500" transition={{ type: 'spring', stiffness: 400, damping: 32 }} />}
+                          {isActive && (
+                            <motion.span layoutId="nav-pill" className="absolute inset-0 rounded-xl bg-gradient-to-r from-gold-500/20 to-gold-500/[0.04] ring-1 ring-inset ring-gold-500/25" transition={{ type: 'spring', stiffness: 400, damping: 32 }}>
+                              <span className="rail-gold absolute inset-y-2 -left-3 w-[3px] rounded-r-full" />
+                            </motion.span>
+                          )}
                           <item.icon className="relative size-[18px] shrink-0" />
-                          {!collapsed && <span className="relative flex-1">{t(item.en, item.fr)}</span>}
+                          {!collapsed && (
+                            <span className="relative flex-1">
+                              {t(item.en, item.fr)}
+                              {(() => {
+                                // extra access approved for this person (API mode)
+                                const g = session?.grants?.find((x) => x.module === item.module);
+                                if (!g) return null;
+                                const until = g.until ? fmtDate(new Date(`${g.until}T12:00`), lang, 'EEE d MMM') : null;
+                                return <span className="block text-[10px] font-normal text-gold-300/70">{until ? t(`personal access · until ${until}`, `accès personnel · jusqu’au ${until}`) : t('personal access', 'accès personnel')}</span>;
+                              })()}
+                            </span>
+                          )}
                           {counters[item.to] > 0 && (
-                            <span className={cn('relative grid min-w-5 place-items-center rounded-full px-1.5 text-[10px] font-bold', isActive ? 'bg-forest-900 text-gold-300' : 'bg-gold-500 text-forest-900', collapsed && 'absolute right-1 top-1 min-w-4 px-1')}>
+                            <span className={cn('relative grid min-w-5 place-items-center rounded-full px-1.5 text-[10px] font-bold', isActive ? 'bg-gold-500 text-forest-900' : 'bg-cream-100/15 text-cream-50', collapsed && 'absolute right-1 top-1 min-w-4 px-1')}>
                               {counters[item.to]}
                             </span>
                           )}
@@ -102,7 +119,7 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
       {!collapsed && (
         <div className="relative z-10 m-3 rounded-2xl border border-gold-500/20 bg-gradient-to-br from-gold-500/15 to-transparent p-4">
           <div className="flex items-center gap-2 text-xs font-bold text-gold-300">
-            <Sparkles className="size-3.5" /> Philo AI
+            Philo AI
           </div>
           <p className="mt-1 text-[11px] leading-relaxed text-cream-100/65">{t('Press ⌘K anywhere to search or ask a question.', 'Appuyez sur ⌘K partout pour chercher ou poser une question.')}</p>
         </div>
@@ -115,8 +132,10 @@ function RoleSwitcher() {
   const { t } = useLanguage();
   const { session, signIn, signOut } = useSession();
   const navigate = useNavigate();
+  const [asking, setAsking] = useState(false);
   if (!session) return null;
   return (
+    <>
     <Popover.Root>
       <Popover.Trigger className="flex items-center gap-2.5 rounded-xl py-1 pl-1 pr-2 hover:bg-accent-soft">
         <Avatar name={session.name} size={32} />
@@ -127,6 +146,10 @@ function RoleSwitcher() {
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content align="end" sideOffset={8} className="z-50 w-64 rounded-2xl border bg-surface p-2 shadow-pop animate-in fade-in-0 zoom-in-95">
+          {apiMode ? (
+            <div className="px-3 pb-2 pt-1 text-[11px] text-muted">{session.email}</div>
+          ) : (
+          <>
           <div className="px-3 pb-2 pt-1 text-[10px] font-bold uppercase tracking-wider text-muted">{t('Demo: view as', 'Démo : voir en tant que')}</div>
           {(Object.keys(ROLE_PROFILES) as Role[]).map((r) => (
             <Popover.Close key={r} asChild>
@@ -137,6 +160,15 @@ function RoleSwitcher() {
               </button>
             </Popover.Close>
           ))}
+          </>
+          )}
+          {apiMode && session.role !== 'guest' && (
+            <Popover.Close asChild>
+              <button onClick={() => setAsking(true)} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] text-foreground hover:bg-accent-soft">
+                <KeyRound className="size-4 text-muted" /> {t('Request access', 'Demander un accès')}
+              </button>
+            </Popover.Close>
+          )}
           <div className="my-1.5 border-t" />
           <button onClick={() => { signOut(); navigate('/login'); }} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] text-bad hover:bg-bad-soft">
             <LogOut className="size-4" /> {t('Sign out', 'Se déconnecter')}
@@ -144,6 +176,8 @@ function RoleSwitcher() {
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
+    {apiMode && <RequestAccessDialog open={asking} onOpenChange={setAsking} />}
+    </>
   );
 }
 
@@ -258,14 +292,14 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
 
       <div className={cn('transition-[padding] duration-300', collapsed ? 'lg:pl-[76px]' : 'lg:pl-64', copilotOpen && 'lg:pr-[400px]')}>
         {/* Top bar */}
-        <header className="glass sticky top-0 z-20 border-b">
+        <header className="glass sticky top-0 z-20 border-b border-line/70">
           <div className="flex items-center gap-3 px-4 py-3 sm:px-6 lg:px-8">
             <button onClick={() => setMobileOpen(true)} className="grid size-9 place-items-center rounded-xl hover:bg-accent-soft lg:hidden" aria-label="Open menu">
               <Menu className="size-5" />
             </button>
             <button
               onClick={() => setPaletteOpen(true)}
-              className="flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-xl border bg-surface/70 px-3 text-left text-[13px] text-muted transition-colors hover:border-line-strong sm:max-w-md"
+              className="group flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-full border bg-surface/70 px-4 text-left text-[13px] text-muted shadow-[inset_0_1px_2px_rgba(17,37,26,0.04)] transition-[border-color,box-shadow] hover:border-gold-500/40 hover:shadow-[0_0_0_4px_rgba(201,162,39,0.10)] sm:max-w-md"
             >
               <Search className="size-4 shrink-0" />
               <span className="flex-1 truncate">{t('Search guests, rooms… or ask AI', 'Clients, chambres… ou demandez à l’IA')}</span>
@@ -280,8 +314,7 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
                   onClick={() => setCopilotOpen(!copilotOpen)}
                   className={cn('flex h-9 items-center gap-1.5 rounded-xl px-3 text-[13px] font-semibold', copilotOpen ? 'ai-gradient text-white' : 'border border-ai/30 bg-ai-soft text-ai hover:brightness-95')}
                 >
-                  <Sparkles className="size-4" />
-                  <span className="hidden sm:inline">AI</span>
+                  <span className="font-semibold">AI</span>
                 </button>
               </Tip>
               <div className="ml-1 hidden h-6 w-px bg-line-strong sm:block" />
@@ -292,10 +325,10 @@ export function AppShell({ title, subtitle, actions, children }: { title: string
 
         <main className="px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           <motion.div key={location.pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: 'easeOut' }}>
-            <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+            <div className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-6">
               <div>
-                <h1 className="font-display text-3xl font-semibold text-ink sm:text-[34px]">{title}</h1>
-                {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
+                <h1 className="font-display text-[32px] font-medium leading-[1.1] text-ink sm:text-[40px]">{title}</h1>
+                {subtitle && <p className="mt-2 text-sm text-muted">{subtitle}</p>}
               </div>
               {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
             </div>

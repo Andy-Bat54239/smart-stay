@@ -5,3 +5,7 @@ dist
 .vercel
 target/
 .env
+backups/
+test-results/
+playwright-report/
+e2e/.backups/

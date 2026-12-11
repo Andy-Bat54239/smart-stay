@@ -1,5 +1,12 @@
 package ga.lephilo.smartstay.payments;
 
+import ga.lephilo.smartstay.notifications.NoticeService;
+import ga.lephilo.smartstay.notifications.NoticeKind;
+import ga.lephilo.smartstay.events.Topic;
+import ga.lephilo.smartstay.events.Live;
+import ga.lephilo.smartstay.access.Role;
+import java.util.Set;
+import java.util.EnumSet;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -51,9 +58,13 @@ public class MobileMoneyService {
 	private final AuditService audit;
 	private final PaymentsProperties props;
 	private final ReservationRepository reservations;
+	private final NoticeService notices;
+	private final Live live;
 
 	public MobileMoneyService(PaymentIntentRepository intents, MobileMoneyGateway gateway, BillingAccess access, BillingService billing,
-			GuestRepository guests, AuditService audit, PaymentsProperties props, ReservationRepository reservations) {
+			GuestRepository guests, AuditService audit, PaymentsProperties props, ReservationRepository reservations, NoticeService notices, Live live) {
+		this.notices = notices;
+		this.live = live;
 		this.reservations = reservations;
 		this.intents = intents;
 		this.gateway = gateway;
@@ -91,15 +102,24 @@ public class MobileMoneyService {
 			throw ApiException.badRequest("use-refund", "Record refunds with the refund action");
 		}
 		Reservation r = BillingService.open(access.reservation(n.reservationId(), Perm.EDIT));
-		if (intents.existsByReservationIdAndStatus(r.getId(), IntentStatus.PENDING)) {
-			throw ApiException.conflict("payment-in-progress", "A mobile-money request is already waiting for the guest's PIN on " + r.getRef());
-		}
 		billing.checkWithinBalance(r, n.amount());
 		String phone = n.phone() != null && !n.phone().isBlank() ? n.phone() : guests.findById(r.getGuestId()).map(Guest::getPhone).orElse(null);
 		if (phone == null || phone.isBlank()) {
 			throw ApiException.badRequest("phone-required", "Enter the phone number to send the request to");
 		}
 		phone = phone.replaceAll("[^+0-9]", "");
+		// a split bill sends several requests at once: to different phones, and together within the balance
+		if (intents.existsByReservationIdAndStatusAndPhone(r.getId(), IntentStatus.PENDING, phone)) {
+			throw ApiException.conflict("payment-in-progress", "A mobile-money request is already waiting for the PIN on this phone for " + r.getRef());
+		}
+		long waiting = intents.pendingTotal(r.getId());
+		if (waiting > 0) {
+			long balance = billing.balance(r);
+			if (waiting + n.amount() > balance) {
+				throw ApiException.conflict("pending-exceeds-balance", "Requests already waiting on " + r.getRef() + " come to " + Money.fcfa(waiting)
+						+ "; at most " + Money.fcfa(Math.max(0, balance - waiting)) + " more can be asked");
+			}
+		}
 
 		Instant now = Instant.now();
 		PaymentIntent i = intents.saveAndFlush(new PaymentIntent(r.getId(), n.method(), gateway.provider(), phone, n.amount(), kind, key, me.id(),
@@ -198,12 +218,17 @@ public class MobileMoneyService {
 			}
 		}
 		intents.flush();
+		live.changed(Topic.BILLING);
 	}
 
 	private void auditOutcome(PaymentIntent i, String en, String fr) {
-		audit.recordSystem(AuditCat.BILLING, "payment.mobile-money." + i.getStatus().wire(),
-				reservations.findById(i.getReservationId()).map(Reservation::getRef).orElse(null),
-				new Text("Mobile-money request " + Money.fcfa(i.getAmount()) + " (" + i.getMethod().en() + ") " + en,
-						"Demande mobile money " + Money.fcfa(i.getAmount()) + " (" + i.getMethod().fr() + ") " + fr), null);
+		String ref = reservations.findById(i.getReservationId()).map(Reservation::getRef).orElse(null);
+		Text text = new Text("Mobile-money request " + Money.fcfa(i.getAmount()) + " (" + i.getMethod().en() + ") " + en,
+				"Demande mobile money " + Money.fcfa(i.getAmount()) + " (" + i.getMethod().fr() + ") " + fr);
+		audit.recordSystem(AuditCat.BILLING, "payment.mobile-money." + i.getStatus().wire(), ref, text, null);
+		notices.post(NoticeKind.PAYMENT, FAILED_PAYMENT, text.en() + " · " + ref, text.fr() + " · " + ref);
 	}
+
+	/** Who hears about a mobile-money request that failed: the desk that asked for it, and finance. */
+	private static final Set<Role> FAILED_PAYMENT = EnumSet.of(Role.RECEPTIONIST, Role.FINANCE, Role.MANAGER);
 }

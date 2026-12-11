@@ -1,4 +1,7 @@
 smartstay:
+  security:
+    allow-dev-key: true  # fixed, non-secret key for guest ID numbers
+    jobs: false          # tests run retention and grant expiry themselves
   messaging:
     store-body: true     # tests read sign-in codes from outbound_message
     email:
@@ -8,3 +11,7 @@ smartstay:
       sweep: false
     sandbox:
       approve-after: 0s
+  automations:
+    enabled: false       # tests run the jobs themselves, at the time they choose
+  forecast:
+    scheduled: false     # tests refresh the forecast themselves (the Python service is a stub)

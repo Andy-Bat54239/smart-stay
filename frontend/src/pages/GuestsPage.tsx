@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { addDays } from 'date-fns';
-import { Ban, Crown, Download, Eye, Mail, MessageCircle, Phone, Plus, Search, ShieldAlert, Sparkles, Star, UserPlus, X } from 'lucide-react';
+import { Ban, Crown, Download, Eye, Mail, MessageCircle, Phone, Plus, Search, ShieldAlert, Star, UserPlus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppShell } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/button';
@@ -18,6 +18,11 @@ import { seedTranscripts } from '@/data/seed2';
 import type { Guest } from '@/data/seed';
 import { cn, compact, downloadCsv, fcfa, fmtDate, nights, today } from '@/lib/utils';
 import { tierOf } from '@/lib/loyalty';
+import { api, download } from '@/api/client';
+import { useApiError } from '@/api/errors';
+import { apiMode } from '@/api/mode';
+import { LoyaltyHistory, useLoyalty, type LoyaltyHistoryDto } from '@/components/LoyaltyHistory';
+import { ContactPrefsTable, templateLabel, useGuestMessages } from '@/components/messaging';
 
 function useGuestStats() {
   const store = useStore();
@@ -43,12 +48,18 @@ function Profile({ guest, onClose }: { guest: Guest | null; onClose: () => void 
   const { session } = useSession();
   const g = guest ? store.guests.find((x) => x.id === guest.id) ?? guest : null;
   const [revealed, setRevealed] = useState(false);
+  const [fullId, setFullId] = useState<string | null>(null);
+  const fail = useApiError();
   const [notes, setNotes] = useState<string | null>(null);
   const [newPref, setNewPref] = useState('');
   const [blReason, setBlReason] = useState('');
   const [blOpen, setBlOpen] = useState(false);
   const stats = useGuestStats();
   const canEdit = session?.role !== 'finance';
+  const sent = useGuestMessages(guest?.id);
+  const [hist, setHist] = useLoyalty(apiMode && guest ? `/guests/${guest.id}/loyalty` : null, g?.loyalty);
+  const [gw, setGw] = useState<{ points: string; note: string } | null>(null);
+  const [giving, setGiving] = useState(false);
   if (!g) return <Dialog open={false} />;
   const s = stats[g.id];
   const tier = tierOf(g.loyalty);
@@ -72,7 +83,7 @@ function Profile({ guest, onClose }: { guest: Guest | null; onClose: () => void 
             <div className="flex items-start gap-3 rounded-2xl border border-bad/30 bg-bad-soft p-3 text-xs">
               <ShieldAlert className="mt-0.5 size-4 text-bad" />
               <div className="flex-1"><p className="font-bold text-bad">{t('Blacklisted', 'Liste noire')}</p><p className="text-foreground">{g.blacklisted.reason}</p></div>
-              {canEdit && <button className="font-semibold text-muted hover:text-foreground" onClick={() => { patch({ blacklisted: undefined }); toast(t('Removed from blacklist', 'Retiré de la liste noire')); }}>{t('Remove', 'Retirer')}</button>}
+              {canEdit && <button className="font-semibold text-muted hover:text-foreground" onClick={() => { patch({ blacklisted: undefined }).then((ok) => ok && toast(t('Removed from blacklist', 'Retiré de la liste noire'))); }}>{t('Remove', 'Retirer')}</button>}
             </div>
           )}
           <div className="flex items-center gap-4">
@@ -82,9 +93,19 @@ function Profile({ guest, onClose }: { guest: Guest | null; onClose: () => void 
               <p className="flex items-center gap-1.5"><Phone className="size-3" /> {g.phone}</p>
               <p>{g.address ?? '—'}</p>
               <p className="flex items-center gap-1.5">
-                {g.idType ?? 'ID'}: <span className="font-mono text-foreground">{revealed ? g.idNumber : '••••••' + (g.idNumber ?? '').slice(-3)}</span>
+                {g.idType ?? 'ID'}: <span className="font-mono text-foreground">{revealed ? fullId ?? g.idNumber : '••••••' + (g.idNumber ?? '').slice(-3)}</span>
                 {!revealed && (
-                  <button className="flex items-center gap-1 font-semibold text-gold-600 dark:text-gold-300" onClick={() => { setRevealed(true); store.dispatch({ type: 'audit', cat: 'guest-data', en: `Viewed ID document of ${g.name}`, fr: `Pièce d’identité de ${g.name} consultée` }); }}>
+                  <button className="flex items-center gap-1 font-semibold text-gold-600 dark:text-gold-300" onClick={() => {
+                    if (apiMode) {
+                      // the server logs the reveal in the audit trail
+                      api<{ idType: string | null; idNumber: string | null }>(`/guests/${g.id}/reveal-id`, { method: 'POST' })
+                        .then((x) => { setFullId(x.idNumber ?? '—'); setRevealed(true); store.reload(); })
+                        .catch(fail);
+                      return;
+                    }
+                    setRevealed(true);
+                    store.dispatch({ type: 'audit', cat: 'guest-data', en: `Viewed ID document of ${g.name}`, fr: `Pièce d’identité de ${g.name} consultée` });
+                  }}>
                     <Eye className="size-3" /> {t('Reveal (logged)', 'Afficher (journalisé)')}
                   </button>
                 )}
@@ -101,13 +122,47 @@ function Profile({ guest, onClose }: { guest: Guest | null; onClose: () => void 
           <div className="rounded-2xl border bg-gradient-to-br from-accent-soft to-transparent p-4">
             <div className="flex items-center justify-between text-xs">
               <span className="flex items-center gap-1.5 font-bold text-ink"><Crown className="size-3.5" /> {t(tier.en, tier.fr)} · {g.loyalty} pts</span>
-              {canEdit && <button className="font-semibold text-muted hover:text-foreground" onClick={() => { patch({ loyalty: g.loyalty + 250 }); toast.success(t('+250 goodwill points', '+250 points offerts')); }}>+250 {t('goodwill', 'geste')}</button>}
+              {canEdit && !apiMode && <button className="font-semibold text-muted hover:text-foreground" onClick={() => { patch({ loyalty: g.loyalty + 250 }); toast.success(t('+250 goodwill points', '+250 points offerts')); }}>+250 {t('goodwill', 'geste')}</button>}
+              {canEdit && apiMode && !gw && <button className="font-semibold text-muted hover:text-foreground" onClick={() => setGw({ points: '250', note: '' })}>+ {t('goodwill', 'geste')}</button>}
             </div>
             {tier.next && (
               <>
                 <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-line-strong"><div className="h-full rounded-full bg-gold-500" style={{ width: `${(g.loyalty / tier.next) * 100}%` }} /></div>
                 <p className="mt-1 text-[11px] text-muted">{tier.next - g.loyalty} {t('pts to next tier', 'pts avant le niveau suivant')}</p>
               </>
+            )}
+            {gw && (
+              <form
+                className="mt-3 grid gap-2 sm:grid-cols-[80px_1fr_auto] sm:items-end"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setGiving(true);
+                  try {
+                    const h = await api<LoyaltyHistoryDto>(`/guests/${g.id}/loyalty`, { method: 'POST', body: { points: +gw.points, note: gw.note.trim() } });
+                    setHist(h);
+                    toast.success(t(`+${gw.points} goodwill points for ${g.name}`, `+${gw.points} points offerts à ${g.name}`));
+                    setGw(null);
+                    store.reload();
+                  } catch (err) {
+                    fail(err);
+                  } finally {
+                    setGiving(false);
+                  }
+                }}
+              >
+                <Field label={t('Points', 'Points')}><Input type="number" min={1} max={1000} value={gw.points} onChange={(e) => setGw({ ...gw, points: e.target.value })} /></Field>
+                <Field label={t('Why (kept in the history and audit log)', 'Motif (gardé dans l’historique et l’audit)')}><Input value={gw.note} maxLength={200} onChange={(e) => setGw({ ...gw, note: e.target.value })} placeholder={t('e.g. Noisy room on the first night', 'ex. Chambre bruyante la première nuit')} /></Field>
+                <div className="flex gap-1">
+                  <Button size="sm" type="submit" disabled={giving || !(+gw.points >= 1 && +gw.points <= 1000) || !gw.note.trim()}>{t('Give', 'Offrir')}</Button>
+                  <Button size="sm" type="button" variant="ghost" onClick={() => setGw(null)}>{t('Cancel', 'Annuler')}</Button>
+                </div>
+              </form>
+            )}
+            {hist && (
+              <div className="mt-3 border-t pt-2">
+                <p className="mb-1 text-[11px] font-semibold text-muted">{t('Points history', 'Historique des points')}</p>
+                <LoyaltyHistory entries={hist.entries} max={5} />
+              </div>
             )}
           </div>
 
@@ -130,7 +185,7 @@ function Profile({ guest, onClose }: { guest: Guest | null; onClose: () => void 
           <div>
             <p className="mb-2 text-xs font-semibold text-muted">{t('Notes & special requests', 'Notes & demandes spéciales')}</p>
             <Textarea value={notes ?? g.notes ?? ''} onChange={(e) => setNotes(e.target.value)} disabled={!canEdit} placeholder={t('e.g. allergic to peanuts, celebrates anniversary in June…', 'ex. allergie aux arachides, anniversaire en juin…')} />
-            {notes !== null && notes !== (g.notes ?? '') && <Button size="sm" className="mt-2" onClick={() => { patch({ notes }); setNotes(null); toast.success(t('Notes saved', 'Notes enregistrées')); }}>{t('Save notes', 'Enregistrer')}</Button>}
+            {notes !== null && notes !== (g.notes ?? '') && <Button size="sm" className="mt-2" onClick={() => { patch({ notes }).then((ok) => { if (!ok) return; setNotes(null); toast.success(t('Notes saved', 'Notes enregistrées')); }); }}>{t('Save notes', 'Enregistrer')}</Button>}
           </div>
 
           <div>
@@ -148,6 +203,33 @@ function Profile({ guest, onClose }: { guest: Guest | null; onClose: () => void 
             </div>
           </div>
 
+          {apiMode && (
+            <div>
+              <p className="mb-2 text-xs font-semibold text-muted">{t('How they want to be contacted', 'Comment le contacter')}</p>
+              <div className="rounded-2xl border"><ContactPrefsTable path={`/guests/${g.id}/notification-prefs`} canEdit={canEdit} /></div>
+            </div>
+          )}
+
+          {apiMode ? (
+            <div>
+              <p className="mb-2 text-xs font-semibold text-muted">{t('Messages sent', 'Messages envoyés')}</p>
+              <div className="space-y-1">
+                {!sent && <p className="text-xs text-muted">{t('Loading…', 'Chargement…')}</p>}
+                {sent?.map((m) => {
+                  const label = templateLabel(m.template);
+                  return (
+                    <div key={m.id} className="flex items-center gap-3 px-1 py-1.5 text-xs" title={m.body ?? undefined}>
+                      <span className="grid size-6 place-items-center rounded-lg bg-surface-2 text-muted">{m.channel === 'email' ? <Mail className="size-3" /> : <MessageCircle className="size-3" />}</span>
+                      <span className="flex-1 text-foreground">{t(label.en, label.fr)} <span className="text-muted">· {m.channel === 'sms' ? 'SMS' : m.channel === 'email' ? 'Email' : 'WhatsApp'}</span></span>
+                      {m.status === 'failed' && <Badge tone="bad">{t('Failed', 'Échec')}</Badge>}
+                      <span className="text-muted">{fmtDate(new Date(m.at), lang)}</span>
+                    </div>
+                  );
+                })}
+                {sent && !sent.length && <p className="text-xs text-muted">{t('No messages yet.', 'Aucun message.')}</p>}
+              </div>
+            </div>
+          ) : (
           <div>
             <p className="mb-2 text-xs font-semibold text-muted">{t('Communication log', 'Historique des échanges')}</p>
             <div className="space-y-1">
@@ -161,13 +243,14 @@ function Profile({ guest, onClose }: { guest: Guest | null; onClose: () => void 
               {!comms.length && <p className="text-xs text-muted">{t('No messages yet.', 'Aucun message.')}</p>}
             </div>
           </div>
+          )}
 
           {canEdit && !g.blacklisted && (
             blOpen ? (
               <div className="rounded-2xl border border-bad/30 p-4">
                 <Field label={t('Reason for blacklisting', 'Motif de la liste noire')}><Input value={blReason} onChange={(e) => setBlReason(e.target.value)} /></Field>
                 <div className="mt-3 flex gap-2">
-                  <Button size="sm" variant="danger" disabled={blReason.trim().length < 4} onClick={() => { patch({ blacklisted: { reason: blReason, at: new Date() } }); setBlOpen(false); toast(t('Guest blacklisted — bookings will be flagged', 'Client sur liste noire — les réservations seront signalées')); }}>{t('Confirm', 'Confirmer')}</Button>
+                  <Button size="sm" variant="danger" disabled={blReason.trim().length < 4} onClick={() => { patch({ blacklisted: { reason: blReason, at: new Date() } }).then((ok) => { if (!ok) return; setBlOpen(false); toast(t('Guest blacklisted — bookings will be flagged', 'Client sur liste noire — les réservations seront signalées')); }); }}>{t('Confirm', 'Confirmer')}</Button>
                   <Button size="sm" variant="ghost" onClick={() => setBlOpen(false)}>{t('Cancel', 'Annuler')}</Button>
                 </div>
               </div>
@@ -201,15 +284,16 @@ function WalkIn({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boole
           </Field>
           <Field label={t('Address', 'Adresse')} className="sm:col-span-2"><Input value={f.address} onChange={up('address')} /></Field>
           {dup && (
-            <p className="flex items-center gap-2 rounded-xl bg-ai-soft px-3 py-2 text-xs text-foreground sm:col-span-2"><Sparkles className="size-3.5 text-ai" /> {t(`Possible duplicate: ${dup.name} already has a profile.`, `Doublon possible : ${dup.name} a déjà un profil.`)}</p>
+            <p className="flex items-center gap-2 rounded-xl bg-ai-soft px-3 py-2 text-xs text-foreground sm:col-span-2">{t(`Possible duplicate: ${dup.name} already has a profile.`, `Doublon possible : ${dup.name} a déjà un profil.`)}</p>
           )}
         </div>
         <div className="flex justify-end gap-2 border-t bg-surface-2 px-6 py-3">
           <Button variant="ghost" onClick={() => onOpenChange(false)}>{t('Cancel', 'Annuler')}</Button>
           <Button
             disabled={!ok}
-            onClick={() => {
-              store.dispatch({ type: 'guest-add', guest: { id: `G${Date.now()}`, name: f.name.trim(), phone: f.phone, email: f.email, nationality: f.nationality, idType: f.idType, idNumber: f.idNumber, address: f.address, loyalty: 0, stays: 0, preferences: [] } });
+            onClick={async () => {
+              const ok = await store.dispatch({ type: 'guest-add', guest: { id: `G${Date.now()}`, name: f.name.trim(), phone: f.phone, email: f.email, nationality: f.nationality, idType: f.idType, idNumber: f.idNumber, address: f.address, loyalty: 0, stays: 0, preferences: [] } });
+              if (!ok) return;
               toast.success(t(`${f.name} registered`, `${f.name} enregistré(e)`));
               setF({ name: '', phone: '', email: '', nationality: 'Gabon', idType: 'CNI', idNumber: '', address: '' });
               onOpenChange(false);
@@ -242,7 +326,15 @@ export default function GuestsPage() {
     .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name) : sort === 'loyalty' ? b.loyalty - a.loyalty : (stats[b.id]?.spent ?? 0) - (stats[a.id]?.spent ?? 0)));
   const open = store.guests.find((g) => g.id === params.get('guest')) ?? null;
 
+  const fail = useApiError();
   const exportCsv = () => {
+    if (apiMode) {
+      // the server builds the file and logs the export in the audit trail
+      download('/guests/export.csv', `guests-${fmtDate(today(), 'en', 'yyyy-MM-dd')}.csv`)
+        .then(() => { toast.success(t('Guest report exported', 'Rapport clients exporté')); store.reload(); })
+        .catch(fail);
+      return;
+    }
     downloadCsv(`guests-${fmtDate(today(), 'en', 'yyyy-MM-dd')}.csv`, [
       ['Name', 'Email', 'Phone', 'Nationality', 'Loyalty', 'Tier', 'Nights', 'Spent FCFA', 'VIP', 'Blacklisted'],
       ...list.map((g) => [g.name, g.email, g.phone, g.nationality, g.loyalty, tierOf(g.loyalty).en, stats[g.id].nights, stats[g.id].spent, g.vip ? 'yes' : '', g.blacklisted ? 'yes' : '']),

@@ -26,7 +26,8 @@ public final class ReservationDtos {
 	 */
 	public record ReservationDto(UUID id, String ref, UUID guestId, String guestName, UUID roomId, String roomNumber,
 			RoomType roomType, LocalDate checkIn, LocalDate checkOut, int nights, int adults, ResStatus status,
-			BookingChannel channel, List<String> addOns, long nightlyRate, long total, long paid, long balance, String note, Instant createdAt) {
+			BookingChannel channel, List<String> addOns, long nightlyRate, long total, long paid, long balance, String note, Instant createdAt,
+			double vatRate, double serviceRate) {
 	}
 
 	/** A guest created with the booking (walk-in, phone). */

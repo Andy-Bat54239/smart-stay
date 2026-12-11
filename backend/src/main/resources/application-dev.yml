@@ -4,6 +4,8 @@ logging:
     ga.lephilo.smartstay: debug
 
 smartstay:
+  security:
+    allow-dev-key: true   # a fixed, non-secret key for guest ID numbers when SMARTSTAY_DATA_KEY is not set (dev only)
   messaging:
     store-body: true   # see codes in the outbound_message table as well as in the log
   dev:

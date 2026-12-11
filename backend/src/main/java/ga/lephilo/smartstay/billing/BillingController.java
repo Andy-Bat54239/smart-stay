@@ -4,16 +4,23 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import ga.lephilo.smartstay.access.Module;
+import ga.lephilo.smartstay.reservations.ReservationDtos.ReservationDto;
 import ga.lephilo.smartstay.access.Perm;
 import ga.lephilo.smartstay.access.RequiresPermission;
 import ga.lephilo.smartstay.billing.BillingDtos.ChargeDto;
@@ -38,7 +45,12 @@ public class BillingController {
 	private final BillingService billing;
 	private final MobileMoneyService mobileMoney;
 
-	public BillingController(BillingService billing, MobileMoneyService mobileMoney) {
+	private final PriceSettings settings;
+	private final Invoices invoices;
+
+	public BillingController(BillingService billing, MobileMoneyService mobileMoney, PriceSettings settings, Invoices invoices) {
+		this.invoices = invoices;
+		this.settings = settings;
 		this.billing = billing;
 		this.mobileMoney = mobileMoney;
 	}
@@ -83,15 +95,67 @@ public class BillingController {
 		return billing.ledger(from, to, method);
 	}
 
+	@GetMapping("/api/charges")
+	@RequiresPermission(module = Module.BILLING)
+	public List<ChargeDto> charges(@RequestParam(required = false) UUID reservationId) {
+		return billing.charges(reservationId);
+	}
+
 	@GetMapping("/api/billing/reconciliation")
 	@RequiresPermission(module = Module.BILLING)
 	public Reconciliation reconciliation(@RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to) {
 		return billing.reconciliation(from, to, mobileMoney.pendingCount());
 	}
 
+	/** Bookings with their folio totals, for staff who see billing but not reservations (finance). */
+	@GetMapping("/api/billing/folios")
+	@RequiresPermission(module = Module.BILLING)
+	public List<ReservationDto> folios() {
+		return billing.folios();
+	}
+
+	@GetMapping("/api/reservations/{id}/invoice.pdf")
+	public ResponseEntity<byte[]> invoice(@PathVariable UUID id, @RequestParam(required = false) String lang) {
+		Invoices.InvoiceFile f = invoices.pdf(id, lang);
+		return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
+				.header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(f.fileName()).build().toString())
+				.body(f.bytes());
+	}
+
+	@PostMapping("/api/reservations/{id}/invoice/email")
+	@RequiresPermission(module = Module.BILLING, level = Perm.EDIT)
+	public Invoices.Sent emailInvoice(@PathVariable UUID id) {
+		return invoices.email(id);
+	}
+
+	@GetMapping("/api/tax-lines")
+	@RequiresPermission(module = Module.BILLING)
+	public List<PriceSettings.TaxLineDto> taxLines() {
+		return settings.taxLines();
+	}
+
+	@PutMapping("/api/tax-lines/{code}")
+	@RequiresPermission(module = Module.BILLING, level = Perm.EDIT)
+	public PriceSettings.TaxLineDto updateTax(@PathVariable String code, @RequestBody PriceSettings.TaxUpdate body) {
+		return settings.updateTax(code, body);
+	}
+
 	@GetMapping("/api/promo-codes")
 	@RequiresPermission(module = Module.BILLING)
 	public List<PromoDto> promoCodes() {
 		return billing.promoCodes();
+	}
+
+	@PostMapping("/api/promo-codes")
+	@ResponseStatus(HttpStatus.CREATED)
+	@RequiresPermission(module = Module.BILLING, level = Perm.EDIT)
+	public PromoDto addPromo(@RequestBody BillingDtos.PromoInput body) {
+		return settings.addPromo(body);
+	}
+
+	@PatchMapping("/api/promo-codes/{code}")
+	@RequiresPermission(module = Module.BILLING, level = Perm.EDIT)
+	public PromoDto updatePromo(@PathVariable String code, @RequestBody BillingDtos.PromoInput body) {
+		return settings.updatePromo(code, body);
 	}
 }
