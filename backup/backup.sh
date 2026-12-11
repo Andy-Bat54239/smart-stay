@@ -95,7 +95,8 @@ run_backup() {
 	local manual=$1 name tmp err
 	busy=true
 	write_status
-	name="smartstay-$(date +%Y-%m-%d-%H%M)$([ "$manual" = true ] && echo -manual).dump"
+	# nightly: smartstay-2026-12-11-0300.dump; on request (seconds, so two in a minute don't collide): …-072734-manual.dump
+	if [ "$manual" = true ]; then name="smartstay-$(date +%Y-%m-%d-%H%M%S)-manual.dump"; else name="smartstay-$(date +%Y-%m-%d-%H%M).dump"; fi
 	tmp="$DIR/.$name.partial"
 	err=$(mktemp)
 	attempt_at=$(now) attempt_manual=$manual attempt_error="" copy_ok="" copy_error=""
@@ -125,6 +126,8 @@ run_backup() {
 
 echo "$(now) backups every day at $AT ($TZ) into $DIR${COPY_HOST:+, copied to $COPY_HOST}"
 rm -f "$DIR"/.*.partial
+# docker compose stop: end at once (a sleep in the background so the signal isn't held until it ends)
+trap 'echo "$(now) stopping"; exit 0' TERM INT
 while true; do
 	if [ -e "$REQUEST" ]; then
 		run_backup true
@@ -136,5 +139,6 @@ while true; do
 		echo "$today" > "$LAST_NIGHTLY"
 	fi
 	write_status
-	sleep "${BACKUP_POLL_SECONDS:-15}"
+	sleep "${BACKUP_POLL_SECONDS:-15}" &
+	wait $!
 done
