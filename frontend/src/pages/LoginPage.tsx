@@ -215,13 +215,13 @@ export default function LoginPage() {
                       </span>
                       <div className="mt-1 flex h-11 items-center gap-2.5 rounded-xl border bg-surface px-3 focus-within:border-gold-500 focus-within:ring-2 focus-within:ring-gold-500/20">
                         <Lock className="size-4 text-muted" />
-                        <input value={pw} onChange={(e) => setPw(e.target.value)} type={show ? 'text' : 'password'} autoComplete="current-password" className="flex-1 bg-transparent text-sm text-foreground outline-none" />
+                        <input value={pw} onChange={(e) => setPw(e.target.value)} type={show ? 'text' : 'password'} aria-label={t('Password', 'Mot de passe')} autoComplete="current-password" className="flex-1 bg-transparent text-sm text-foreground outline-none" />
                         <button type="button" onClick={() => setShow(!show)} className="text-muted hover:text-foreground" aria-label={show ? 'Hide password' : 'Show password'}>
                           {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                         </button>
                       </div>
                     </label>
-                    {attempts > 0 && <p className="text-[11px] text-warn">{t(`${attempts} failed attempt(s) — locked after 5.`, `${attempts} tentative(s) échouée(s) — blocage après 5.`)}</p>}
+                    {attempts > 0 && <p className="text-[11px] text-warn">{apiMode ? t(`${attempts} failed attempt(s) — too many lock the account.`, `${attempts} tentative(s) échouée(s) — trop d’échecs bloquent le compte.`) : t(`${attempts} failed attempt(s) — locked after 5.`, `${attempts} tentative(s) échouée(s) — blocage après 5.`)}</p>}
                     <Button type="submit" size="lg" className="w-full" disabled={busy}>
                       {busy ? t('Signing in…', 'Connexion…') : mode === 'staff' ? t('Continue', 'Continuer') : t('Sign in', 'Se connecter')}
                     </Button>
@@ -259,6 +259,7 @@ export default function LoginPage() {
                       : t('Enter the 6-digit code sent by SMS to the phone ending in •• 80.', 'Saisissez le code à 6 chiffres envoyé par SMS au numéro se terminant par •• 80.')}
                   </p>
                   <OTPInput
+                    aria-label={t('6-digit code', 'Code à 6 chiffres')}
                     maxLength={6}
                     value={otp}
                     onChange={setOtp}

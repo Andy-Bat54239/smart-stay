@@ -1,0 +1,18 @@
+# End-to-end tests (frontend/e2e, `npm run e2e`): used with the dev profile (`dev,e2e`) on a fresh database that
+# frontend/e2e/start-api.sh recreates before each run. Your dev API (8088) and data stay untouched.
+server:
+  port: 8089
+
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5442/smartstay_e2e
+
+smartstay:
+  automations:
+    enabled: false        # nothing sent or changed by the clock while a test runs
+  forecast:
+    scheduled: false
+  security:
+    jobs: false
+  backups:
+    dir: ../frontend/e2e/.backups   # the tests play the backup service here

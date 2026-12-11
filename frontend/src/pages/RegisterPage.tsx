@@ -249,7 +249,7 @@ export default function RegisterPage() {
                   <p className="mt-2 text-sm text-muted">
                     {(challenge?.channel ?? verifyBy) === 'sms' ? t(`We sent a 6-digit code to ${challenge?.destination ?? f.phone}.`, `Nous avons envoyé un code à 6 chiffres au ${challenge?.destination ?? f.phone}.`) : t(`We sent a 6-digit code to ${challenge?.destination ?? f.email}.`, `Nous avons envoyé un code à 6 chiffres à ${challenge?.destination ?? f.email}.`)}
                   </p>
-                  <OTPInput maxLength={6} value={otp} onChange={setOtp} onComplete={apiMode ? verifyApi : verify} autoFocus containerClassName="mt-7 flex items-center gap-2" render={({ slots }) => <>{slots.map((s, i) => <Slot key={i} {...s} />)}</>} />
+                  <OTPInput aria-label={t('6-digit code', 'Code à 6 chiffres')} maxLength={6} value={otp} onChange={setOtp} onComplete={apiMode ? verifyApi : verify} autoFocus containerClassName="mt-7 flex items-center gap-2" render={({ slots }) => <>{slots.map((s, i) => <Slot key={i} {...s} />)}</>} />
                   {!apiMode && <p className="mt-3 text-[11px] text-muted">{t('Demo: type any 6 digits.', 'Démo : saisissez 6 chiffres.')}</p>}
                   <Button size="lg" className="mt-6 w-full max-w-sm" disabled={otp.length < 6 || busy} onClick={verify}>{t('Verify', 'Vérifier')}</Button>
                   <div className="mt-4 flex gap-4 text-xs font-semibold text-muted">
