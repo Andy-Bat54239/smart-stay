@@ -32,5 +32,27 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
+  backup:
+    image: postgres:18   # same pg_dump as the server
+    entrypoint: ["bash", "/backup.sh"]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      TZ: Africa/Libreville          # hotel time
+      BACKUP_AT: "03:00"             # nightly; missed nights run when the service starts again
+      BACKUP_KEEP_DAILY: "14"
+      BACKUP_KEEP_WEEKLY: "8"
+      BACKUP_COPY: ${SMARTSTAY_BACKUP_COPY_DIR:-}   # second folder (from ./.env); empty: no second copy
+      PGHOST: postgres
+      PGUSER: smartstay
+      PGPASSWORD: smartstay
+      PGDATABASE: smartstay
+    volumes:
+      - ./backup/backup.sh:/backup.sh:ro
+      - ./backups:/backups
+      - ${SMARTSTAY_BACKUP_COPY_DIR:-./backups/.no-copy}:/copy
+
 volumes:
   pgdata:
