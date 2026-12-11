@@ -87,7 +87,7 @@ class NotificationsTest extends ApiTestSupport {
 	@Test
 	void aLockedAccountAlertsAdmins() throws Exception {
 		AppUser victim = user(Role.RECEPTIONIST, false);
-		for (int i = 0; i < AppUser.MAX_FAILED_LOGINS; i++) {
+		for (int i = 0; i < 5; i++) {
 			login(victim.getEmail(), "wrong-password-1");
 		}
 		List<Map<String, Object>> seen = notices(session(user(Role.ADMIN, false)), "Account " + victim.getEmail() + " locked");
