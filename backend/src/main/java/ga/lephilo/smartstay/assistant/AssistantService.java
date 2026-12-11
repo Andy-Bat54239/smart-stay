@@ -151,7 +151,7 @@ public class AssistantService {
 			store.createConversation(id, null, sha256(key), null, Audience.VISITOR, l);
 			return new Started(id, key);
 		}
-		if (!permissions.allows(me.role(), Module.ASSISTANT, Perm.VIEW)) {
+		if (!permissions.allows(me, Module.ASSISTANT, Perm.VIEW)) {
 			throw forbidden();
 		}
 		Audience audience = me.role().isStaff() ? Audience.STAFF : Audience.GUEST;
@@ -309,7 +309,7 @@ public class AssistantService {
 
 	private TurnRequest request(Conversation c, SessionUser me, String lang, List<Map<String, Object>> history, String message) {
 		List<String> modules = me == null || !me.role().isStaff() ? List.of()
-				: Arrays.stream(Module.values()).filter(m -> permissions.allows(me.role(), m, Perm.VIEW)).map(Module::wire).toList();
+				: Arrays.stream(Module.values()).filter(m -> permissions.allows(me, m, Perm.VIEW)).map(Module::wire).toList();
 		List<FaqItem> faq = store.faq().stream().map(f -> new FaqItem(f.questionEn(), f.answerEn())).toList();
 		String token = tokens.mint(c.id(), c.audience(), me, lang);
 		String first = me == null ? "" : me.name().strip().split("\\s+")[0];
@@ -594,11 +594,15 @@ public class AssistantService {
 				store.unanswered().size(), t.inputTokens(), t.outputTokens(), t.cacheRead());
 	}
 
-	/** Deletes conversations nobody touched for the retention period. */
+	/**
+	 * Deletes conversations nobody touched for the retention period: visitors' after {@code visitor-retention},
+	 * the others after the months set in Security → settings (run nightly by {@code security/RetentionService}).
+	 */
 	@Transactional
-	public int purge() {
+	public int purge(int otherMonths) {
 		Instant now = Instant.now();
-		return store.purge(now.minus(props.visitorRetention()), now.minus(props.retention()));
+		Instant others = java.time.ZonedDateTime.now(clock.zone()).minusMonths(otherMonths).toInstant();
+		return store.purge(now.minus(props.visitorRetention()), others);
 	}
 
 	// ── Helpers ──────────────────────────────────────────────────────────────
@@ -647,7 +651,7 @@ public class AssistantService {
 
 	private boolean staffCanRead(Conversation c) {
 		return c.audience() != Audience.STAFF && CurrentUser.find()
-			.filter(u -> u.role().isStaff() && permissions.allows(u.role(), Module.ASSISTANT, Perm.VIEW)).isPresent();
+			.filter(u -> u.role().isStaff() && permissions.allows(u, Module.ASSISTANT, Perm.VIEW)).isPresent();
 	}
 
 	/** Staff only (guests have assistant access too, for their own chat). The matrix is checked by the controller. */

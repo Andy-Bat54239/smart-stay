@@ -246,7 +246,7 @@ class AssistantTools {
 	}
 
 	private List<Map<String, Object>> roomsStatus(SessionUser me) {
-		boolean names = permissions.allows(me.role(), Module.RESERVATIONS, Perm.VIEW);
+		boolean names = permissions.allows(me, Module.RESERVATIONS, Perm.VIEW);
 		LocalDate today = clock.today();
 		List<ReservationDto> active = names ? reservations.list(today, today.plusDays(60), null, null) : List.of();
 		List<Map<String, Object>> out = new ArrayList<>();
@@ -285,7 +285,7 @@ class AssistantTools {
 
 	private List<Map<String, Object>> findGuest(Map<String, Object> a, SessionUser me) {
 		String q = text(a, "name", 80);
-		boolean bookings = permissions.allows(me.role(), Module.RESERVATIONS, Perm.VIEW);
+		boolean bookings = permissions.allows(me, Module.RESERVATIONS, Perm.VIEW);
 		LocalDate today = clock.today();
 		return guests.search(q, null, null, null).stream().limit(5).map(g -> {
 			// no phone, email, address or ID number: the assistant doesn't need them
@@ -406,7 +406,7 @@ class AssistantTools {
 
 	private SessionUser staff(Grant g, Module module) {
 		SessionUser me = g.user();
-		if (g.audience() != Audience.STAFF || me == null || !me.role().isStaff() || !permissions.allows(me.role(), module, Perm.VIEW)) {
+		if (g.audience() != Audience.STAFF || me == null || !me.role().isStaff() || !permissions.allows(me, module, Perm.VIEW)) {
 			throw new ApiException(HttpStatus.FORBIDDEN, "forbidden", "This role can't see " + module.wire());
 		}
 		return me;

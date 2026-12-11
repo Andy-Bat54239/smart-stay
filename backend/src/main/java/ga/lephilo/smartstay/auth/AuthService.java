@@ -1,8 +1,10 @@
 package ga.lephilo.smartstay.auth;
 
 import ga.lephilo.smartstay.notifications.NoticeService;
+import ga.lephilo.smartstay.security.SecuritySettingsService;
 import ga.lephilo.smartstay.notifications.NoticeKind;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -21,6 +23,7 @@ import ga.lephilo.smartstay.auth.AuthDtos.ActivateRequest;
 import ga.lephilo.smartstay.auth.AuthDtos.CodeSent;
 import ga.lephilo.smartstay.auth.AuthDtos.LoginResponse;
 import ga.lephilo.smartstay.auth.AuthDtos.Me;
+import ga.lephilo.smartstay.auth.AuthDtos.MyGrant;
 import ga.lephilo.smartstay.auth.AuthDtos.RegisterRequest;
 import ga.lephilo.smartstay.common.ApiException;
 import ga.lephilo.smartstay.guests.Guest;
@@ -55,11 +58,13 @@ public class AuthService {
 	/** Hash compared when the email is unknown, so both cases take the same time. */
 	private final String dummyHash;
 
+	private final SecuritySettingsService security;
 	private final LoyaltyService loyalty;
 
 	public AuthService(AppUserRepository users, GuestRepository guests, PasswordEncoder encoder, OtpService otp,
 			OtpChallengeRepository challenges, AuditService audit, PermissionService permissions, SessionManager sessions,
-			NoticeService notices, LoyaltyService loyalty) {
+			NoticeService notices, LoyaltyService loyalty, SecuritySettingsService security) {
+		this.security = security;
 		this.loyalty = loyalty;
 		this.notices = notices;
 		this.users = users;
@@ -83,14 +88,15 @@ public class AuthService {
 			throw invalidCredentials();
 		}
 		if (!encoder.matches(password, user.getPasswordHash())) {
-			boolean suspended = user.recordFailedLogin();
+			int lockAfter = security.current().lockAfter();
+			boolean suspended = user.recordFailedLogin(lockAfter);
 			if (suspended) {
 				audit.recordSystem(AuditCat.AUTH, "auth.locked", user.getId().toString(),
-						new Text(AppUser.MAX_FAILED_LOGINS + " failed sign-ins for " + user.getEmail() + " (account suspended)",
-								AppUser.MAX_FAILED_LOGINS + " échecs de connexion pour " + user.getEmail() + " (compte suspendu)"), Risk.HIGH);
+						new Text(lockAfter + " failed sign-ins for " + user.getEmail() + " (account suspended)",
+								lockAfter + " échecs de connexion pour " + user.getEmail() + " (compte suspendu)"), Risk.HIGH);
 				notices.post(NoticeKind.SYSTEM, NoticeService.ADMINS, true,
-						"Account " + user.getEmail() + " locked after " + AppUser.MAX_FAILED_LOGINS + " wrong passwords",
-						"Compte " + user.getEmail() + " bloqué après " + AppUser.MAX_FAILED_LOGINS + " mots de passe erronés", "/security");
+						"Account " + user.getEmail() + " locked after " + lockAfter + " wrong passwords",
+						"Compte " + user.getEmail() + " bloqué après " + lockAfter + " mots de passe erronés", "/security");
 				throw suspendedError();
 			}
 			audit.recordSystem(AuditCat.AUTH, "auth.login-failed", user.getId().toString(),
@@ -113,6 +119,11 @@ public class AuthService {
 			c = otp.verify(challengeId, OtpPurpose.LOGIN_MFA, code);
 		}
 		catch (ApiException ex) {
+			if ("invalid-code".equals(ex.code())) {
+				challenges.findById(challengeId).flatMap(x -> users.findById(x.getUserId())).ifPresent(u ->
+						audit.recordSystem(AuditCat.AUTH, "auth.mfa-wrong", u.getId().toString(),
+								new Text("Wrong sign-in code for " + u.getEmail(), "Code de connexion erroné pour " + u.getEmail()), Risk.LOW));
+			}
 			if ("too-many-attempts".equals(ex.code())) {
 				challenges.findById(challengeId).flatMap(x -> users.findById(x.getUserId())).ifPresent(u ->
 						audit.recordSystem(AuditCat.AUTH, "auth.mfa-failed", u.getId().toString(),
@@ -216,8 +227,11 @@ public class AuthService {
 
 	public Me toMe(AppUser u) {
 		Map<String, String> perms = new LinkedHashMap<>();
-		permissions.forRole(u.getRole()).forEach((m, p) -> perms.put(m.wire(), p.wire()));
-		return new Me(u.getId(), u.getRole(), u.getName(), u.getEmail(), u.getPhone(), u.getGuestId(), u.getLang(), perms);
+		permissions.effective(u.getId(), u.getRole()).forEach((m, p) -> perms.put(m.wire(), p.wire()));
+		List<MyGrant> grants = u.getRole().isStaff()
+				? permissions.activeGrants(u.getId()).stream().map(g -> new MyGrant(g.module().wire(), g.level().wire(), g.until())).toList()
+				: List.of();
+		return new Me(u.getId(), u.getRole(), u.getName(), u.getEmail(), u.getPhone(), u.getGuestId(), u.getLang(), perms, grants);
 	}
 
 	private Me signIn(AppUser user, boolean withMfa, HttpServletRequest req, HttpServletResponse res) {

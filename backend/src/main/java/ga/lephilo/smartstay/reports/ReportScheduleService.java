@@ -245,7 +245,7 @@ public class ReportScheduleService {
 
 	private boolean eligible(AppUser u) {
 		return u.getRole().isStaff() && u.getStatus() == UserStatus.ACTIVE && u.getEmail() != null && !u.getEmail().isBlank()
-				&& permissions.allows(u.getRole(), Module.REPORTS, Perm.VIEW);
+				&& permissions.allows(u.getId(), u.getRole(), Module.REPORTS, Perm.VIEW);
 	}
 
 	private Set<UUID> recipientIds(List<UUID> ids) {

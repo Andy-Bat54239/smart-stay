@@ -16,7 +16,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param history            stored messages sent back to Claude with each turn
  * @param turnTimeout        longest an AI reply may take
  * @param visitorRetention   visitor conversations are deleted after this long without activity
- * @param retention          other conversations are deleted after this long without activity
+ * (signed-in chats follow the chat retention in Security → settings)
  */
 @ConfigurationProperties("smartstay.assistant")
 public record AssistantProperties(
@@ -27,6 +27,5 @@ public record AssistantProperties(
 		@DefaultValue("5m") Duration toolTokenTtl,
 		@DefaultValue("40") int history,
 		@DefaultValue("90s") Duration turnTimeout,
-		@DefaultValue("30d") Duration visitorRetention,
-		@DefaultValue("180d") Duration retention) {
+		@DefaultValue("30d") Duration visitorRetention) {
 }

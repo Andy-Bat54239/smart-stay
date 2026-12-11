@@ -56,7 +56,7 @@ public class LiveHub {
 	/** Sends {@code change} with the topics each connection's role may see. */
 	public void changed(Set<Topic> topics) {
 		forEach(c -> {
-			List<Topic> visible = topics.stream().filter(t -> t.visibleTo(c.role(), permissions)).toList();
+			List<Topic> visible = topics.stream().filter(t -> t.visibleTo(c.userId(), c.role(), permissions)).toList();
 			return visible.isEmpty() ? null : SseEmitter.event().name("change").data(Map.of("topics", visible));
 		});
 	}

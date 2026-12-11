@@ -37,6 +37,14 @@ public class Live {
 		publisher.publishEvent(new Changed(EnumSet.of(first, more)));
 	}
 
+	/** A person's access changed (a grant approved, revoked or ended): their app reloads its permissions. */
+	public record Permissions(UUID userId) {
+	}
+
+	public void permissions(UUID userId) {
+		publisher.publishEvent(new Permissions(userId));
+	}
+
 	public void chat(UUID userId, UUID conversationId) {
 		publisher.publishEvent(new Chat(userId, conversationId));
 	}
@@ -49,5 +57,10 @@ public class Live {
 	@TransactionalEventListener(fallbackExecution = true)
 	void afterCommit(Chat event) {
 		hub.toUser(event.userId(), "chat", Map.of("conversationId", event.conversationId()));
+	}
+
+	@TransactionalEventListener(fallbackExecution = true)
+	void afterCommit(Permissions event) {
+		hub.toUser(event.userId(), "permissions", Map.of());
 	}
 }

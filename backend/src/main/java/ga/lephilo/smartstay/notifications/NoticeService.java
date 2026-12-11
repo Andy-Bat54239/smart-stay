@@ -74,6 +74,13 @@ public class NoticeService {
 		publisher.publishEvent(new Posted(n, roles, CurrentUser.find().map(SessionUser::id).orElse(null)));
 	}
 
+	/** A notice for one person only (their access request was decided, their grant ended). */
+	@Transactional
+	public void postTo(UUID userId, NoticeKind kind, boolean high, String en, String fr, String link) {
+		Notice n = notices.save(new Notice(kind, high, en, fr, link, List.of(), userId));
+		publisher.publishEvent(new Posted(n, Set.of(), CurrentUser.find().map(SessionUser::id).orElse(null)));
+	}
+
 	@Transactional(readOnly = true)
 	public List<NoticeDto> mine() {
 		SessionUser me = CurrentUser.require();

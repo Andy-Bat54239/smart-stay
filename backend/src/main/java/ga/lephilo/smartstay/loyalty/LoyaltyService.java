@@ -146,7 +146,7 @@ public class LoyaltyService {
 	}
 
 	private void requireStaff(SessionUser me, Perm level) {
-		if (!me.role().isStaff() || !permissions.allows(me.role(), Module.GUESTS, level)) {
+		if (!me.role().isStaff() || !permissions.allows(me, Module.GUESTS, level)) {
 			throw new ApiException(HttpStatus.FORBIDDEN, "forbidden", "Your role can't " + (level == Perm.EDIT ? "change" : "open") + " guests");
 		}
 	}

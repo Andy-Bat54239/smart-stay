@@ -1,6 +1,7 @@
 package ga.lephilo.smartstay.events;
 
 import java.util.Set;
+import java.util.UUID;
 
 import ga.lephilo.smartstay.access.Module;
 import ga.lephilo.smartstay.access.Perm;
@@ -28,7 +29,9 @@ public enum Topic implements WireEnum {
 	/** A new occupancy forecast, its events and price decisions. */
 	FORECAST(Module.FORECASTING),
 	/** Assistant conversations in the staff inbox, and the FAQ (staff only; a guest's own chat gets {@code chat}). */
-	ASSISTANT(Module.ASSISTANT);
+	ASSISTANT(Module.ASSISTANT),
+	/** Access requests, personal grants, signed-in devices, alerts and security settings (staff only). */
+	SECURITY(Module.SECURITY);
 
 	private static final Set<Topic> GUEST_OWN = Set.of(RESERVATIONS, BILLING);
 
@@ -38,15 +41,15 @@ public enum Topic implements WireEnum {
 		this.module = module;
 	}
 
-	public boolean visibleTo(Role role, PermissionService permissions) {
-		if ((this == MESSAGING || this == ASSISTANT) && !role.isStaff()) {
+	public boolean visibleTo(UUID userId, Role role, PermissionService permissions) {
+		if ((this == MESSAGING || this == ASSISTANT || this == SECURITY) && !role.isStaff()) {
 			return false;
 		}
-		if (permissions.allows(role, module, Perm.VIEW) || (role == Role.GUEST && GUEST_OWN.contains(this))) {
+		if (permissions.allows(userId, role, module, Perm.VIEW) || (role == Role.GUEST && GUEST_OWN.contains(this))) {
 			return true;
 		}
 		// billing's folio list follows the bookings (finance sees billing, not reservations)
-		return this == RESERVATIONS && role.isStaff() && permissions.allows(role, Module.BILLING, Perm.VIEW);
+		return this == RESERVATIONS && role.isStaff() && permissions.allows(userId, role, Module.BILLING, Perm.VIEW);
 	}
 
 	@Override

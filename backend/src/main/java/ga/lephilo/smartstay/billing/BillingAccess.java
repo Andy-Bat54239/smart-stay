@@ -40,7 +40,7 @@ public class BillingAccess {
 	}
 
 	public void requireStaff(SessionUser me, Perm level) {
-		if (!me.role().isStaff() || !permissions.allows(me.role(), Module.BILLING, level)) {
+		if (!me.role().isStaff() || !permissions.allows(me, Module.BILLING, level)) {
 			throw new ApiException(HttpStatus.FORBIDDEN, "forbidden", "Your role can't " + (level == Perm.EDIT ? "change" : "open") + " billing");
 		}
 	}
