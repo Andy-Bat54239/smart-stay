@@ -12,6 +12,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { ROLE_LABEL, type Role } from '@/context/SessionContext';
 import { api } from '@/api/client';
 import { useApiError } from '@/api/errors';
+import { Backups } from './Backups';
 import { useSecurityOverview, type SecurityAlertDto, type SecuritySettingsDto } from '@/api/security';
 
 type Draft = Omit<SecuritySettingsDto, 'updatedBy' | 'updatedAt'>;
@@ -156,8 +157,13 @@ export function SecurityOverview({ canEdit }: { canEdit: boolean }) {
                 : status.devKey ? t('AES-256-GCM · development key', 'AES-256-GCM · clé de développement') : 'AES-256-GCM',
             },
             { en: 'Card numbers', fr: 'Numéros de carte', ok: true, v: t('Not stored (references only)', 'Non stockés (références seulement)') },
-            { en: 'Data in transit', fr: 'Données en transit', ok: status.httpsCookie, v: status.httpsCookie ? 'HTTPS' : t('HTTPS once hosted', 'HTTPS une fois hébergé') },
-            { en: 'Backups', fr: 'Sauvegardes', ok: false, v: t('Not set up yet (hosting)', 'Pas encore en place (hébergement)') },
+            { en: 'Data in transit', fr: 'Données en transit', ok: true, v: status.httpsCookie ? 'HTTPS' : t('This computer only (HTTP)', 'Cet ordinateur seulement (HTTP)') },
+            {
+              en: 'Backups', fr: 'Sauvegardes', ok: status.backupsRunning && status.backups === 'ok',
+              v: !status.backupsRunning ? t('Backup service stopped', 'Service de sauvegarde arrêté')
+                : status.backups === 'ok' && status.lastBackupAt ? t(`Nightly · last ${ago(status.lastBackupAt)}`, `Chaque nuit · dernière ${ago(status.lastBackupAt)}`)
+                : status.backups === 'none' ? t('None yet', 'Aucune pour l’instant') : status.backups === 'stale' ? t('Out of date', 'En retard') : t('Last one failed', 'La dernière a échoué'),
+            },
           ].map((x) => (
             <div key={x.en} className="flex items-center justify-between gap-3"><span className="text-foreground">{t(x.en, x.fr)}</span><Badge tone={x.ok ? 'ok' : 'warn'}>{x.ok && <Lock className="size-3" />} {x.v}</Badge></div>
           ))}
@@ -189,6 +195,7 @@ export function SecurityOverview({ canEdit }: { canEdit: boolean }) {
           )}
         </div>
       </Card>
+      <Backups canEdit={canEdit} />
     </div>
   );
 }

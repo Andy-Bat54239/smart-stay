@@ -82,8 +82,28 @@ export interface SecurityStatusDto {
   plainIdNumbers: number;
   cardData: string;
   httpsCookie: boolean;
+  /** ok, stale, failed or none */
   backups: string;
+  backupsRunning: boolean;
+  lastBackupAt: string | null;
   staffWithoutMfa: number;
+}
+
+export interface BackupsDto {
+  state: 'ok' | 'stale' | 'failed' | 'none';
+  running: boolean;
+  busy: boolean;
+  requested: boolean;
+  schedule: string | null;
+  timezone: string | null;
+  nextRun: string | null;
+  keepDaily: number;
+  keepWeekly: number;
+  lastAttempt: { at: string; ok: boolean; error: string | null; manual: boolean } | null;
+  lastSuccess: { file: string; at: string; bytes: number } | null;
+  copy: { enabled: boolean; dir: string | null; ok: boolean | null; error: string | null };
+  files: { name: string; at: string; bytes: number; kind: 'nightly' | 'manual' | 'before-restore'; weekly: boolean }[];
+  heartbeat: string | null;
 }
 
 /** Reloads `load` now and whenever the server says security data changed. */
@@ -131,3 +151,6 @@ export const useSecurityOverview = (enabled: boolean) =>
 
 /** Open alerts, for the page's counter. */
 export const useOpenAlerts = (enabled: boolean) => useFollow(() => api<SecurityAlertDto[]>('/security/alerts?status=open'), enabled);
+
+/** The database backups (Security → settings). */
+export const useBackups = (enabled: boolean) => useFollow(() => api<BackupsDto>('/security/backups'), enabled);

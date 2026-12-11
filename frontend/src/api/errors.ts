@@ -114,6 +114,8 @@ const MESSAGES: Record<string, Text> = {
   'invalid-request': { en: 'Choose a module, view or edit, a reason, and an end date from today.', fr: 'Choisissez un module, lecture ou modification, un motif et une date de fin à partir d’aujourd’hui.' },
   'cannot-request-security': { en: 'Access to Security comes with the administrator role only.', fr: 'L’accès à la Sécurité est réservé au rôle administrateur.' },
   'request-decided': { en: 'This request was already answered.', fr: 'Cette demande a déjà reçu une réponse.' },
+  'backup-not-running': { en: 'The backup service isn’t running. Start it with docker compose up -d.', fr: 'Le service de sauvegarde ne tourne pas. Lancez-le avec docker compose up -d.' },
+  'backup-in-progress': { en: 'A backup is already being made.', fr: 'Une sauvegarde est déjà en cours.' },
   'own-session': { en: 'This is your own session: sign out instead.', fr: 'C’est votre propre session : déconnectez-vous plutôt.' },
   'invalid-setting': { en: 'Pick one of the values offered.', fr: 'Choisissez l’une des valeurs proposées.' },
   'invalid-note': { en: 'Keep the note under 200 characters.', fr: 'La note fait 200 caractères au plus.' },
