@@ -10,7 +10,8 @@ npm install
 npm run dev
 ```
 
-Build with `npm run build`; type-check with `npm run typecheck`.
+Build with `npm run build`; type-check with `npm run typecheck`; end-to-end tests with `npm run e2e` (see
+[End-to-end tests](#end-to-end-tests)).
 
 ## Demo data or the real API
 
@@ -81,6 +82,44 @@ In API mode:
   goodwill points with a reason and a points history (`components/LoyaltyHistory.tsx`); the guest dashboard
   shows their history and their invoices to download. Roles that see billing but not reservations (finance) load the
   bookings from `/api/billing/folios`.
+
+## End-to-end tests
+
+Playwright runs the main journeys in Chromium. Docker must be running (`docker compose up -d` for Postgres on
+5442); nothing else needs to be started.
+
+```bash
+npm run e2e            # everything, about a minute
+npm run e2e:ui         # Playwright's UI mode: pick a test, watch it, step through it
+npm run e2e:report     # the HTML report of the last run
+npm run e2e:typecheck  # type-check the tests
+npx playwright test e2e/front-desk.spec.ts   # one file
+```
+
+The first time, download the browser with `npx playwright install chromium`.
+
+- **Its own servers and data:** each run recreates a `smartstay_e2e` database in the same Postgres container and
+  starts its own API on **8089** (profiles `dev,e2e`: the dev demo data, timed jobs off; `backend/src/main/
+  resources/application-e2e.yml`), Vite on **5176** (API mode) and **5177** (demo data). Your dev servers and
+  dev database are never used, and the test servers stop when the run ends. `E2E_REUSE=1` keeps test servers that
+  are already running (faster while writing a test, but the database is then not reset).
+- **What's covered:**
+
+  | File | What it checks |
+  |---|---|
+  | `demo.spec.ts` | Demo data (the Vercel build): the landing page's availability check and wizard; every page in each role's menu opens without console errors |
+  | `booking.spec.ts` | Staff sign-in with the SMS code; a guest signs up with the code sent by email, books in the wizard and pays the deposit with Airtel (sandbox); a failed deposit keeps the booking |
+  | `front-desk.spec.ts` | Check-in, cash payment and check-out; the room appears live on the housekeeping board (second browser), is cleaned and inspected; reception gets "clean and ready" |
+  | `security.spec.ts` | An access request from the no-access screen, approved and revoked live; lockout after wrong passwords with an alert and an audit entry; Back up now |
+
+- **How they work:** tests find things by role, label and text in English (no test ids), so an input without a
+  label is also a test failure. Codes are read from `outbound_message` (`e2e/support/db.ts`); the demo password is
+  read from `application-dev.yml`. Two people at once use two browser contexts (`personPage`). Back up now is
+  checked by playing the backup service in `e2e/.backups/`.
+- **Not covered:** the assistant (real Claude calls cost money) and the forecast (needs the Python service); their
+  own test suites cover them.
+- **A failure** keeps a screenshot and a trace in `test-results/` (`npx playwright show-trace …/trace.zip`:
+  every step, the page, the network and the console). Nothing is uploaded.
 
 ## Stack
 

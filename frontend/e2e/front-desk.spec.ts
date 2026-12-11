@@ -59,6 +59,7 @@ test('check-in, cash payment and check-out send the room to housekeeping, and ba
 
   // The room appears on Amina's board without a reload; she cleans and inspects it.
   const card = boardCard(amina, room!.number);
+  await expect(card.getByRole('button', { name: 'Start' }), 'the room appears on the housekeeping board without a reload').toBeVisible({ timeout: 15_000 });
   await card.getByRole('button', { name: 'Start' }).click();
   await card.getByRole('button', { name: 'Done' }).click();
   await card.getByRole('button', { name: 'Pass inspection' }).click();
