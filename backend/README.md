@@ -40,10 +40,10 @@ Emails (staff invitations) go to Mailpit at http://localhost:8025.
 - `POST /api/auth/login` → `{"status":"signed-in","user":…}` or, for staff with MFA, `{"status":"mfa","challenge":{challengeId, channel, destination}}`, then `POST /api/auth/mfa` with the 6-digit code. Codes expire after 5 min, work once, and burn after 5 wrong tries; `POST /api/auth/resend` sends a new one (30 s cooldown).
 - Guests sign up with `POST /api/auth/register` (code by SMS or email) and `POST /api/auth/register/verify`.
 - Staff are invited by an admin (`POST /api/staff`, activation code by email) and choose a password with `POST /api/auth/activate`.
-- 5 wrong passwords suspend the account. Suspending someone or changing their role signs them out everywhere.
+- Wrong passwords suspend the account after the number set in Security → settings (default 5). Suspending someone or changing their role signs them out everywhere.
 - The session is the `SMARTSTAY_SESSION` cookie (HttpOnly, SameSite=Lax), stored in PostgreSQL by Spring Session.
-- `GET /api/auth/me` returns the user and their row of the permission matrix. Endpoints declare the module and level they need with `@RequiresPermission`; the matrix is edited with `PUT /api/permissions/{role}/{module}`.
-- Every change and every sign-in is written to the audit log (`GET /api/audit`, filters `cat`, `risk`, `q`, `from`, `to`).
+- `GET /api/auth/me` returns the user, their effective permissions (role + personal grants, see Security) and their active `grants`. Endpoints declare the module and level they need with `@RequiresPermission`; the matrix is edited with `PUT /api/permissions/{role}/{module}`.
+- Every change and every sign-in is written to the audit log (`GET /api/audit`, filters `cat`, `risk`, `flagged`, `q`, `from`, `to`; `GET /api/audit/export.csv` with the same filters, up to 50 000 rows, audited). The audit log is never deleted automatically.
 
 ## Rooms, guests and bookings
 
@@ -331,9 +331,53 @@ messages (with the Claude blocks, for the history), proposals, the FAQ and unans
   pages check every 5 seconds. The inbox follows the `assistant` live topic.
 - **Limits** (`smartstay.assistant.*`, demo values to confirm): 1 000 characters a message, 20 messages an hour
   per IP for visitors, 500 AI replies a day for the hotel (past that Philo says it is offline), visitor chats
-  deleted after 30 days and the others after 180 (`AssistantSchedule`, 03:30 hotel time).
+  deleted after 30 days and the others after the period set in Security → settings (nightly, see Security).
 - **When the service is down or has no API key** the chat answers `assistant-offline` and offers the reception.
 - Tests replace the service with `StubAssistantClient` (`TestcontainersConfiguration`).
+
+## Security
+
+Module `security/` (V22). Everything here needs the Security module: view to read, edit (admins) to change.
+
+- **Settings** (`GET`/`PUT /api/security/settings`, one row in `security_setting`, audited old → new):
+  - idle timeout 15 / 30 / 60 / 120 / 480 min (default 30; the dev profile sets 480 once). Applied to every
+    open session (`SPRING_SESSION.MAX_INACTIVE_INTERVAL`) and to new ones at sign-in;
+  - lock after 3 / 5 / 10 wrong passwords (default 5);
+  - alert on a sign-in from a new device (default on);
+  - guest profiles kept 12 / 24 / 36 / 60 months after the last stay, and whether to anonymise them then
+    (default **off** until the hotel confirms); signed-in assistant chats kept 3 / 6 / 12 months (visitor chats:
+    `smartstay.assistant.visitor-retention`).
+- **Signed-in devices:** `SessionManager.start` records each staff sign-in in `user_session` (IP, user agent,
+  "Chrome · macOS"). `GET /api/security/sessions` lists open staff sessions (id = `SPRING_SESSION.PRIMARY_ID`,
+  never the cookie value); `DELETE /api/security/sessions/{id}` ends one and closes its live stream (not your
+  own: `own-session`). A sign-in whose IP + user agent the person hasn't used in 90 days raises a new-device
+  alert (not on their first sign-in).
+- **Access requests and personal grants:** staff ask for more than their role gives with
+  `POST /api/access-requests` `{module, level, reason, until?}` (never Security; one pending per module;
+  `GET …/mine`, `DELETE …/{id}` withdraws). Admins list (`GET /api/access-requests?status=`), approve
+  (`POST …/{id}/approve {until?}`) or refuse (`…/deny {note?}`); grants are listed and revoked at
+  `/api/access-grants`. A grant gives that person the module at that level on top of their role until the end
+  of its `until` day (hotel time) or until revoked; the role matrix doesn't change. `PermissionService.allows(user,
+  …)` is what every check uses. Each step is audited, posts a notice and sends the person's streams a
+  `permissions` event so the app reloads `/me`. A 15-minute job tells people when a grant has ended.
+- **Alerts** (`AnomalyService`, fixed rules on the audit log, thresholds in `smartstay.security.*`, demo values):
+  3 wrong sign-in codes in 15 min, an account locked, a staff sign-in between 00:00 and 05:00, a new device, a
+  guest list export outside 07:00–21:00 or twice in a day, more than 5 ID reveals in an hour, 5 discounts or 3
+  refunds in a day. Each fires once per person and window (`dedup_key`), posts a high-priority notice to admins
+  and pushes the `security` topic. `GET /api/security/alerts?status=open|expected`,
+  `POST /api/security/alerts/{id}/expected {note?}` (audited).
+- **Retention** (`RetentionService`, nightly at 03:30 hotel time with the device clean-up, `smartstay.security.jobs`):
+  deletes signed-in chats past their period and, when switched on, anonymises guests with no stay ending inside
+  the period, no future or open booking and no balance: name "Anonymised guest", contact details, ID, notes and
+  preferences cleared, account suspended with an `@invalid` email, message recipients blanked, chats deleted,
+  sessions ended. Bookings, folios, payments and loyalty stay. One audit entry per run (guest data, high).
+- **Encrypted ID numbers:** `Guest.idNumber` is AES-256-GCM (`common/DataCipher`, stored as `v1:` + base64,
+  random IV). The key is `SMARTSTAY_DATA_KEY` (base64 of 32 bytes, e.g. `openssl rand -base64 32`); outside the
+  dev and test profiles the API refuses to start without it. Plain values left from before are encrypted at
+  startup (`IdNumberEncryptor`). Search never used ID numbers; the masked value and the audited reveal work as before.
+- `GET /api/security/status` gives the page's indicators, only what is true: bcrypt cost 10, ID numbers
+  encrypted (and whether with the dev key), no card data stored, HTTPS only once hosted, no backups yet, staff
+  without MFA.
 
 ## Test
 

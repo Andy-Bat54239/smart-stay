@@ -65,9 +65,13 @@ In API mode:
   page the reception takes chats over, replies, hands them back or closes them (live), edits the FAQ Philo
   answers from and the questions it couldn't answer, and sees the week's numbers
   (`components/assistant/LiveAssistant.tsx`). The per-page copilot insights stay computed in the browser.
-- Still on demo data, because the backend has no module for them yet:
-  the security page's sessions list,
-  access requests and settings.
+- Security on the API: the Users tab lists access requests (approve with an end date, or refuse) and the
+  personal grants (revoke) (`components/security/AccessAdmin.tsx`); the Security tab shows the alerts (mark as
+  expected), the signed-in staff devices (sign one out), the timeout, lockout, new-device and retention settings,
+  and honest data-protection indicators (`components/security/SecurityOverview.tsx`); the audit export
+  downloads the server's CSV. Staff who open a page their access doesn't include get a "No access" screen with
+  "Request access", also in the user menu (`components/security/RequestAccess.tsx`). A decision reaches the
+  person live (`permissions` event → `/auth/me`), and the sidebar marks personal access with its end date.
 - Billing on the API: the folio's Email sends the invoice PDF to the guest and PDF downloads the server's file;
   the split bill gives each share (2–4, adding up to the balance) its own Airtel/Moov request and status
   (`components/billing/SplitBill.tsx`); the settings tab saves the tax lines and adds, edits and turns off promo
@@ -132,5 +136,9 @@ messages are sent to Anthropic to be answered.
 - The assistant's FAQ (check-in and check-out times, directions and shuttle, payment, the 48-hour cancellation
   policy, package prices, activities) comes from the prototype and the hotel's site; its limits (1 000
   characters a message, 20 visitor messages an hour, 500 replies a day, proposals valid 30 minutes, chats kept
-  30 / 180 days) are demo values (`smartstay.assistant.*` in the backend).
+  30 days for visitors) are demo values (`smartstay.assistant.*` in the backend).
+- Security: the 30-minute idle timeout, the lock after 5 wrong passwords, keeping guest profiles 36 months and
+  signed-in chats 6 months, and the alert thresholds (3 wrong codes in 15 min, sign-ins 00:00–05:00, guest
+  exports outside 07:00–21:00 or twice a day, more than 5 ID reveals an hour, 5 discounts or 3 refunds a day)
+  are demo values. Anonymising old guests stays off until the hotel confirms it.
 - Promo codes (PHILO10, FIDELE15, TOMBOLA), staff names other than the prototype's, and linen stock levels are demo data.
