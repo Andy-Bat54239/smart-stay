@@ -68,7 +68,8 @@ In API mode:
 - Security on the API: the Users tab lists access requests (approve with an end date, or refuse) and the
   personal grants (revoke) (`components/security/AccessAdmin.tsx`); the Security tab shows the alerts (mark as
   expected), the signed-in staff devices (sign one out), the timeout, lockout, new-device and retention settings,
-  and honest data-protection indicators (`components/security/SecurityOverview.tsx`); the audit export
+  honest data-protection indicators (`components/security/SecurityOverview.tsx`) and the database backups with
+  Back up now (`components/security/Backups.tsx`); the audit export
   downloads the server's CSV. Staff who open a page their access doesn't include get a "No access" screen with
   "Request access", also in the user menu (`components/security/RequestAccess.tsx`). A decision reaches the
   person live (`permissions` event → `/auth/me`), and the sidebar marks personal access with its end date.

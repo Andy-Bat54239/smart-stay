@@ -5,7 +5,7 @@ Spring Boot 4.2 on Java 25 (builds with JDK 25 or newer), PostgreSQL 18, Flyway,
 ## Run
 
 ```bash
-docker compose up -d          # from the repo root: PostgreSQL on 5442, Mailpit on 1025/8025, the AI service on 8090
+docker compose up -d          # from the repo root: PostgreSQL on 5442, Mailpit on 1025/8025, the AI service on 8090, nightly backups
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
@@ -376,8 +376,42 @@ Module `security/` (V22). Everything here needs the Security module: view to rea
   dev and test profiles the API refuses to start without it. Plain values left from before are encrypted at
   startup (`IdNumberEncryptor`). Search never used ID numbers; the masked value and the audited reveal work as before.
 - `GET /api/security/status` gives the page's indicators, only what is true: bcrypt cost 10, ID numbers
-  encrypted (and whether with the dev key), no card data stored, HTTPS only once hosted, no backups yet, staff
-  without MFA.
+  encrypted (and whether with the dev key), no card data stored, plain HTTP on this computer, the backup state,
+  staff without MFA.
+
+## Backups
+
+Everything runs on this computer, so the database is backed up here (`backup/backup.sh`, the `backup` service in
+`docker-compose.yml`, started by `docker compose up -d`).
+
+- **When:** every night at 03:00 hotel time. If the computer was off then, the night's backup runs as soon as the
+  service starts again (once a day). Security → settings → **Back up now** (admins) makes an extra one (audited).
+- **Where:** `backups/` at the repo root (gitignored), as `smartstay-YYYY-MM-DD-HHMM.dump` (`pg_dump` custom
+  format; `-manual` for Back up now). Each dump is checked with `pg_restore --list` before it is kept.
+- **Second copy:** set `SMARTSTAY_BACKUP_COPY_DIR` in `.env` to a folder on an external drive or a synced folder,
+  then `docker compose up -d` again. A failed copy never removes the local backup.
+- **Kept:** the 14 newest, plus the newest of each of the last 8 weeks, in both folders.
+- **Watched:** `backups/status.json` holds the last attempt, the last success, the copy and a heartbeat. The API
+  reads it (`GET /api/security/backups`, `POST /api/security/backups/run`, `smartstay.backups.dir`, default
+  `../backups`) and, every 15 minutes, raises one alert per cause and day when no backup succeeded in 26 hours,
+  a run or copy failed, or the service stopped (`docker compose ps backup`).
+- **Restore:** stop the API, then
+
+  ```bash
+  scripts/restore-backup.sh backups/smartstay-2026-12-11-0300.dump
+  ```
+
+  It asks you to type `restore`, saves the current data first (`…-before-restore.dump`) and replaces everything
+  with the backup. To rehearse without touching the real data:
+
+  ```bash
+  scripts/restore-backup.sh --into smartstay_restore_test backups/smartstay-2026-12-11-0300.dump
+  ```
+
+  It restores into a scratch database and prints its row counts next to the live ones.
+- **The data key:** guest ID numbers are encrypted inside the backups too. On another computer they can only be
+  read with the same `SMARTSTAY_DATA_KEY`, so keep that key somewhere safe (a password manager), not in the
+  backup folder.
 
 ## Test
 
