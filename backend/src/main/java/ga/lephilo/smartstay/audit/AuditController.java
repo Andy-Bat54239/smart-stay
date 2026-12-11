@@ -52,12 +52,13 @@ public class AuditController {
 	public PageOf<Entry> list(
 			@RequestParam(required = false) AuditCat cat,
 			@RequestParam(required = false) Risk risk,
+			@RequestParam(required = false) Boolean flagged,
 			@RequestParam(required = false) String q,
 			@RequestParam(required = false) Instant from,
 			@RequestParam(required = false) Instant to,
 			@RequestParam(defaultValue = "0") int page,
 			@RequestParam(defaultValue = "50") int size) {
-		Specification<AuditEntry> spec = filter(cat, risk, q, from, to);
+		Specification<AuditEntry> spec = filter(cat, risk, flagged, q, from, to);
 		int n = Math.clamp(size, 1, 200);
 		Page<AuditEntry> result = repository.findAll(spec, PageRequest.of(Math.max(page, 0), n, Sort.by(Sort.Direction.DESC, "at")));
 		return new PageOf<>(result.map(Entry::of).getContent(), result.getTotalElements(), result.getNumber(), n);
@@ -69,10 +70,11 @@ public class AuditController {
 	public ResponseEntity<byte[]> export(
 			@RequestParam(required = false) AuditCat cat,
 			@RequestParam(required = false) Risk risk,
+			@RequestParam(required = false) Boolean flagged,
 			@RequestParam(required = false) String q,
 			@RequestParam(required = false) Instant from,
 			@RequestParam(required = false) Instant to) {
-		List<AuditEntry> rows = repository.findAll(filter(cat, risk, q, from, to), PageRequest.of(0, 50_000, Sort.by(Sort.Direction.DESC, "at")))
+		List<AuditEntry> rows = repository.findAll(filter(cat, risk, flagged, q, from, to), PageRequest.of(0, 50_000, Sort.by(Sort.Direction.DESC, "at")))
 			.getContent();
 		Csv csv = new Csv().header("time", "actor", "role", "category", "action", "en", "fr", "target", "ip", "risk");
 		rows.forEach(e -> csv.row(e.getAt(), e.getActor(), e.getRole(), e.getCat().wire(), e.getAction(), e.getEn(), e.getFr(), e.getTarget(),
@@ -85,13 +87,17 @@ public class AuditController {
 			.body(csv.bytes());
 	}
 
-	private static Specification<AuditEntry> filter(AuditCat cat, Risk risk, String q, Instant from, Instant to) {
+	/** {@code flagged}: entries with any risk (what the page's "Flagged only" shows). */
+	private static Specification<AuditEntry> filter(AuditCat cat, Risk risk, Boolean flagged, String q, Instant from, Instant to) {
 		Specification<AuditEntry> spec = (root, query, cb) -> cb.conjunction();
 		if (cat != null) {
 			spec = spec.and((r, qy, cb) -> cb.equal(r.get("cat"), cat));
 		}
 		if (risk != null) {
 			spec = spec.and((r, qy, cb) -> cb.equal(r.get("risk"), risk));
+		}
+		if (Boolean.TRUE.equals(flagged)) {
+			spec = spec.and((r, qy, cb) -> cb.isNotNull(r.get("risk")));
 		}
 		if (from != null) {
 			spec = spec.and((r, qy, cb) -> cb.greaterThanOrEqualTo(r.get("at"), from));
