@@ -18,6 +18,9 @@ import { cn, downloadCsv, fmtDate, today } from '@/lib/utils';
 import { api, download } from '@/api/client';
 import { useApiError } from '@/api/errors';
 import { apiMode } from '@/api/mode';
+import { AccessAdmin } from '@/components/security/AccessAdmin';
+import { SecurityOverview } from '@/components/security/SecurityOverview';
+import { useOpenAlerts } from '@/api/security';
 
 const STAFF_ROLES: StaffUser['role'][] = ['receptionist', 'housekeeping', 'finance', 'manager', 'admin'];
 const ALL_ROLES: Role[] = ['guest', ...STAFF_ROLES];
@@ -77,9 +80,12 @@ function Users() {
     toast.success(t(`${n} guest(s) imported`, `${n} client(s) importé(s)`));
   };
 
+  const { session } = useSession();
+  const canEditSecurity = !!session && store.permissions[session.role]?.security === 'edit';
   return (
     <div className="space-y-5">
-      {requests.length > 0 && (
+      {apiMode && <AccessAdmin canEdit={canEditSecurity} />}
+      {!apiMode && requests.length > 0 && (
         <Card>
           <CardHeader icon={<KeyRound />} title={t('Access requests', 'Demandes d’accès')} subtitle={t('Staff asking for more permissions', 'Le personnel demande des droits supplémentaires')} />
           <div className="space-y-2 p-4">
@@ -215,6 +221,7 @@ function Permissions() {
 function AuditLog() {
   const { t, lang } = useLanguage();
   const store = useStore();
+  const fail = useApiError();
   const [q, setQ] = useState('');
   const [cat, setCat] = useState<AuditCat | 'all'>('all');
   const [risk, setRisk] = useState(false);
@@ -233,8 +240,8 @@ function AuditLog() {
       <CardHeader
         icon={<Fingerprint />}
         title={t('Audit trail', 'Journal d’audit')}
-        subtitle={t('Tamper-evident log of every action · kept 24 months', 'Journal infalsifiable de chaque action · conservé 24 mois')}
-        action={<Button size="sm" variant="outline" onClick={() => { downloadCsv(`audit-${fmtDate(today(), 'en', 'yyyy-MM-dd')}.csv`, [['Time', 'Actor', 'Role', 'Category', 'Action', 'IP', 'Risk'], ...list.map((a) => [fmtDate(a.at, 'en', 'yyyy-MM-dd HH:mm:ss'), a.actor, a.role, a.cat, a.en, a.ip ?? '', a.risk ?? ''])]); toast.success(t('Audit trail exported', 'Journal exporté')); }}><Download /> {t('Export', 'Exporter')}</Button>}
+        subtitle={apiMode ? t('Every action, recorded by the server · never deleted automatically', 'Chaque action, enregistrée par le serveur · jamais supprimée automatiquement') : t('Tamper-evident log of every action · kept 24 months', 'Journal infalsifiable de chaque action · conservé 24 mois')}
+        action={<Button size="sm" variant="outline" onClick={() => { if (apiMode) { const qs = new URLSearchParams({ ...(cat !== 'all' && { cat }), ...(risk && { flagged: 'true' }), ...(q && { q }) }).toString(); download(`/audit/export.csv${qs ? `?${qs}` : ''}`, 'audit-log.csv').then(() => { toast.success(t('Audit trail exported', 'Journal exporté')); return store.reload(); }).catch(fail); return; } downloadCsv(`audit-${fmtDate(today(), 'en', 'yyyy-MM-dd')}.csv`, [['Time', 'Actor', 'Role', 'Category', 'Action', 'IP', 'Risk'], ...list.map((a) => [fmtDate(a.at, 'en', 'yyyy-MM-dd HH:mm:ss'), a.actor, a.role, a.cat, a.en, a.ip ?? '', a.risk ?? ''])]); toast.success(t('Audit trail exported', 'Journal exporté')); }}><Download /> {t('Export', 'Exporter')}</Button>}
       />
       <div className="flex flex-wrap items-center gap-1.5 px-5 pt-3">
         <div className="mr-2 flex h-9 w-56 items-center gap-2 rounded-xl border bg-surface-2 px-3"><Search className="size-4 text-muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('User, action, IP…', 'Utilisateur, action, IP…')} className="flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted" /></div>
@@ -264,6 +271,14 @@ function AuditLog() {
 }
 
 function Settings() {
+  const store = useStore();
+  const { session } = useSession();
+  if (apiMode) return <SecurityOverview canEdit={!!session && store.permissions[session.role]?.security === 'edit'} />;
+  return <DemoSettings />;
+}
+
+/** Demo mode: page-local switches and invented sessions (nothing is saved). */
+function DemoSettings() {
   const { t, lang } = useLanguage();
   const store = useStore();
   const { session } = useSession();
@@ -356,7 +371,8 @@ export default function SecurityPage() {
   const [tab, setTab] = useState<'users' | 'perms' | 'audit' | 'settings'>('users');
   const active = store.users.filter((u) => u.status === 'active');
   const mfa = Math.round((store.users.filter((u) => u.mfa && u.status !== 'suspended').length / store.users.filter((u) => u.status !== 'suspended').length) * 100);
-  const failed = store.audit.filter((a) => a.cat === 'auth' && a.risk).length;
+  const openAlerts = useOpenAlerts(apiMode);
+  const failed = apiMode ? openAlerts.data?.length ?? 0 : store.audit.filter((a) => a.cat === 'auth' && a.risk).length;
   return (
     <AppShell
       title={t('Security & access', 'Sécurité & accès')}
@@ -366,7 +382,7 @@ export default function SecurityPage() {
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label={t('Active staff', 'Personnel actif')} value={active.length} sub={t(`${store.users.length - active.length} suspended / invited`, `${store.users.length - active.length} suspendu(s) / invité(s)`)} />
         <Stat label={t('MFA coverage', 'Couverture MFA')} value={`${mfa}%`} tone={mfa === 100 ? 'ok' : 'warn'} />
-        <Stat label={t('Security alerts', 'Alertes sécurité')} value={failed} tone={failed ? 'bad' : 'ok'} sub={t('last 48 h', '48 dernières h')} />
+        <Stat label={t('Security alerts', 'Alertes sécurité')} value={failed} tone={failed ? 'bad' : 'ok'} sub={apiMode ? t('open', 'ouvertes') : t('last 48 h', '48 dernières h')} />
         <Stat label={t('Audit events today', 'Événements aujourd’hui')} value={store.audit.filter((a) => a.at.toDateString() === new Date().toDateString()).length} />
       </div>
       {tab === 'users' && <Users />}
