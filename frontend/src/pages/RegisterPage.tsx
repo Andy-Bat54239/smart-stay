@@ -204,7 +204,7 @@ export default function RegisterPage() {
                     </Field>
                     <Field label={t('Password', 'Mot de passe')} error={err('pw')} className="sm:col-span-2">
                       <div className="relative">
-                        <Input type={show ? 'text' : 'password'} value={f.pw} onChange={up('pw')} autoComplete="new-password" className="pr-10" />
+                        <Input type={show ? 'text' : 'password'} value={f.pw} onChange={up('pw')} aria-label={t('Password', 'Mot de passe')} autoComplete="new-password" className="pr-10" />
                         <button type="button" onClick={() => setShow(!show)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted" aria-label={show ? 'Hide password' : 'Show password'}>{show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}</button>
                       </div>
                       <div className="mt-2 flex gap-1">{[0, 1, 2, 3].map((i) => <div key={i} className={cn('h-1.5 flex-1 rounded-full transition-colors', i < pw.score ? bars[pw.score] : 'bg-line-strong')} />)}</div>
