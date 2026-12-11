@@ -38,7 +38,7 @@ import ga.lephilo.smartstay.notifications.NoticeService;
 public class AnomalyService {
 
 	public enum Kind {
-		MFA_CODES, LOCKED, NIGHT_SIGN_IN, NEW_DEVICE, GUEST_EXPORT, ID_REVEALS, DISCOUNTS, REFUNDS
+		MFA_CODES, LOCKED, NIGHT_SIGN_IN, NEW_DEVICE, GUEST_EXPORT, ID_REVEALS, DISCOUNTS, REFUNDS, BACKUP
 	}
 
 	/** Frontend {@code SecurityAlert}. */

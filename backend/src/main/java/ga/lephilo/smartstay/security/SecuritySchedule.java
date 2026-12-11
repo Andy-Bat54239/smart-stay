@@ -6,7 +6,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Nightly retention (03:30 hotel time) and grant-ended notices every 15 minutes. Off in tests ({@code smartstay.security.jobs}). */
+import ga.lephilo.smartstay.backups.BackupService;
+
+/** Nightly retention (03:30 hotel time), grant-ended notices and the backup check every 15 minutes. Off in tests ({@code smartstay.security.jobs}). */
 @Component
 @ConditionalOnProperty(name = "smartstay.security.jobs", havingValue = "true", matchIfMissing = true)
 class SecuritySchedule {
@@ -16,11 +18,13 @@ class SecuritySchedule {
 	private final RetentionService retention;
 	private final AccessService access;
 	private final DeviceSessions devices;
+	private final BackupService backups;
 
-	SecuritySchedule(RetentionService retention, AccessService access, DeviceSessions devices) {
+	SecuritySchedule(RetentionService retention, AccessService access, DeviceSessions devices, BackupService backups) {
 		this.retention = retention;
 		this.access = access;
 		this.devices = devices;
+		this.backups = backups;
 	}
 
 	@Scheduled(cron = "0 30 3 * * *", zone = "${smartstay.timezone:Africa/Libreville}")
@@ -36,5 +40,11 @@ class SecuritySchedule {
 	@Scheduled(fixedDelay = 900_000, initialDelay = 60_000)
 	void grantsEnded() {
 		access.endExpired();
+	}
+
+	/** Starts 5 minutes after the API so a backup service started at the same time has written its heartbeat. */
+	@Scheduled(fixedDelay = 900_000, initialDelay = 300_000)
+	void backups() {
+		backups.check();
 	}
 }

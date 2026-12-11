@@ -1,5 +1,6 @@
 package ga.lephilo.smartstay.security;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 import ga.lephilo.smartstay.access.Module;
 import ga.lephilo.smartstay.access.Perm;
 import ga.lephilo.smartstay.access.RequiresPermission;
+import ga.lephilo.smartstay.backups.BackupService;
 import ga.lephilo.smartstay.common.DataCipher;
 
 /** Security → settings: the enforced settings, signed-in devices, anomaly alerts and the protection status. */
@@ -36,9 +38,11 @@ public class SecurityController {
 	 * @param plainIdNumbers ID numbers still in plain text (0 once the startup encryptor ran)
 	 * @param devKey         the fixed development key is in use (set SMARTSTAY_DATA_KEY before going live)
 	 * @param httpsCookie    the session cookie is marked Secure (the API is served over HTTPS)
+	 * @param backups        ok, stale, failed or none ({@link BackupService.Overview#state()})
+	 * @param backupsRunning the backup service's heartbeat is recent
 	 */
 	public record Status(String passwords, int bcryptCost, String idNumbers, boolean devKey, long plainIdNumbers, String cardData,
-			boolean httpsCookie, String backups, long staffWithoutMfa) {
+			boolean httpsCookie, String backups, boolean backupsRunning, Instant lastBackupAt, long staffWithoutMfa) {
 	}
 
 	private final SecuritySettingsService settings;
@@ -48,9 +52,11 @@ public class SecurityController {
 	private final DataCipher cipher;
 	private final JdbcClient jdbc;
 	private final boolean secureCookie;
+	private final BackupService backups;
 
 	public SecurityController(SecuritySettingsService settings, RetentionService retention, DeviceSessions devices, AnomalyService anomalies,
-			DataCipher cipher, JdbcClient jdbc, @Value("${smartstay.session.secure-cookie:false}") boolean secureCookie) {
+			DataCipher cipher, JdbcClient jdbc, @Value("${smartstay.session.secure-cookie:false}") boolean secureCookie, BackupService backups) {
+		this.backups = backups;
 		this.settings = settings;
 		this.retention = retention;
 		this.devices = devices;
@@ -100,6 +106,20 @@ public class SecurityController {
 		long plain = jdbc.sql("SELECT count(*) FROM guest WHERE id_number IS NOT NULL AND id_number NOT LIKE 'v1:%'").query(Long.class).single();
 		long noMfa = jdbc.sql("SELECT count(*) FROM app_user WHERE role <> 'GUEST' AND status = 'ACTIVE' AND NOT mfa_enabled")
 			.query(Long.class).single();
-		return new Status("bcrypt", 10, "AES-256-GCM", cipher.devKey(), plain, "none", secureCookie, "not-set-up", noMfa);
+		BackupService.Overview b = backups.overview();
+		return new Status("bcrypt", 10, "AES-256-GCM", cipher.devKey(), plain, "none", secureCookie, b.state(), b.running(),
+				b.lastSuccess() == null ? null : b.lastSuccess().at(), noMfa);
+	}
+
+	@GetMapping("/backups")
+	public BackupService.Overview backups() {
+		return backups.overview();
+	}
+
+	@PostMapping("/backups/run")
+	@RequiresPermission(module = Module.SECURITY, level = Perm.EDIT)
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	public void backUpNow() {
+		backups.requestNow();
 	}
 }

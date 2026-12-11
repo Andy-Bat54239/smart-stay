@@ -82,6 +82,9 @@ smartstay:
     night-until: 5             # staff sign-ins from 00:00 to 05:00 hotel time
     export-from: 7             # guest list exports outside 07:00–21:00
     export-until: 21
+  backups:                     # written by the docker compose `backup` service (backup/backup.sh)
+    dir: ${SMARTSTAY_BACKUP_DIR:../backups}   # relative to backend/, where the API runs
+    stale-after: 26h           # alert when no backup succeeded for this long
   automations:
     enabled: true              # reminders every 15 min (07:00–21:00 hotel time) and scheduled broadcasts
   session:
