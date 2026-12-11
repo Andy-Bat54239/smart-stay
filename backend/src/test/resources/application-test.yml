@@ -1,4 +1,7 @@
 smartstay:
+  security:
+    allow-dev-key: true  # fixed, non-secret key for guest ID numbers
+    jobs: false          # tests run retention and grant expiry themselves
   messaging:
     store-body: true     # tests read sign-in codes from outbound_message
     email:

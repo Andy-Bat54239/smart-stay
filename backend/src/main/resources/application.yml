@@ -61,8 +61,7 @@ smartstay:
     proposal-ttl: 30m          # how long a booking/cancellation proposal can be confirmed
     history: 40                # stored messages sent back with each turn
     turn-timeout: 90s
-    visitor-retention: 30d     # visitor conversations are deleted after this long without activity
-    retention: 180d            # other conversations likewise
+    visitor-retention: 30d     # visitor conversations are deleted after this long without activity (others: Security → settings)
   forecast:                    # rules are demo values, to confirm with the client
     scheduled: true            # refresh at 02:00 hotel time, and catch up when today's forecast is missing
     horizon: 90                # nights ahead
@@ -73,6 +72,16 @@ smartstay:
       raise-at: 82             # ≥ 82 % → +10 %
       lower-at: 50             # ≤ 50 % → −10 %
       lower-more-at: 40        # ≤ 40 % → −15 %
+  security:                    # anomaly thresholds are demo values, to confirm with the client
+    jobs: true                 # retention at 03:00 hotel time, grant expiry notices every 15 min
+    data-key: ${SMARTSTAY_DATA_KEY:}   # base64 of 32 bytes; encrypts guest ID numbers (required outside dev/test)
+    mfa-codes: 3               # wrong sign-in codes within 15 min
+    id-reveals-per-hour: 5     # more than this many ID reveals by one person in an hour
+    discounts-per-day: 5
+    refunds-per-day: 3
+    night-until: 5             # staff sign-ins from 00:00 to 05:00 hotel time
+    export-from: 7             # guest list exports outside 07:00–21:00
+    export-until: 21
   automations:
     enabled: true              # reminders every 15 min (07:00–21:00 hotel time) and scheduled broadcasts
   session:
