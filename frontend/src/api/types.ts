@@ -13,8 +13,13 @@ export interface MeDto {
   phone: string | null;
   guestId: string | null;
   lang: 'en' | 'fr';
+  /** Effective access: the role's, raised by the person's active grants. */
   permissions: Partial<Record<Module, Perm>>;
+  grants?: MyGrantDto[];
 }
+
+/** Extra access approved for the signed-in person, until the end of `until` (or until revoked). */
+export type MyGrantDto = { module: Module; level: 'view' | 'edit'; until: string | null };
 
 export type CodeSentDto = { challengeId: string; channel: 'sms' | 'email'; destination: string };
 export type LoginDto = { status: 'signed-in'; user: MeDto } | { status: 'mfa'; challenge: CodeSentDto };
@@ -177,7 +182,7 @@ export interface LiveNotice {
 }
 
 /** Live stream event `change`: what to reload. */
-export type LiveTopic = 'rooms' | 'reservations' | 'guests' | 'billing' | 'housekeeping' | 'stock' | 'lost' | 'messaging' | 'reports' | 'forecast' | 'assistant';
+export type LiveTopic = 'rooms' | 'reservations' | 'guests' | 'billing' | 'housekeeping' | 'stock' | 'lost' | 'messaging' | 'reports' | 'forecast' | 'assistant' | 'security';
 
 export type ContactChannel = 'email' | 'sms' | 'whatsapp';
 export type ContactPrefsDto = Record<'booking' | 'reminders' | 'promos', Record<ContactChannel, boolean>>;

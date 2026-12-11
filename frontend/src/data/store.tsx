@@ -438,9 +438,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     clearTimeout(soonTimer.current);
     soonTimer.current = setTimeout(() => void reload(), 250);
   }, [reload]);
-  // the assistant's conversations and FAQ aren't in the store: the Assistant page follows them itself
+  // the assistant's conversations and the security page's requests, devices and alerts aren't in the store:
+  // those pages follow them themselves
   const onChange = useCallback((topics: LiveTopic[]) => {
-    if (topics.length && topics.every((x) => x === 'assistant')) return;
+    if (topics.length && topics.every((x) => x === 'assistant' || x === 'security')) return;
     reloadSoon();
   }, [reloadSoon]);
   useLiveEvents(session?.id, onChange, ({ notice, mine }) => {
@@ -455,7 +456,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!apiMode) return;
     if (session) reload();
     else raw({ type: 'load', data: null, actor: 'system', role: 'system' });
-  }, [session?.id]); // eslint-disable-line
+  }, [session?.id, JSON.stringify(session?.permissions)]); // eslint-disable-line
 
   // API mode: until the store has loaded, use our own row of the matrix from the session, so
   // routes and the sidebar are right from the first render (a page reload no longer bounces).

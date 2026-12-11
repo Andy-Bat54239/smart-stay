@@ -8,6 +8,8 @@ import type { LiveNotice, LiveTopic } from './types';
 export const CHAT_EVENT = 'smartstay:chat';
 /** Window event with the topics that changed (`detail`), for pages that load their own data (the assistant inbox). */
 export const CHANGE_EVENT = 'smartstay:change';
+/** Window event fired when the signed-in person's access changed (a grant approved, revoked or ended). */
+export const PERMISSIONS_EVENT = 'smartstay:permissions';
 
 /**
  * Follows /api/events while a user is signed in. `onChange` gets the topics that changed (empty after
@@ -36,6 +38,8 @@ export function useLiveEvents(userId: string | undefined, onChange: (topics: Liv
     source.addEventListener('chat', (e) =>
       window.dispatchEvent(new CustomEvent(CHAT_EVENT, { detail: JSON.parse((e as MessageEvent<string>).data) })),
     );
+    // our access changed: the session asks /auth/me again (menu and pages follow)
+    source.addEventListener('permissions', () => window.dispatchEvent(new CustomEvent(PERMISSIONS_EVENT)));
     return () => source.close();
   }, [userId]);
 }

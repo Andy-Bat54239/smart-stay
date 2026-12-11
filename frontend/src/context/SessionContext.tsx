@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api, onSessionLost } from '@/api/client';
 import { apiMode } from '@/api/mode';
-import type { MeDto } from '@/api/types';
+import type { MeDto, MyGrantDto } from '@/api/types';
+import { PERMISSIONS_EVENT } from '@/api/live';
 import type { Module, Perm } from '@/data/seed2';
 
 export type Role = 'guest' | 'receptionist' | 'housekeeping' | 'finance' | 'manager' | 'admin';
@@ -15,6 +16,8 @@ export interface Session {
   id?: string;
   phone?: string;
   permissions?: Partial<Record<Module, Perm>>;
+  /** API mode: extra access approved for this person (already counted in `permissions`). */
+  grants?: MyGrantDto[];
 }
 
 /** The API's signed-in user as a session. */
@@ -26,6 +29,7 @@ export const fromMe = (me: MeDto): Session => ({
   id: me.id,
   phone: me.phone ?? undefined,
   permissions: me.permissions,
+  grants: me.grants ?? [],
 });
 
 export const ROLE_PROFILES: Record<Role, Session> = {
@@ -79,7 +83,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       .then((me) => setSession(fromMe(me)))
       .catch(() => setSession(null))
       .finally(() => setReady(true));
-    return () => onSessionLost(null);
+    // a grant was approved, revoked or ended: ask again who we are and what we may open
+    const refresh = () => api<MeDto>('/auth/me').then((me) => setSession(fromMe(me))).catch(() => {});
+    window.addEventListener(PERMISSIONS_EVENT, refresh);
+    return () => {
+      onSessionLost(null);
+      window.removeEventListener(PERMISSIONS_EVENT, refresh);
+    };
   }, []);
 
   const signIn = (role: Role) => {
