@@ -2,13 +2,14 @@ import { useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router';
 import * as Popover from '@radix-ui/react-popover';
 import { AnimatePresence, motion } from 'motion/react';
-import { Bell, ChevronsLeft, ChevronsRight, LogOut, Menu, Moon, Search, Sun, X, Check } from 'lucide-react';
+import { Bell, ChevronsLeft, ChevronsRight, KeyRound, LogOut, Menu, Moon, Search, Sun, X, Check } from 'lucide-react';
 import { apiMode } from '@/api/mode';
 import { useLanguage } from '@/context/LanguageContext';
 import { ROLE_LABEL, ROLE_PROFILES, useSession, type Role } from '@/context/SessionContext';
 import { useTheme } from '@/context/ThemeContext';
 import { useStore } from '@/data/store';
-import { cn } from '@/lib/utils';
+import { cn, fmtDate } from '@/lib/utils';
+import { RequestAccessDialog } from '../security/RequestAccess';
 import { useAI } from '../ai/AIContext';
 import { Wordmark, LogoBadge } from '../Logo';
 import { Avatar, Kbd, Tip } from '../ui/misc';
@@ -34,7 +35,7 @@ function useCollapsed() {
 }
 
 function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { session } = useSession();
   const store = useStore();
   const items = NAV.filter((n) => session && canSee(store.permissions, session.role, n));
@@ -80,7 +81,18 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
                             </motion.span>
                           )}
                           <item.icon className="relative size-[18px] shrink-0" />
-                          {!collapsed && <span className="relative flex-1">{t(item.en, item.fr)}</span>}
+                          {!collapsed && (
+                            <span className="relative flex-1">
+                              {t(item.en, item.fr)}
+                              {(() => {
+                                // extra access approved for this person (API mode)
+                                const g = session?.grants?.find((x) => x.module === item.module);
+                                if (!g) return null;
+                                const until = g.until ? fmtDate(new Date(`${g.until}T12:00`), lang, 'EEE d MMM') : null;
+                                return <span className="block text-[10px] font-normal text-gold-300/70">{until ? t(`personal access · until ${until}`, `accès personnel · jusqu’au ${until}`) : t('personal access', 'accès personnel')}</span>;
+                              })()}
+                            </span>
+                          )}
                           {counters[item.to] > 0 && (
                             <span className={cn('relative grid min-w-5 place-items-center rounded-full px-1.5 text-[10px] font-bold', isActive ? 'bg-gold-500 text-forest-900' : 'bg-cream-100/15 text-cream-50', collapsed && 'absolute right-1 top-1 min-w-4 px-1')}>
                               {counters[item.to]}
@@ -120,8 +132,10 @@ function RoleSwitcher() {
   const { t } = useLanguage();
   const { session, signIn, signOut } = useSession();
   const navigate = useNavigate();
+  const [asking, setAsking] = useState(false);
   if (!session) return null;
   return (
+    <>
     <Popover.Root>
       <Popover.Trigger className="flex items-center gap-2.5 rounded-xl py-1 pl-1 pr-2 hover:bg-accent-soft">
         <Avatar name={session.name} size={32} />
@@ -148,6 +162,13 @@ function RoleSwitcher() {
           ))}
           </>
           )}
+          {apiMode && session.role !== 'guest' && (
+            <Popover.Close asChild>
+              <button onClick={() => setAsking(true)} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] text-foreground hover:bg-accent-soft">
+                <KeyRound className="size-4 text-muted" /> {t('Request access', 'Demander un accès')}
+              </button>
+            </Popover.Close>
+          )}
           <div className="my-1.5 border-t" />
           <button onClick={() => { signOut(); navigate('/login'); }} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] text-bad hover:bg-bad-soft">
             <LogOut className="size-4" /> {t('Sign out', 'Se déconnecter')}
@@ -155,6 +176,8 @@ function RoleSwitcher() {
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
+    {apiMode && <RequestAccessDialog open={asking} onOpenChange={setAsking} />}
+    </>
   );
 }
 
