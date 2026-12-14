@@ -15,6 +15,8 @@ import { ROLE_LABEL, useSession, type Role } from '@/context/SessionContext';
 import { useStore } from '@/data/store';
 import { MODULES, type AuditCat, type Perm, type StaffUser } from '@/data/seed2';
 import { cn, downloadCsv, fmtDate, today } from '@/lib/utils';
+import { useLocalPage } from '@/api/paged';
+import { Pager } from '@/components/ui/Pager';
 import { api, download } from '@/api/client';
 import { useApiError } from '@/api/errors';
 import { apiMode } from '@/api/mode';
@@ -235,6 +237,7 @@ function AuditLog() {
     { id: 'settings', en: 'Settings', fr: 'Paramètres' },
   ];
   const list = store.audit.filter((a) => (cat === 'all' || a.cat === cat) && (!risk || a.risk) && (!q || `${a.actor} ${a.en} ${a.fr} ${a.ip}`.toLowerCase().includes(q.toLowerCase())));
+  const auditPage = useLocalPage(list, [cat, risk, q]);
   return (
     <Card className="overflow-hidden">
       <CardHeader
@@ -253,7 +256,7 @@ function AuditLog() {
         <table className="w-full min-w-[760px] text-[13px]">
           <thead className="sticky top-0 bg-surface"><tr><th className={th}>{t('Time', 'Heure')}</th><th className={th}>{t('Who', 'Qui')}</th><th className={th}>{t('Action', 'Action')}</th><th className={th}>IP</th><th className={th} /></tr></thead>
           <tbody>
-            {list.map((a) => (
+            {auditPage.items.map((a) => (
               <tr key={a.id} className={cn('border-t', a.risk === 'high' && 'bg-bad-soft/50')}>
                 <td className={cn(td, 'whitespace-nowrap font-mono text-[11px] text-muted')}>{fmtDate(a.at, lang, 'd MMM HH:mm')}</td>
                 <td className={td}><p className="font-semibold text-foreground">{a.actor}</p><p className="text-[11px] text-muted">{a.role}</p></td>
@@ -266,6 +269,7 @@ function AuditLog() {
           </tbody>
         </table>
       </div>
+      <Pager paged={auditPage} />
     </Card>
   );
 }

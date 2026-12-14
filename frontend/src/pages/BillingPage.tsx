@@ -27,7 +27,7 @@ import { apiMode } from '@/api/mode';
 import { requestMobileMoney, useIntent } from '@/api/payments';
 import type { IntentDto, PaymentDto, ReconciliationDto } from '@/api/types';
 import { isoDay, toPayment } from '@/api/mappers';
-import { useApiGet, usePaged } from '@/api/paged';
+import { useApiGet, useLocalPage, usePaged } from '@/api/paged';
 import { Pager } from '@/components/ui/Pager';
 
 /** "Since the start": the reconciliation endpoint's earliest day for all-time totals. */
@@ -413,6 +413,7 @@ export default function BillingPage() {
   const list = folios
     .filter(({ r }) => filter === 'all' || (filter === 'open' && r.status !== 'checked-out') || (filter === 'paid' && folios.find((x) => x.r.id === r.id)!.f.balance <= 0) || (filter === 'due' && folios.find((x) => x.r.id === r.id)!.f.balance > 0))
     .filter(({ r }) => !q || `${store.guest(r.guestId)?.name} ${r.ref}`.toLowerCase().includes(q.toLowerCase()));
+  const folioPage = useLocalPage(list, [q, filter]);
   const selected = list.find((x) => x.r.id === params.get('folio')) ?? list[0];
   // pin the selection so it doesn't jump when balances re-sort the list
   useEffect(() => {
@@ -477,7 +478,7 @@ export default function BillingPage() {
               <div className="flex flex-wrap gap-1">{([['open', t('Open', 'Ouvertes')], ['due', t('Balance due', 'Solde dû')], ['paid', t('Paid', 'Payées')], ['all', t('All', 'Toutes')]] as const).map(([k, l]) => <Chip key={k} active={filter === k} onClick={() => setFilter(k)}>{l}</Chip>)}</div>
             </div>
             <div className="max-h-[640px] overflow-y-auto p-2 scrollbar-thin">
-              {list.map(({ r, f }) => (
+              {folioPage.items.map(({ r, f }) => (
                 <button key={r.id} onClick={() => setParams({ folio: r.id }, { replace: true })} className={cn('w-full rounded-xl px-3 py-2.5 text-left', selected?.r.id === r.id ? 'bg-accent-soft' : 'hover:bg-surface-2')}>
                   <div className="flex items-center justify-between"><span className="text-[13px] font-semibold text-foreground">{store.guest(r.guestId)?.name}</span><span className={cn('text-xs font-bold tabular', f.balance > 0 ? 'text-warn' : 'text-ok')}>{f.balance > 0 ? compact(f.balance) : '✓'}</span></div>
                   <div className="flex justify-between text-[11px] text-muted"><span className="font-mono">{r.ref}</span><span>{fmtDate(r.checkIn, lang)} → {fmtDate(r.checkOut, lang)}</span></div>
@@ -485,6 +486,7 @@ export default function BillingPage() {
               ))}
               {!list.length && <p className="p-6 text-center text-xs text-muted">{t('No folios.', 'Aucune facture.')}</p>}
             </div>
+            <Pager paged={folioPage} />
           </Card>
           {selected ? <FolioView key={selected.r.id} r={selected.r} promos={promos} /> : <Card className="p-10 text-center text-muted">{t('Select a folio', 'Choisissez une facture')}</Card>}
         </div>

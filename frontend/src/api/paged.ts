@@ -8,7 +8,7 @@ import { api } from './client';
 import { useApiError } from './errors';
 import { apiMode } from './mode';
 
-export const PAGE_SIZE = 25;
+export const PAGE_SIZE = 10;
 
 type Params = Record<string, string | number | undefined | null>;
 
@@ -67,6 +67,16 @@ export function usePaged<Dto, T>(path: string, params: Params, { map, mock, size
     return { items: local.items.slice(p * size, p * size + size), total: local.items.length, page: p, size, counts: local.counts, loading: false, setPage };
   }
   return { ...server, page, size, setPage };
+}
+
+/** Pages a list the browser already holds (folios, audit trail, broadcasts…). Back to page 1 when `reset` changes. */
+export function useLocalPage<T>(all: T[], reset: unknown = null, size = PAGE_SIZE): Paged<T> {
+  const [page, setPage] = useState(0);
+  const key = JSON.stringify(reset);
+  useEffect(() => setPage(0), [key]);
+  const last = Math.max(0, Math.ceil(all.length / size) - 1);
+  const p = Math.min(page, last);
+  return { items: all.slice(p * size, p * size + size), total: all.length, page: p, size, loading: false, setPage };
 }
 
 /** A JSON GET (API mode) that runs again when its path changes or the store reloads. Null path: nothing. */

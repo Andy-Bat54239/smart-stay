@@ -19,13 +19,13 @@ test('reception pages through the booking history and opens a stay from last yea
   await page.goto('/reservations');
   await page.getByRole('tab', { name: 'List' }).click();
 
-  // The whole history is counted, one page of 25 at a time.
-  const position = page.getByText(/^1–25 of \d+$/);
+  // The whole history is counted, one page of 10 at a time.
+  const position = page.getByText(/^1–10 of \d+$/);
   await expect(position).toBeVisible();
   const total = Number((await position.textContent())!.split(' of ')[1]);
   expect(total).toBeGreaterThan(100);
   await page.getByRole('button', { name: 'Next page' }).click();
-  await expect(page.getByText(`26–50 of ${total}`)).toBeVisible();
+  await expect(page.getByText(`11–20 of ${total}`)).toBeVisible();
 
   // Search reaches bookings the store doesn't hold, and the drawer opens them.
   await page.getByPlaceholder('Guest, ref or room…').fill(old.ref);
@@ -45,7 +45,7 @@ test('the guest directory pages, sorts and opens an older guest by link', async 
   await signInStaff(page, STAFF.marc);
 
   await page.goto('/guests');
-  await expect(page.getByText(/^1–25 of \d+$/)).toBeVisible();
+  await expect(page.getByText(/^1–10 of \d+$/)).toBeVisible();
   await page.getByRole('combobox', { name: 'Sort' }).selectOption('name');
   await expect(page.getByRole('button', { name: 'Next page' })).toBeEnabled();
 
@@ -58,11 +58,11 @@ test('finance pages through the whole payment ledger', async ({ page }) => {
   await signInStaff(page, STAFF.finance);
   await page.goto('/billing');
   await page.getByRole('tab', { name: 'Reconciliation' }).click();
-  const position = page.getByText(/^1–25 of \d+$/);
+  const position = page.getByText(/^1–10 of \d+$/);
   await expect(position).toBeVisible();
   const total = Number((await position.textContent())!.split(' of ')[1]);
   const { n } = await one<{ n: string }>('SELECT count(*) AS n FROM payment');
   expect(total).toBe(Number(n));
   await page.getByRole('button', { name: 'Next page' }).click();
-  await expect(page.getByText(`26–50 of ${total}`)).toBeVisible();
+  await expect(page.getByText(`11–20 of ${total}`)).toBeVisible();
 });

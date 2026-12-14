@@ -22,6 +22,8 @@ import type { PerformanceDto } from '@/api/types';
 import { cleanerStats, type LostItem, type TaskStage } from '@/data/seed2';
 import type { Room } from '@/data/seed';
 import { cn, downloadCsv, fmtDate, today } from '@/lib/utils';
+import { useLocalPage } from '@/api/paged';
+import { Pager } from '@/components/ui/Pager';
 
 type Col = 'todo' | 'progress' | 'inspect' | 'ready' | 'maint';
 const STAGE_COL: Record<TaskStage, Col> = { todo: 'todo', 'in-progress': 'progress', inspection: 'inspect' };
@@ -190,6 +192,7 @@ function LostFound() {
   const [f, setF] = useState({ room: '', desc: '' });
   const canEdit = useCanEdit();
   const list = store.lost.filter((l) => !q || `${l.room} ${l.en} ${l.fr}`.toLowerCase().includes(q.toLowerCase()));
+  const lostPage = useLocalPage(list, q);
   const tone = { stored: 'warn', claimed: 'ok', disposed: 'neutral' } as const;
   return (
     <Card>
@@ -201,7 +204,7 @@ function LostFound() {
       />
       <div className="px-5 pt-3"><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Search by room or item…', 'Chambre ou objet…')} className="h-9" /></div>
       <div className="space-y-1.5 p-4">
-        {list.map((l) => (
+        {lostPage.items.map((l) => (
           <div key={l.id} className="flex items-center gap-3 rounded-xl border px-3 py-2.5 text-xs">
             <span className="font-mono font-bold text-foreground">{l.room}</span>
             <div className="min-w-0 flex-1"><p className="truncate font-semibold text-foreground">{t(l.en, l.fr)}</p><p className="text-muted">{fmtDate(l.found, lang)} · {l.by}</p></div>
@@ -210,6 +213,7 @@ function LostFound() {
           </div>
         ))}
       </div>
+      <Pager paged={lostPage} />
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent title={t('Log found item', 'Enregistrer un objet')}>
           <div className="grid gap-3 p-6 sm:grid-cols-[120px_1fr]">

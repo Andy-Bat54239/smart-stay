@@ -3,12 +3,12 @@ import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/context/LanguageContext';
 import type { Paged } from '@/api/paged';
 
-/** "26–50 of 924" with previous/next, under a paged table. Hidden when everything fits on one page. */
+/** "26–50 of 924" with previous/next, under a paged table. Shown whenever there is a row, so the position is always visible. */
 export function Pager({ paged }: { paged: Pick<Paged<unknown>, 'total' | 'page' | 'size' | 'setPage' | 'loading'> }) {
   const { t } = useLanguage();
   const { total, page, size, setPage, loading } = paged;
-  if (total <= size) return null;
-  const pages = Math.ceil(total / size);
+  if (total === 0) return null;
+  const pages = Math.max(1, Math.ceil(total / size));
   const first = page * size + 1;
   const last = Math.min(total, first + size - 1);
   return (
