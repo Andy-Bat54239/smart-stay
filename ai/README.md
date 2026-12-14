@@ -21,7 +21,7 @@ pytest                                      # the model and the API contract
 
 The backend finds it at `smartstay.ai.url` (default `http://localhost:8090`, timeout `smartstay.ai.timeout`, 20 s).
 
-Philo needs an Anthropic API key: put `ANTHROPIC_API_KEY=…` in `smartstay-frontend/.env` (gitignored, see
+Philo needs an Anthropic API key: put `ANTHROPIC_API_KEY=…` in `smartstay/.env` (gitignored, see
 `.env.example`), which docker compose passes to the container, or export it before `uvicorn`. Without it
 `/assistant/status` says `ready: false` and every chat answers that Philo is offline and offers the reception.
 `ASSISTANT_MODEL` (default `claude-opus-5-5`) and `ASSISTANT_EFFORT` (default `low`) change the model and its
