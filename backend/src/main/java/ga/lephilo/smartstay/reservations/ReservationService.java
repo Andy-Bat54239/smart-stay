@@ -8,6 +8,7 @@ import ga.lephilo.smartstay.access.Role;
 import java.util.EnumSet;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -15,6 +16,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
@@ -27,7 +29,13 @@ import ga.lephilo.smartstay.audit.AuditCat;
 import ga.lephilo.smartstay.audit.AuditService;
 import ga.lephilo.smartstay.audit.AuditService.Text;
 import ga.lephilo.smartstay.auth.CurrentUser;
+import ga.lephilo.smartstay.billing.FolioBalance;
 import ga.lephilo.smartstay.billing.FolioService;
+import ga.lephilo.smartstay.common.Csv;
+import ga.lephilo.smartstay.common.PageOf;
+import ga.lephilo.smartstay.audit.Risk;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import ga.lephilo.smartstay.common.Money;
 import ga.lephilo.smartstay.automations.AutomationService;
 import ga.lephilo.smartstay.messaging.GuestNotifier;
@@ -106,9 +114,90 @@ public class ReservationService {
 
 	// ── Reading ──────────────────────────────────────────────────────────────
 
+	/** How far back finished stays stay in the frontend's working set. */
+	public static final int WINDOW_DAYS = 90;
+
+	/**
+	 * The working set the frontend keeps in its store: stays that ended in the last {@value #WINDOW_DAYS} days or
+	 * later, every booking still pending, confirmed or in house, and older stays that still owe money.
+	 */
+	public static Specification<Reservation> current(LocalDate today) {
+		return (r, q, cb) -> {
+			Subquery<UUID> owing = q.subquery(UUID.class);
+			Root<FolioBalance> f = owing.from(FolioBalance.class);
+			owing.select(f.get("reservationId")).where(cb.greaterThan(f.get("balance"), 0L));
+			return cb.or(
+					cb.greaterThanOrEqualTo(r.get("checkOut"), today.minusDays(WINDOW_DAYS)),
+					r.get("status").in(ResStatus.LIVE),
+					cb.and(cb.notEqual(r.get("status"), ResStatus.CANCELLED), r.get("id").in(owing)));
+		};
+	}
+
+	/** Ids of the working set (billing loads the charges and payments of these bookings only). */
+	@Transactional(readOnly = true)
+	public List<UUID> currentIds() {
+		return reservations.findAll(current(clock.today())).stream().map(Reservation::getId).toList();
+	}
+
 	/** Reservations overlapping [from, to) (any dates if absent), optionally by status and guest. */
 	@Transactional(readOnly = true)
 	public List<ReservationDto> list(LocalDate from, LocalDate to, ResStatus status, UUID guestId) {
+		return list(from, to, status, guestId, false);
+	}
+
+	/** As {@link #list(LocalDate, LocalDate, ResStatus, UUID)}; {@code current} keeps only the working set. */
+	@Transactional(readOnly = true)
+	public List<ReservationDto> list(LocalDate from, LocalDate to, ResStatus status, UUID guestId, boolean current) {
+		Specification<Reservation> spec = filter(from, to, guestId, null);
+		if (status != null) {
+			spec = spec.and(hasStatus(status));
+		}
+		if (current) {
+			spec = spec.and(current(clock.today()));
+		}
+		return toDtos(reservations.findAll(spec, Sort.by("checkIn", "ref")));
+	}
+
+	/** A page of reservations, with how many match in each status (the filter chips). */
+	public record ReservationPage(List<ReservationDto> items, long total, int page, int size, Map<String, Long> counts) {
+	}
+
+	/**
+	 * One page of the booking history. {@code q} matches the ref, the guest's name and the room number;
+	 * {@code sort} is {@code checkIn} (oldest first) or {@code -checkIn} (newest first, the default).
+	 */
+	@Transactional(readOnly = true)
+	public ReservationPage page(String q, ResStatus status, LocalDate from, LocalDate to, UUID guestId, String sort, int page, int size) {
+		Specification<Reservation> base = filter(from, to, guestId, q);
+		Sort order = "checkIn".equals(sort) ? Sort.by("checkIn", "ref") : Sort.by(Sort.Direction.DESC, "checkIn", "ref");
+		Page<Reservation> result = reservations.findAll(status == null ? base : base.and(hasStatus(status)), PageOf.request(page, size, order));
+		Map<String, Long> counts = new LinkedHashMap<>();
+		for (ResStatus s : ResStatus.values()) {
+			counts.put(s.wire(), reservations.count(base.and(hasStatus(s))));
+		}
+		return new ReservationPage(toDtos(result.getContent()), result.getTotalElements(), result.getNumber(), result.getSize(), counts);
+	}
+
+	/** Every reservation matching the history filters, as CSV (newest first); the export is audited. */
+	@Transactional
+	public byte[] exportCsv(String q, ResStatus status, LocalDate from, LocalDate to) {
+		Specification<Reservation> spec = filter(from, to, null, q);
+		if (status != null) {
+			spec = spec.and(hasStatus(status));
+		}
+		List<ReservationDto> rows = toDtos(reservations.findAll(spec, Sort.by(Sort.Direction.DESC, "checkIn", "ref")));
+		Csv csv = new Csv().header("ref", "guest", "room", "type", "check_in", "check_out", "nights", "total_fcfa", "paid_fcfa", "status", "channel");
+		for (ReservationDto r : rows) {
+			csv.row(r.ref(), r.guestName(), r.roomNumber(), r.roomType(), r.checkIn(), r.checkOut(), r.nights(), r.total(), r.paid(),
+					r.status().wire(), r.channel().wire());
+		}
+		audit.record(AuditCat.GUEST_DATA, "reservation.export", null,
+				new Text("Exported reservations (CSV, " + rows.size() + ")", "Réservations exportées (CSV, " + rows.size() + ")"), Risk.MEDIUM);
+		return csv.bytes();
+	}
+
+	/** Dates, guest and search filters; a guest only ever gets their own bookings. */
+	private Specification<Reservation> filter(LocalDate from, LocalDate to, UUID guestId, String text) {
 		SessionUser me = CurrentUser.require();
 		UUID onlyGuest = me.role().isStaff() ? guestId : me.guestId();
 		Specification<Reservation> spec = (r, q, cb) -> cb.conjunction();
@@ -118,13 +207,26 @@ public class ReservationService {
 		if (to != null) {
 			spec = spec.and((r, q, cb) -> cb.lessThan(r.get("checkIn"), to));
 		}
-		if (status != null) {
-			spec = spec.and((r, q, cb) -> cb.equal(r.get("status"), status));
-		}
 		if (onlyGuest != null) {
 			spec = spec.and((r, q, cb) -> cb.equal(r.get("guestId"), onlyGuest));
 		}
-		return toDtos(reservations.findAll(spec, Sort.by("checkIn", "ref")));
+		if (text != null && !text.isBlank()) {
+			String like = "%" + text.trim().toLowerCase() + "%";
+			spec = spec.and((r, q, cb) -> {
+				Subquery<UUID> named = q.subquery(UUID.class);
+				Root<Guest> g = named.from(Guest.class);
+				named.select(g.get("id")).where(cb.like(cb.lower(g.get("name")), like));
+				Subquery<UUID> numbered = q.subquery(UUID.class);
+				Root<Room> room = numbered.from(Room.class);
+				numbered.select(room.get("id")).where(cb.like(cb.lower(room.get("number")), like));
+				return cb.or(cb.like(cb.lower(r.get("ref")), like), r.get("guestId").in(named), r.get("roomId").in(numbered));
+			});
+		}
+		return spec;
+	}
+
+	private static Specification<Reservation> hasStatus(ResStatus status) {
+		return (r, q, cb) -> cb.equal(r.get("status"), status);
 	}
 
 	@Transactional(readOnly = true)

@@ -9,6 +9,8 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface ChargeRepository extends JpaRepository<Charge, UUID> {
 
+	List<Charge> findByReservationIdInOrderByAt(Collection<UUID> reservationIds);
+
 	List<Charge> findByReservationIdOrderByAt(UUID reservationId);
 
 	/** Rows of [reservationId, sum of amounts]. */

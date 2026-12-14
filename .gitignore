@@ -8,4 +8,4 @@ target/
 /backups/
 test-results/
 playwright-report/
-e2e/.backups/
+frontend/e2e/.backups/

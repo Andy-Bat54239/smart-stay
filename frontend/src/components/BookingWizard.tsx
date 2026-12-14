@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { format } from 'date-fns';
 import { AnimatePresence, motion } from 'motion/react';
 import { BedDouble, Check, CreditCard, Landmark, Loader2, Minus, Plus, Smartphone, Wallet, XCircle } from 'lucide-react';
@@ -14,11 +14,11 @@ import { pctLabel, quote, suggestRooms, useStore } from '@/data/store';
 import { useTaxRates, useTypeAvailability } from '@/data/availability';
 import { api } from '@/api/client';
 import { PAY_FAILURES, useApiError } from '@/api/errors';
-import { toReservation } from '@/api/mappers';
+import { toGuest, toReservation } from '@/api/mappers';
 import { apiMode } from '@/api/mode';
 import { requestMobileMoney, useIntent } from '@/api/payments';
-import type { IntentDto, ReservationDto } from '@/api/types';
-import { ADD_ONS, ROOM_TYPE_INFO, type PayMethod, type Reservation, type RoomType } from '@/data/seed';
+import type { GuestDto, IntentDto, ReservationDto } from '@/api/types';
+import { ADD_ONS, ROOM_TYPE_INFO, type Guest, type PayMethod, type Reservation, type RoomType } from '@/data/seed';
 import { cn, dayOffset, fcfa, fmtDate, nights } from '@/lib/utils';
 
 export const PAY_METHODS: { id: PayMethod; en: string; fr: string; icon: typeof Wallet; hint: { en: string; fr: string } }[] = [
@@ -46,6 +46,9 @@ export function BookingWizard() {
   const [type, setType] = useState<RoomType>('Duo');
   const [roomId, setRoomId] = useState<string | null>(null);
   const [guestId, setGuestId] = useState<string>(session?.guestId ?? '');
+  // A guest found by search may be older than the store's working set (API mode).
+  const [picked, setPicked] = useState<Guest | null>(null);
+  const pickedGuest = (id: string) => (picked?.id === id ? picked : store.guest(id));
   const [newGuest, setNewGuest] = useState({ name: '', phone: '', email: '' });
   const [addOns, setAddOns] = useState<string[]>(['shuttle']);
   const [pay, setPay] = useState<PayMethod>('airtel');
@@ -81,7 +84,7 @@ export function BookingWizard() {
     addOns,
     paid: 0,
   };
-  const suggestions = validDates ? suggestRooms(store.rooms, store.reservations, draft, store.guest(guestId)).filter((s) => s.room.type === type).slice(0, 3) : [];
+  const suggestions = validDates ? suggestRooms(store.rooms, store.reservations, draft, pickedGuest(guestId)).filter((s) => s.room.type === type).slice(0, 3) : [];
 
   const reset = () => {
     setStep(0);
@@ -103,7 +106,7 @@ export function BookingWizard() {
     }
     setBusy(true);
     try {
-      const existing = staff && guestId ? store.guest(guestId) : undefined;
+      const existing = staff && guestId ? pickedGuest(guestId) : undefined;
       const dto = await api<ReservationDto>('/reservations', {
         method: 'POST',
         body: {
@@ -300,13 +303,7 @@ export function BookingWizard() {
                       {staff && (
                         <div>
                           <p className="mb-2 text-xs font-semibold text-muted">{t('Returning guest', 'Client existant')}</p>
-                          <div className="flex max-h-44 flex-wrap gap-2 overflow-y-auto scrollbar-thin">
-                            {store.guests.map((g) => (
-                              <button key={g.id} onClick={() => setGuestId(guestId === g.id ? '' : g.id)} className={cn('rounded-full border px-3 py-1.5 text-xs font-medium', guestId === g.id ? 'border-gold-500 bg-accent-soft text-ink' : 'text-foreground hover:bg-surface-2')}>
-                                {g.name} {g.vip && '★'}
-                              </button>
-                            ))}
-                          </div>
+                          <ReturningGuests value={guestId} onPick={(g) => { setPicked(g); setGuestId(g?.id ?? ''); }} />
                         </div>
                       )}
                       {session?.role === 'guest' ? (
@@ -412,6 +409,55 @@ function Row({ l, v, strong }: { l: string; v: string; strong?: boolean }) {
     <div className={cn('flex justify-between py-0.5 tabular', strong ? 'text-base font-bold text-ink' : 'text-muted')}>
       <span>{l}</span>
       <span className={strong ? '' : 'text-foreground'}>{v}</span>
+    </div>
+  );
+}
+
+/**
+ * Pick a returning guest: the store's current guests at first, then (API mode) the whole directory by
+ * name, email or phone as the receptionist types.
+ */
+function ReturningGuests({ value, onPick }: { value: string; onPick: (g: Guest | null) => void }) {
+  const { t } = useLanguage();
+  const store = useStore();
+  const fail = useApiError();
+  const [q, setQ] = useState('');
+  const [found, setFound] = useState<Guest[] | null>(null);
+  const needle = q.trim().toLowerCase();
+  useEffect(() => {
+    if (!apiMode || needle.length < 2) {
+      setFound(null);
+      return;
+    }
+    let alive = true;
+    const timer = setTimeout(() => {
+      api<GuestDto[]>('/guests', { query: { q: needle, limit: 24 } })
+        .then((rows) => alive && setFound(rows.map(toGuest)))
+        .catch((err) => alive && fail(err));
+    }, 200);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [needle]); // eslint-disable-line react-hooks/exhaustive-deps
+  const list = found ?? store.guests.filter((g) => !needle || `${g.name} ${g.email} ${g.phone}`.toLowerCase().includes(needle)).slice(0, 24);
+  return (
+    <div className="space-y-2">
+      <input
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        placeholder={t('Search by name, email or phone…', 'Rechercher par nom, email ou téléphone…')}
+        aria-label={t('Search returning guests', 'Rechercher un client existant')}
+        className="h-9 w-full rounded-xl border bg-surface-2 px-3 text-sm text-foreground outline-none focus:border-gold-500"
+      />
+      <div className="flex max-h-44 flex-wrap gap-2 overflow-y-auto scrollbar-thin">
+        {list.map((g) => (
+          <button key={g.id} onClick={() => onPick(value === g.id ? null : g)} className={cn('rounded-full border px-3 py-1.5 text-xs font-medium', value === g.id ? 'border-gold-500 bg-accent-soft text-ink' : 'text-foreground hover:bg-surface-2')}>
+            {g.name} {g.vip && '★'}
+          </button>
+        ))}
+        {!list.length && <p className="text-xs text-muted">{t('No guest found.', 'Aucun client trouvé.')}</p>}
+      </div>
     </div>
   );
 }

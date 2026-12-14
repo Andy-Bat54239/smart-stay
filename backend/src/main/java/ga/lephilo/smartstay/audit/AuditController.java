@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import ga.lephilo.smartstay.common.PageOf;
 import ga.lephilo.smartstay.access.Module;
 import ga.lephilo.smartstay.access.RequiresPermission;
 import ga.lephilo.smartstay.audit.AuditService.Text;
@@ -35,9 +36,6 @@ public class AuditController {
 		static Entry of(AuditEntry e) {
 			return new Entry(e.getId(), e.getAt(), e.getActor(), e.getRole(), e.getCat(), e.getEn(), e.getFr(), e.getIp(), e.getRisk());
 		}
-	}
-
-	public record PageOf<T>(List<T> items, long total, int page, int size) {
 	}
 
 	private final AuditEntryRepository repository;

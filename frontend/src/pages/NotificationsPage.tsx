@@ -14,6 +14,8 @@ import { useSession } from '@/context/SessionContext';
 import { useStore } from '@/data/store';
 import { AUDIENCES, integrations, type Audience, type AutoRule, type Broadcast, type Channel, type Notice } from '@/data/seed2';
 import { cn, fmtDate } from '@/lib/utils';
+import { useLocalPage } from '@/api/paged';
+import { Pager } from '@/components/ui/Pager';
 import { ContactPrefsTable } from '@/components/messaging';
 import { api } from '@/api/client';
 import { useApiError } from '@/api/errors';
@@ -105,6 +107,7 @@ function Composer() {
   const { t, lang } = useLanguage();
   const { session } = useSession();
   const store = useStore();
+  const broadcastPage = useLocalPage(store.broadcasts);
   const fail = useApiError();
   const blank = { title: '', body: '', audience: 'all' as Audience, kind: 'promo' as Broadcast['kind'], when: 'now', at: '' };
   const [f, setF] = useState(blank);
@@ -212,7 +215,7 @@ function Composer() {
           <table className="w-full min-w-[720px] text-[13px]">
             <thead><tr><th className={th}>{t('Date', 'Date')}</th><th className={th}>{t('Title', 'Titre')}</th><th className={th}>{t('Channels', 'Canaux')}</th><th className={th}>{t('Audience', 'Audience')}</th><th className={th}>{t('Status', 'Statut')}</th><th className={cn(th, 'text-right')}>{t('Recipients', 'Destinataires')}</th><th className={cn(th, 'text-right')}>{t('Delivered', 'Remis')}</th><th className={th} /></tr></thead>
             <tbody>
-              {store.broadcasts.map((b) => (
+              {broadcastPage.items.map((b) => (
                 <tr key={b.id} className="border-t">
                   <td className={cn(td, 'text-muted')}>{fmtDate(b.status === 'scheduled' && b.scheduledAt ? b.scheduledAt : b.at, lang, 'd MMM HH:mm')}</td>
                   <td className={cn(td, 'font-semibold text-foreground')}>{b.title}<span className="block text-[11px] font-normal text-muted">{b.kind === 'promo' ? t('Promotion', 'Promotion') : t('Notice', 'Annonce')} · {b.by}</span></td>
@@ -228,6 +231,7 @@ function Composer() {
             </tbody>
           </table>
         </div>
+        <Pager paged={broadcastPage} />
       </Card>
     </div>
   );

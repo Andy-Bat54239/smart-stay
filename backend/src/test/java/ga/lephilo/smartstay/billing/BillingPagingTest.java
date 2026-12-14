@@ -1,0 +1,104 @@
+package ga.lephilo.smartstay.billing;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.web.servlet.MvcResult;
+
+import ga.lephilo.smartstay.ApiTestSupport;
+import ga.lephilo.smartstay.access.Role;
+import ga.lephilo.smartstay.common.HotelClock;
+import ga.lephilo.smartstay.guests.Guest;
+import ga.lephilo.smartstay.reservations.BookingChannel;
+import ga.lephilo.smartstay.reservations.ResStatus;
+import ga.lephilo.smartstay.reservations.Reservation;
+import ga.lephilo.smartstay.reservations.ReservationRepository;
+import ga.lephilo.smartstay.rooms.RoomType;
+import jakarta.servlet.http.Cookie;
+
+class BillingPagingTest extends ApiTestSupport {
+
+	@Autowired
+	HotelClock clock;
+	@Autowired
+	ReservationRepository reservations;
+	@Autowired
+	PaymentRepository payments;
+	@Autowired
+	ChargeRepository charges;
+	@Autowired
+	FolioService folios;
+
+	Cookie finance;
+	LocalDate today;
+
+	@BeforeEach
+	void signIn() throws Exception {
+		finance = session(user(Role.FINANCE, false));
+		today = clock.today();
+	}
+
+	private Reservation stay(Guest g, LocalDate in, ResStatus status) {
+		Reservation r = new Reservation("PB-" + UUID.randomUUID().toString().substring(0, 8), g.getId(), RoomType.SOLO, in, in.plusDays(1), 1,
+				BookingChannel.DIRECT, 49995, null);
+		r.setStatus(status);
+		return reservations.save(r);
+	}
+
+	private Payment pay(Reservation r, long amount, Instant at) {
+		return payments.save(new Payment(r.getId(), at, PayMethod.CARD, amount, "T" + UUID.randomUUID().toString().substring(0, 6), PaymentKind.PAYMENT,
+				null, null, null, null));
+	}
+
+	private MvcResult get200(String url) throws Exception {
+		MvcResult r = mvc.perform(get(url).cookie(finance)).andReturn();
+		assertThat(r.getResponse().getStatus()).as(r.getResponse().getContentAsString()).isEqualTo(200);
+		return r;
+	}
+
+	@Test
+	void theStoreGetsTheMoneyOfCurrentBookingsOnly() throws Exception {
+		Guest g = guestRecord("Ledger Scope");
+		Reservation old = stay(g, today.minusDays(300), ResStatus.CHECKED_OUT);
+		Payment oldPay = pay(old, folios.summary(old).total(), Instant.now().minusSeconds(300L * 86400));
+		Charge oldCharge = charges.save(new Charge(old.getId(), Instant.now(), "Minibar", "Minibar", 1000, ChargeKind.FNB, null, null));
+		pay(old, 1100, Instant.now()); // the minibar, with tax: nothing owed
+		Reservation recent = stay(g, today.minusDays(5), ResStatus.CHECKED_OUT);
+		Payment recentPay = pay(recent, 20000, Instant.now());
+
+		List<String> current = read(get200("/api/payments?scope=current"), "$[*].id");
+		assertThat(current).contains(recentPay.getId().toString()).doesNotContain(oldPay.getId().toString());
+		List<String> all = read(get200("/api/payments"), "$[*].id");
+		assertThat(all).contains(oldPay.getId().toString(), recentPay.getId().toString());
+		List<String> chargeIds = read(get200("/api/charges?scope=current"), "$[*].id");
+		assertThat(chargeIds).doesNotContain(oldCharge.getId().toString());
+		List<String> folioRefs = read(get200("/api/billing/folios?scope=current"), "$[*].ref");
+		assertThat(folioRefs).contains(recent.getRef()).doesNotContain(old.getRef());
+	}
+
+	@Test
+	void theLedgerComesAPageAtATimeNewestFirst() throws Exception {
+		Guest g = guestRecord("Ledger Pages");
+		Reservation r = stay(g, today.minusDays(2), ResStatus.CHECKED_OUT);
+		Instant base = Instant.parse("2020-03-01T10:00:00Z");
+		for (int i = 0; i < 5; i++) {
+			pay(r, 1000 + i, base.plusSeconds(i * 3600L));
+		}
+
+		String url = "/api/payments/page?from=2020-03-01&to=2020-03-01&size=2";
+		MvcResult first = get200(url);
+		assertThat((Integer) read(first, "$.total")).isEqualTo(5);
+		assertThat((List<Integer>) read(first, "$.items[*].amount")).containsExactly(1004, 1003);
+		assertThat((String) read(first, "$.items[0].reservationRef")).isEqualTo(r.getRef());
+		assertThat((List<Integer>) read(get200(url + "&page=2"), "$.items[*].amount")).containsExactly(1000);
+		assertThat((Integer) read(get200(url + "&method=cash"), "$.total")).isZero();
+	}
+}

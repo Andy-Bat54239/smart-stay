@@ -56,8 +56,11 @@ emails (staff invitations, guest codes) go there too. Without `dev` the SMS is o
 | `PATCH /api/rooms/{id}/status` | rooms: edit | housekeeping and front-desk status changes ("occupied" only comes from a check-in); `note` says why a room goes into maintenance |
 | `GET/POST /api/guests`, `PATCH /api/guests/{id}` | guests | directory (ID numbers masked), walk-in registration, edits |
 | `POST/DELETE /api/guests/{id}/blacklist`, `POST /api/guests/{id}/reveal-id`, `GET /api/guests/export.csv` | guests | audited actions |
+| `GET /api/guests/page?q&nationality&filter&sort&page&size` | guests | the directory one page at a time; each row is `{guest, spent, nights, inHouse, next, last}` (non-cancelled stays); `filter` all/inhouse/vip/upcoming/blacklist, `sort` spent/name/loyalty |
+| `GET /api/guests/summary`, `GET /api/guests/{id}/row`, `GET /api/guests/nationalities` | guests | header figures (total, in house, repeat, points); one guest's row (the profile); the nationality filter |
 | `GET /api/me/guest` | a guest | their own profile |
 | `GET/POST /api/reservations`, `POST /api/reservations/{id}/assign`, `POST /api/reservations/{id}/status` | reservations | bookings, room assignment, pending → confirmed → checked-in → checked-out (cancel from pending/confirmed) |
+| `GET /api/reservations/page?q&status&from&to&guestId&sort&page&size`, `GET /api/reservations/export.csv` | reservations (export: staff) | booking history one page at a time, newest first (`sort=checkIn` oldest first), with `counts` per status ignoring the status filter; `q` matches ref, guest name and room number; the CSV is audited |
 | `GET /api/activity` | staff with dashboard | activity feed |
 
 - A room can never be booked twice for the same night: the service checks first, and a PostgreSQL exclusion
@@ -66,6 +69,13 @@ emails (staff invitations, guest codes) go there too. Without `dev` the SMS is o
 - Check-in needs an assigned room that is available or reserved; it makes the room occupied. Check-out makes it dirty.
 - Prices are worked out on the server; the room rate and add-on prices are kept on the booking as they were when booked.
 - "Today" is the auberge's date (`smartstay.timezone`, Africa/Libreville).
+- **Working set and paging.** `scope=current` on `/api/reservations`, `/api/guests`, `/api/billing/folios`,
+  `/api/payments` and `/api/charges` returns only what the frontend keeps in its store: stays that ended in the last
+  90 days or later (`ReservationService.WINDOW_DAYS`), bookings still pending/confirmed/in house, older stays that
+  still owe money, their guests plus VIPs, blacklisted and recently added guests, and those bookings' money. History
+  is read through the `/page` endpoints, which answer `{items, total, page, size}` (`common/PageOf`, size 1–100,
+  default 25). The `folio_balance` view (V23) gives each booking's subtotal, total, paid and balance in SQL with
+  `FolioService`'s maths (`ReservationPagingTest` compares the two).
 
 ## Billing and mobile money
 
@@ -99,7 +109,8 @@ history and is audited (guest data).
 | `GET /api/payments/intents/{id}` | same | poll until `succeeded`, `failed` or `expired` |
 | `POST /api/payments/callback/{provider}` | public, signed | provider callback; no session or CSRF |
 | `GET /api/billing/folios` | billing view (staff) | every booking with its folio totals, as `/api/reservations` but without notes: finance sees billing, not reservations; the `reservations` live topic also goes to billing viewers |
-| `GET /api/payments`, `GET /api/charges`, `GET /api/billing/reconciliation` | billing view | ledger, extra charges and discounts (`reservationId` optional), totals by method |
+| `GET /api/payments`, `GET /api/charges`, `GET /api/billing/reconciliation` | billing view | ledger, extra charges and discounts (`reservationId` optional), totals by method; `scope=current` for the working set |
+| `GET /api/payments/page?method&from&to&page&size` | billing view | the ledger one page at a time, newest first |
 | `GET /api/reservations/{id}/invoice.pdf?lang=en\|fr` | billing view; guests for their own bookings | the invoice PDF (the guest's language by default) |
 | `POST /api/reservations/{id}/invoice/email` | billing edit | emails the PDF to the guest → `{to, invoiceNo}`; `guest-no-email` |
 | `GET /api/tax-lines`, `PUT /api/tax-lines/{code}` | billing view; edit: finance, manager, admin | `{rate 0–0.30, active}`; `invalid-tax` |

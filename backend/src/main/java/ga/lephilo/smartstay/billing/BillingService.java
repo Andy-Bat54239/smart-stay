@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
@@ -38,6 +39,7 @@ import ga.lephilo.smartstay.billing.BillingDtos.NewRefund;
 import ga.lephilo.smartstay.billing.BillingDtos.PaymentDto;
 import ga.lephilo.smartstay.billing.BillingDtos.PromoDto;
 import ga.lephilo.smartstay.billing.BillingDtos.Reconciliation;
+import ga.lephilo.smartstay.common.PageOf;
 import ga.lephilo.smartstay.common.ApiException;
 import ga.lephilo.smartstay.common.HotelClock;
 import ga.lephilo.smartstay.common.Money;
@@ -103,9 +105,9 @@ public class BillingService {
 
 	/** Every booking with its folio totals, without the booking note (billing doesn't need it). Staff only. */
 	@Transactional(readOnly = true)
-	public List<ReservationDto> folios() {
+	public List<ReservationDto> folios(boolean current) {
 		access.requireStaff(CurrentUser.require(), Perm.VIEW);
-		return reservationService.list(null, null, null, null).stream()
+		return reservationService.list(null, null, null, null, current).stream()
 				.map(r -> new ReservationDto(r.id(), r.ref(), r.guestId(), r.guestName(), r.roomId(), r.roomNumber(), r.roomType(), r.checkIn(),
 						r.checkOut(), r.nights(), r.adults(), r.status(), r.channel(), r.addOns(), r.nightlyRate(), r.total(), r.paid(), r.balance(),
 						null, r.createdAt(), r.vatRate(), r.serviceRate()))
@@ -280,13 +282,33 @@ public class BillingService {
 	// ── Ledger and reconciliation ────────────────────────────────────────────
 
 	@Transactional(readOnly = true)
-	public List<PaymentDto> ledger(LocalDate from, LocalDate to, PayMethod method) {
+	public List<PaymentDto> ledger(LocalDate from, LocalDate to, PayMethod method, boolean current) {
 		access.requireStaff(CurrentUser.require(), Perm.VIEW);
+		Specification<Payment> spec = ledgerFilter(from, to, method);
+		if (current) {
+			List<UUID> ids = reservationService.currentIds();
+			spec = spec.and((p, q, cb) -> ids.isEmpty() ? cb.disjunction() : p.get("reservationId").in(ids));
+		}
+		return paymentDtos(payments.findAll(spec, Sort.by(Sort.Direction.DESC, "at")));
+	}
+
+	/** One page of the ledger, newest first. */
+	@Transactional(readOnly = true)
+	public PageOf<PaymentDto> ledgerPage(LocalDate from, LocalDate to, PayMethod method, int page, int size) {
+		access.requireStaff(CurrentUser.require(), Perm.VIEW);
+		Page<Payment> result = payments.findAll(ledgerFilter(from, to, method), PageOf.request(page, size, Sort.by(Sort.Direction.DESC, "at", "id")));
+		return PageOf.of(result, paymentDtos(result.getContent()));
+	}
+
+	private Specification<Payment> ledgerFilter(LocalDate from, LocalDate to, PayMethod method) {
 		Specification<Payment> spec = between(from, to);
 		if (method != null) {
 			spec = spec.and((p, q, cb) -> cb.equal(p.get("method"), method));
 		}
-		List<Payment> list = payments.findAll(spec, Sort.by(Sort.Direction.DESC, "at"));
+		return spec;
+	}
+
+	private List<PaymentDto> paymentDtos(List<Payment> list) {
 		Map<UUID, Reservation> res = reservations.findAllById(list.stream().map(Payment::getReservationId).collect(Collectors.toSet())).stream()
 				.collect(Collectors.toMap(Reservation::getId, r -> r));
 		Map<UUID, String> names = guests.findAllById(res.values().stream().map(Reservation::getGuestId).collect(Collectors.toSet())).stream()
@@ -327,9 +349,19 @@ public class BillingService {
 
 	/** Every extra charge and discount, or one booking's, oldest first (the frontend builds folios from them). */
 	@Transactional(readOnly = true)
-	public List<ChargeDto> charges(UUID reservationId) {
+	public List<ChargeDto> charges(UUID reservationId, boolean current) {
 		access.requireStaff(CurrentUser.require(), Perm.VIEW);
-		List<Charge> list = reservationId == null ? charges.findAll(Sort.by("at")) : charges.findByReservationIdOrderByAt(reservationId);
+		List<Charge> list;
+		if (reservationId != null) {
+			list = charges.findByReservationIdOrderByAt(reservationId);
+		}
+		else if (current) {
+			List<UUID> ids = reservationService.currentIds();
+			list = ids.isEmpty() ? List.of() : charges.findByReservationIdInOrderByAt(ids);
+		}
+		else {
+			list = charges.findAll(Sort.by("at"));
+		}
 		return list.stream().map(ChargeDto::of).toList();
 	}
 
