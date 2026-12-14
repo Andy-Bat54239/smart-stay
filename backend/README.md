@@ -31,8 +31,9 @@ password in `smartstay.dev.password` (`application-dev.yml`).
 | herve@lephilo.ga | receptionist | suspended |
 | client@lephilo.ga | guest (Jean Amvam) | no code |
 
-There is no SMS provider yet: codes are written to the API log (`SMS to …`) and to the `outbound_message` table.
-Emails (staff invitations) go to Mailpit at http://localhost:8025.
+There is no SMS provider yet. With the `dev` profile every SMS (sign-in codes) arrives as an email in Mailpit at
+http://localhost:8025, subject `SMS to <phone>` (`MailpitSmsSender`, `smartstay.messaging.sms.provider: mailpit`), and
+emails (staff invitations, guest codes) go there too. Without `dev` the SMS is only written to the API log (`SMS to …`).
 
 ## Sign-in and access
 
@@ -430,4 +431,4 @@ Tests run against a real PostgreSQL 18 started by Testcontainers, so Docker must
 - A change other pages show calls `Live.changed(...)` (and `NoticeService.post(...)` if someone should be told) inside its transaction.
 - Enums implement `WireEnum`: JSON and query parameters use the frontend's lower-case values (`checked-in`, `guest-data`); the database stores the enum name.
 - Record changes in the audit log with `AuditService.record(...)` inside the same transaction as the change. Methods that must save a failed attempt (wrong password, wrong code) use `@Transactional(noRollbackFor = ApiException.class)`.
-- SMS and email go through `NotificationService` with EN/FR `Template`s; providers are chosen with `smartstay.messaging.sms.provider` / `email.provider`.
+- SMS and email go through `NotificationService` with EN/FR `Template`s; providers are chosen with `smartstay.messaging.sms.provider` (`log`, `mailpit` in dev) / `email.provider`.
