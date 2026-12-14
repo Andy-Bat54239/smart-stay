@@ -9,6 +9,8 @@ import { api, ApiError } from './client';
 import { isoDay, stubGuest, stubRoom, toActivity, toAudit, toBroadcast, toCharge, toForecast, toGuest, toLost, toNotice, toPayment, toReservation, toRoom, toRule, toSchedule, toStaff, toStock, toTask, toTeamMember } from './mappers';
 import type { ActivityDto, AuditDto, BroadcastDto, ChargeDto, ForecastDto, GuestDto, LostDto, NoticeDto, Page, PaymentDto, ReservationDto, RoomDto, RuleDto, ScheduleDto, StaffDto, StockDto, TaskDto, TeamMemberDto } from './types';
 
+const CURRENT = { scope: 'current' };
+
 const ROLES: Role[] = ['guest', 'receptionist', 'housekeeping', 'finance', 'manager', 'admin'];
 
 /** GET that answers undefined when the role may not read it, instead of failing the whole load. */
@@ -31,12 +33,16 @@ export async function loadCore(session: Session): Promise<StoreData> {
   const messaging = (session.role === 'manager' || session.role === 'admin') && can('notifications');
   const [rooms, guests, myGuest, reservations, charges, payments, users, matrix, audit, activity, notices, tasks, team, stock, lost, rules, broadcasts, schedules, forecast] = await Promise.all([
     maybe<RoomDto[]>(can('rooms'), '/rooms'),
-    maybe<GuestDto[]>(staff && can('guests'), '/guests'),
+    // Staff get the working set (scope=current: recent and live stays, what still owes, their guests); history
+    // is paged by the pages themselves (src/api/paged.ts). A guest's own bookings are few: all of them.
+    maybe<GuestDto[]>(staff && can('guests'), '/guests', CURRENT),
     maybe<GuestDto>(!staff, '/me/guest'),
     // Finance sees billing but not reservations: the folio list has the same bookings, without their notes.
-    can('reservations') || !staff ? maybe<ReservationDto[]>(true, '/reservations') : maybe<ReservationDto[]>(can('billing'), '/billing/folios'),
-    maybe<ChargeDto[]>(staff && can('billing'), '/charges'),
-    maybe<PaymentDto[]>(staff && can('billing'), '/payments'),
+    can('reservations') || !staff
+      ? maybe<ReservationDto[]>(true, '/reservations', staff ? CURRENT : undefined)
+      : maybe<ReservationDto[]>(can('billing'), '/billing/folios', CURRENT),
+    maybe<ChargeDto[]>(staff && can('billing'), '/charges', CURRENT),
+    maybe<PaymentDto[]>(staff && can('billing'), '/payments', CURRENT),
     maybe<StaffDto[]>(can('security'), '/staff'),
     maybe<Record<Role, Record<Module, Perm>>>(can('security'), '/permissions'),
     maybe<Page<AuditDto>>(can('security'), '/audit', { size: 300 }),

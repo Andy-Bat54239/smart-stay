@@ -84,6 +84,13 @@ class GuestPagingTest extends ApiTestSupport {
 		assertThat((String) read(r, "$.items[0].next")).isEqualTo(today.plusDays(20).toString());
 		assertThat((String) read(r, "$.items[0].last")).isEqualTo(today.minusDays(1).toString());
 		assertThat((String) read(r, "$.items[0].guest.name")).isEqualTo("Awa " + tag);
+
+		MvcResult one = get200("/api/guests/" + awa.getId() + "/row");
+		assertThat(((Number) read(one, "$.spent")).longValue()).isEqualTo(spent);
+		assertThat((Boolean) read(one, "$.inHouse")).isTrue();
+		MvcResult summary = get200("/api/guests/summary");
+		assertThat(((Number) read(summary, "$.inHouse")).longValue()).isPositive();
+		assertThat(((Number) read(summary, "$.total")).longValue()).isGreaterThanOrEqualTo(1);
 	}
 
 	@Test

@@ -96,9 +96,38 @@ public class GuestService {
 	 */
 	@Transactional(readOnly = true)
 	public PageOf<GuestRow> page(String q, String nationality, String filter, String sort, int page, int size) {
+		return query(q, nationality, filter, sort, page, size, null);
+	}
+
+	/** One guest with their stay figures (the profile). */
+	@Transactional(readOnly = true)
+	public GuestRow row(UUID id) {
+		find(id);
+		return query(null, null, "all", "name", 0, 1, id).items().getFirst();
+	}
+
+	/** Directory-wide figures for the Guests page header. */
+	public record Summary(long total, long inHouse, long repeat, long loyalty) {
+	}
+
+	@Transactional(readOnly = true)
+	public Summary summary() {
+		return jdbc.sql("""
+				SELECT count(*) AS total, count(*) FILTER (WHERE stays > 0) AS repeat, coalesce(sum(loyalty), 0) AS loyalty,
+				       (SELECT count(DISTINCT guest_id) FROM reservation WHERE status = 'CHECKED_IN') AS in_house
+				FROM guest""")
+			.query((rs, i) -> new Summary(rs.getLong("total"), rs.getLong("in_house"), rs.getLong("repeat"), rs.getLong("loyalty")))
+			.single();
+	}
+
+	private PageOf<GuestRow> query(String q, String nationality, String filter, String sort, int page, int size, UUID only) {
 		StringBuilder where = new StringBuilder(" WHERE true");
 		Map<String, Object> params = new HashMap<>();
 		params.put("today", clock.today());
+		if (only != null) {
+			where.append(" AND g.id = :id");
+			params.put("id", only);
+		}
 		if (q != null && !q.isBlank()) {
 			where.append(" AND (lower(g.name) LIKE :q OR lower(coalesce(g.email, '')) LIKE :q OR coalesce(g.phone, '') LIKE :q)");
 			params.put("q", "%" + q.trim().toLowerCase() + "%");
@@ -150,6 +179,12 @@ public class GuestService {
 
 	@Transactional(readOnly = true)
 	public List<GuestDto> search(String q, String nationality, Boolean vip, Boolean blacklisted) {
+		return search(q, nationality, vip, blacklisted, null);
+	}
+
+	/** As {@link #search(String, String, Boolean, Boolean)}, at most {@code limit} guests (by name) when given. */
+	@Transactional(readOnly = true)
+	public List<GuestDto> search(String q, String nationality, Boolean vip, Boolean blacklisted, Integer limit) {
 		Specification<Guest> spec = (r, qy, cb) -> cb.conjunction();
 		if (q != null && !q.isBlank()) {
 			String like = "%" + q.trim().toLowerCase() + "%";
@@ -166,6 +201,9 @@ public class GuestService {
 		}
 		if (blacklisted != null) {
 			spec = spec.and((r, qy, cb) -> blacklisted ? cb.isNotNull(r.get("blacklistReason")) : cb.isNull(r.get("blacklistReason")));
+		}
+		if (limit != null) {
+			return guests.findAll(spec, PageOf.request(0, limit, Sort.by("name"))).map(GuestDto::of).getContent();
 		}
 		return guests.findAll(spec, Sort.by("name")).stream().map(GuestDto::of).toList();
 	}

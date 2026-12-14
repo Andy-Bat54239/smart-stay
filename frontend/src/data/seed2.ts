@@ -189,6 +189,9 @@ export interface Payment {
   ref: string;
   kind: 'deposit' | 'payment' | 'refund';
   payer?: string;
+  // From the API only: the booking's ref and guest, so a ledger row needs no booking in the store.
+  reservationRef?: string;
+  guestName?: string;
 }
 
 export const seedCharges: Charge[] = [

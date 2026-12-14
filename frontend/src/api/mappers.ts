@@ -3,7 +3,7 @@ import type { Guest, Reservation, Room } from '@/data/seed';
 import type { AuditEntry, AutoRule, Broadcast, Charge, HkTask, LostItem, Notice, Payment, ReportSchedule, StaffUser, StockItem, TeamMember } from '@/data/seed2';
 import type { ActivityItem } from '@/data/store';
 import type { Forecast, ForecastDay } from '@/data/forecast';
-import type { ActivityDto, AuditDto, BroadcastDto, ChargeDto, ForecastDto, GuestDto, LostDto, NoticeDto, PaymentDto, ReservationDto, RoomDto, RuleDto, ScheduleDto, StaffDto, StockDto, TaskDto, TeamMemberDto } from './types';
+import type { ActivityDto, AuditDto, BroadcastDto, ChargeDto, ForecastDto, GuestDto, GuestRowDto, LostDto, NoticeDto, PaymentDto, ReservationDto, RoomDto, RuleDto, ScheduleDto, StaffDto, StockDto, TaskDto, TeamMemberDto } from './types';
 
 /** "2026-12-08" → local midnight, like the demo data's dayOffset(). */
 export function day(iso: string): Date {
@@ -37,6 +37,25 @@ export const toGuest = (g: GuestDto): Guest => ({
   notes: opt(g.notes),
   blacklisted: g.blacklisted ? { reason: g.blacklisted.reason, at: new Date(g.blacklisted.at) } : undefined,
   marketing: g.marketing,
+});
+
+/** A guest and their stay figures (the Guests page). */
+export interface GuestRow {
+  guest: Guest;
+  spent: number;
+  nights: number;
+  inHouse: boolean;
+  next?: Date;
+  last?: Date;
+}
+
+export const toGuestRow = (r: GuestRowDto): GuestRow => ({
+  guest: toGuest(r.guest),
+  spent: r.spent,
+  nights: r.nights,
+  inHouse: r.inHouse,
+  next: r.next ? day(r.next) : undefined,
+  last: r.last ? day(r.last) : undefined,
 });
 
 export const toReservation = (r: ReservationDto): Reservation => ({
@@ -73,6 +92,8 @@ export const toPayment = (p: PaymentDto): Payment => ({
   ref: p.ref,
   kind: p.kind,
   payer: opt(p.payer),
+  reservationRef: p.reservationRef,
+  guestName: opt(p.guestName),
 });
 
 export const toStaff = (u: StaffDto): StaffUser => ({

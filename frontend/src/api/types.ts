@@ -132,6 +132,37 @@ export interface AuditDto {
 
 export type Page<T> = { items: T[]; total: number; page: number; size: number };
 
+/** A guest with what their bookings add up to (GET /api/guests/page, /api/guests/{id}/row). */
+export interface GuestRowDto {
+  guest: GuestDto;
+  spent: number;
+  nights: number;
+  inHouse: boolean;
+  next: string | null;
+  last: string | null;
+}
+
+/** GET /api/billing/reconciliation: payments between two hotel days. */
+export interface ReconciliationDto {
+  from: string;
+  to: string;
+  byMethod: { method: PayMethod; count: number; total: number }[];
+  collected: number;
+  refunds: number;
+  deposits: number;
+  net: number;
+  outstanding: number;
+  pendingMobileMoney: number;
+}
+
+/** GET /api/guests/summary */
+export interface GuestSummaryDto {
+  total: number;
+  inHouse: number;
+  repeat: number;
+  loyalty: number;
+}
+
 export interface ActivityDto {
   id: string;
   at: string;

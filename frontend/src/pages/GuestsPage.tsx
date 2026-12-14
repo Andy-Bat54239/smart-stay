@@ -21,6 +21,10 @@ import { tierOf } from '@/lib/loyalty';
 import { api, download } from '@/api/client';
 import { useApiError } from '@/api/errors';
 import { apiMode } from '@/api/mode';
+import { toGuest, toGuestRow, toReservation, type GuestRow } from '@/api/mappers';
+import { useApiGet, usePaged } from '@/api/paged';
+import type { GuestDto, GuestRowDto, GuestSummaryDto, Page, ReservationDto } from '@/api/types';
+import { Pager } from '@/components/ui/Pager';
 import { LoyaltyHistory, useLoyalty, type LoyaltyHistoryDto } from '@/components/LoyaltyHistory';
 import { ContactPrefsTable, templateLabel, useGuestMessages } from '@/components/messaging';
 
@@ -55,15 +59,20 @@ function Profile({ guest, onClose }: { guest: Guest | null; onClose: () => void 
   const [blReason, setBlReason] = useState('');
   const [blOpen, setBlOpen] = useState(false);
   const stats = useGuestStats();
+  // API mode: the guest's figures and whole stay history come from the server (the store holds recent stays only).
+  const row = useApiGet<GuestRowDto>(guest ? `/guests/${guest.id}/row` : null);
+  const history = useApiGet<Page<ReservationDto>>(guest ? `/reservations/page?guestId=${guest.id}&size=100` : null);
   const canEdit = session?.role !== 'finance';
   const sent = useGuestMessages(guest?.id);
   const [hist, setHist] = useLoyalty(apiMode && guest ? `/guests/${guest.id}/loyalty` : null, g?.loyalty);
   const [gw, setGw] = useState<{ points: string; note: string } | null>(null);
   const [giving, setGiving] = useState(false);
   if (!g) return <Dialog open={false} />;
-  const s = stats[g.id];
+  const s = apiMode ? (row ? toGuestRow(row) : { spent: 0, nights: 0, inHouse: false }) : stats[g.id] ?? { spent: 0, nights: 0, inHouse: false };
   const tier = tierOf(g.loyalty);
-  const stays = store.reservations.filter((r) => r.guestId === g.id).sort((a, b) => +b.checkIn - +a.checkIn);
+  const stays = apiMode
+    ? (history?.items ?? []).map(toReservation)
+    : store.reservations.filter((r) => r.guestId === g.id).sort((a, b) => +b.checkIn - +a.checkIn);
   const comms = [
     ...stays.flatMap((r) => [
       { at: addDays(r.checkIn, -6), ch: 'email', en: `Booking confirmation ${r.ref}`, fr: `Confirmation de réservation ${r.ref}` },
@@ -114,7 +123,7 @@ function Profile({ guest, onClose }: { guest: Guest | null; onClose: () => void 
           </div>
 
           <div className="grid grid-cols-3 gap-2">
-            <Stat label={t('Stays', 'Séjours')} value={g.stays + stays.filter((r) => r.status !== 'cancelled').length} />
+            <Stat label={t('Stays', 'Séjours')} value={(apiMode ? 0 : g.stays) + stays.filter((r) => r.status !== 'cancelled').length} />
             <Stat label={t('Nights', 'Nuits')} value={s.nights} />
             <Stat label={t('Spent', 'Dépensé')} value={compact(s.spent)} sub="FCFA" />
           </div>
@@ -199,7 +208,7 @@ function Profile({ guest, onClose }: { guest: Guest | null; onClose: () => void 
                   <ResStatusBadge status={r.status} />
                 </div>
               ))}
-              {g.stays > 0 && <p className="text-[11px] text-muted">+ {g.stays} {t('earlier stays (archived)', 'séjours antérieurs (archivés)')}</p>}
+              {!apiMode && g.stays > 0 && <p className="text-[11px] text-muted">+ {g.stays} {t('earlier stays (archived)', 'séjours antérieurs (archivés)')}</p>}
             </div>
           </div>
 
@@ -318,13 +327,33 @@ export default function GuestsPage() {
   const [walkIn, setWalkIn] = useState(false);
   const [sort, setSort] = useState<'name' | 'spent' | 'loyalty'>('spent');
 
-  const nationalities = [...new Set(store.guests.map((g) => g.nationality))];
-  const list = store.guests
-    .filter((g) => !q || `${g.name} ${g.email} ${g.phone}`.toLowerCase().includes(q.toLowerCase()))
-    .filter((g) => nat === 'all' || g.nationality === nat)
-    .filter((g) => filter === 'all' || (filter === 'inhouse' && stats[g.id]?.inHouse) || (filter === 'vip' && g.vip) || (filter === 'upcoming' && stats[g.id]?.next) || (filter === 'blacklist' && g.blacklisted))
-    .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name) : sort === 'loyalty' ? b.loyalty - a.loyalty : (stats[b.id]?.spent ?? 0) - (stats[a.id]?.spent ?? 0)));
-  const open = store.guests.find((g) => g.id === params.get('guest')) ?? null;
+  // Demo mode: every guest matching the filters, sorted (API mode asks the server, below).
+  const matching = () =>
+    store.guests
+      .filter((g) => !q || `${g.name} ${g.email} ${g.phone}`.toLowerCase().includes(q.toLowerCase()))
+      .filter((g) => nat === 'all' || g.nationality === nat)
+      .filter((g) => filter === 'all' || (filter === 'inhouse' && stats[g.id]?.inHouse) || (filter === 'vip' && g.vip) || (filter === 'upcoming' && stats[g.id]?.next) || (filter === 'blacklist' && g.blacklisted))
+      .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name) : sort === 'loyalty' ? b.loyalty - a.loyalty : (stats[b.id]?.spent ?? 0) - (stats[a.id]?.spent ?? 0)));
+  // The directory, one page at a time: filtered, sorted and counted on the server in API mode.
+  const paged = usePaged<GuestRowDto, GuestRow>(
+    '/guests/page',
+    { q: q.trim() || undefined, nationality: nat === 'all' ? undefined : nat, filter, sort },
+    {
+      map: toGuestRow,
+      mock: () => ({ items: matching().map((g) => ({ guest: g, ...stats[g.id] })) }),
+    },
+  );
+  const list = paged.items.map((r) => r.guest);
+  const rowStats = Object.fromEntries(paged.items.map((r) => [r.guest.id, r]));
+  const apiNationalities = useApiGet<string[]>('/guests/nationalities');
+  const nationalities = apiNationalities ?? [...new Set(store.guests.map((g) => g.nationality))];
+  const summary = useApiGet<GuestSummaryDto>('/guests/summary');
+
+  // A guest opened from a page, or by a deep link, may be outside the store's working set (API mode).
+  const [picked, setPicked] = useState<Guest | null>(null);
+  const guestParam = params.get('guest');
+  const deepLinked = useApiGet<GuestDto>(guestParam && !store.guests.some((g) => g.id === guestParam) && picked?.id !== guestParam ? `/guests/${guestParam}` : null);
+  const open = store.guests.find((g) => g.id === guestParam) ?? (picked?.id === guestParam ? picked : null) ?? (deepLinked ? toGuest(deepLinked) : null);
 
   const fail = useApiError();
   const exportCsv = () => {
@@ -337,19 +366,21 @@ export default function GuestsPage() {
     }
     downloadCsv(`guests-${fmtDate(today(), 'en', 'yyyy-MM-dd')}.csv`, [
       ['Name', 'Email', 'Phone', 'Nationality', 'Loyalty', 'Tier', 'Nights', 'Spent FCFA', 'VIP', 'Blacklisted'],
-      ...list.map((g) => [g.name, g.email, g.phone, g.nationality, g.loyalty, tierOf(g.loyalty).en, stats[g.id].nights, stats[g.id].spent, g.vip ? 'yes' : '', g.blacklisted ? 'yes' : '']),
+      ...matching().map((g) => [g.name, g.email, g.phone, g.nationality, g.loyalty, tierOf(g.loyalty).en, stats[g.id].nights, stats[g.id].spent, g.vip ? 'yes' : '', g.blacklisted ? 'yes' : '']),
     ]);
-    store.dispatch({ type: 'audit', cat: 'guest-data', en: `Exported guest list (${list.length} rows)`, fr: `Liste clients exportée (${list.length} lignes)`, risk: 'medium' });
+    store.dispatch({ type: 'audit', cat: 'guest-data', en: `Exported guest list (${matching().length} rows)`, fr: `Liste clients exportée (${matching().length} lignes)`, risk: 'medium' });
     toast.success(t('Guest report exported', 'Rapport clients exporté'));
   };
 
-  const inHouse = store.guests.filter((g) => stats[g.id]?.inHouse).length;
-  const repeat = store.guests.filter((g) => g.stays > 0).length;
+  const totalGuests = summary?.total ?? store.guests.length;
+  const inHouse = summary?.inHouse ?? store.guests.filter((g) => stats[g.id]?.inHouse).length;
+  const repeat = summary?.repeat ?? store.guests.filter((g) => g.stays > 0).length;
+  const loyaltyHeld = summary?.loyalty ?? store.guests.reduce((s, g) => s + g.loyalty, 0);
 
   return (
     <AppShell
       title={t('Guests', 'Clients')}
-      subtitle={t(`${store.guests.length} profiles · ${inHouse} in-house now`, `${store.guests.length} profils · ${inHouse} présents`)}
+      subtitle={t(`${totalGuests} profiles · ${inHouse} in-house now`, `${totalGuests} profils · ${inHouse} présents`)}
       actions={
         <>
           <Button variant="outline" size="sm" onClick={exportCsv}><Download /> CSV</Button>
@@ -358,10 +389,10 @@ export default function GuestsPage() {
       }
     >
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label={t('Total guests', 'Clients')} value={store.guests.length} />
+        <Stat label={t('Total guests', 'Clients')} value={totalGuests} />
         <Stat label={t('In-house', 'Présents')} value={inHouse} />
-        <Stat label={t('Repeat guests', 'Clients fidèles')} value={`${Math.round((repeat / store.guests.length) * 100)}%`} sub={t(`${repeat} have stayed before`, `${repeat} déjà venus`)} />
-        <Stat label={t('Loyalty points issued', 'Points distribués')} value={compact(store.guests.reduce((s, g) => s + g.loyalty, 0))} />
+        <Stat label={t('Repeat guests', 'Clients fidèles')} value={`${totalGuests ? Math.round((repeat / totalGuests) * 100) : 0}%`} sub={t(`${repeat} have stayed before`, `${repeat} déjà venus`)} />
+        <Stat label={t('Loyalty points issued', 'Points distribués')} value={compact(loyaltyHeld)} />
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -386,10 +417,10 @@ export default function GuestsPage() {
             <thead className="border-b bg-surface-2"><tr><th className={th}>{t('Guest', 'Client')}</th><th className={th}>{t('Nationality', 'Nationalité')}</th><th className={th}>{t('Loyalty', 'Fidélité')}</th><th className={th}>{t('Last / next stay', 'Dernier / prochain')}</th><th className={cn(th, 'text-right')}>{t('Lifetime spend', 'Total dépensé')}</th><th className={th}></th></tr></thead>
             <tbody>
               {list.map((g) => {
-                const s = stats[g.id];
+                const s = rowStats[g.id];
                 const tier = tierOf(g.loyalty);
                 return (
-                  <tr key={g.id} onClick={() => setParams({ guest: g.id }, { replace: true })} className={cn('cursor-pointer border-b last:border-0 hover:bg-surface-2', g.blacklisted && 'bg-bad-soft/40')}>
+                  <tr key={g.id} onClick={() => { setPicked(g); setParams({ guest: g.id }, { replace: true }); }} className={cn('cursor-pointer border-b last:border-0 hover:bg-surface-2', g.blacklisted && 'bg-bad-soft/40')}>
                     <td className={td}>
                       <div className="flex items-center gap-3">
                         <Avatar name={g.name} size={34} />
@@ -409,10 +440,11 @@ export default function GuestsPage() {
                   </tr>
                 );
               })}
-              {!list.length && <tr><td colSpan={6} className="py-12 text-center text-muted">{t('No guests match.', 'Aucun client.')}</td></tr>}
+              {!list.length && !paged.loading && <tr><td colSpan={6} className="py-12 text-center text-muted">{t('No guests match.', 'Aucun client.')}</td></tr>}
             </tbody>
           </table>
         </div>
+        <Pager paged={paged} />
       </Card>
 
       <Profile guest={open} onClose={() => setParams({}, { replace: true })} />

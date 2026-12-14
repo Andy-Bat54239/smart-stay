@@ -44,8 +44,11 @@ public class GuestController {
 	@GetMapping
 	public List<GuestDto> search(@RequestParam(required = false) String q, @RequestParam(required = false) String nationality,
 			@RequestParam(required = false) Boolean vip, @RequestParam(required = false) Boolean blacklisted,
-			@RequestParam(required = false) String scope) {
-		return "current".equals(scope) ? guests.current() : guests.search(q, nationality, vip, blacklisted);
+			@RequestParam(required = false) String scope, @RequestParam(required = false) Integer limit) {
+		if ("current".equals(scope)) {
+			return guests.current();
+		}
+		return guests.search(q, nationality, vip, blacklisted, limit);
 	}
 
 	/** The directory one page at a time, with each guest's spend, nights and next/last stay. */
@@ -54,6 +57,18 @@ public class GuestController {
 			@RequestParam(defaultValue = "all") String filter, @RequestParam(defaultValue = "spent") String sort,
 			@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "" + PageOf.DEFAULT_SIZE) int size) {
 		return guests.page(q, nationality, filter, sort, page, size);
+	}
+
+	/** Directory-wide figures: guests, in house now, repeat guests, loyalty points held. */
+	@GetMapping("/summary")
+	public GuestService.Summary summary() {
+		return guests.summary();
+	}
+
+	/** One guest with their spend, nights and next/last stay (the profile). */
+	@GetMapping("/{id}/row")
+	public GuestService.GuestRow row(@PathVariable UUID id) {
+		return guests.row(id);
 	}
 
 	@GetMapping("/nationalities")

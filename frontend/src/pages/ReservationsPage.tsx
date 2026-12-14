@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { addDays, differenceInCalendarDays, isSameDay, isWeekend } from 'date-fns';
 import { motion } from 'motion/react';
@@ -17,6 +17,13 @@ import { useSession } from '@/context/SessionContext';
 import { pctLabel, quote, ratesOf, resTotal, suggestRooms, useStore } from '@/data/store';
 import { ADD_ONS, type Reservation, type ResStatus } from '@/data/seed';
 import { cn, fcfa, fmtDate, nights, today } from '@/lib/utils';
+import { Pager } from '@/components/ui/Pager';
+import { api, download } from '@/api/client';
+import { useApiError } from '@/api/errors';
+import { toReservation } from '@/api/mappers';
+import { apiMode } from '@/api/mode';
+import { usePaged } from '@/api/paged';
+import type { ReservationDto } from '@/api/types';
 
 const DAYS = 14;
 const COL = 64; // px per day
@@ -57,11 +64,11 @@ function Detail({ res, onClose }: { res: Reservation | null; onClose: () => void
         <DialogContent side="right" title={r.ref} description={`${CHANNEL[r.channel][lang]} · ${t('created', 'créée')} ${fmtDate(addDays(r.checkIn, -6), lang)}`}>
           <div className="space-y-5 p-6">
             <div className="flex items-center gap-3">
-              <Avatar name={g?.name ?? '?'} size={48} />
+              <Avatar name={g?.name ?? r.guestName ?? '?'} size={48} />
               <div className="min-w-0 flex-1">
-                <p className="font-bold text-foreground">{g?.name} {g?.vip && <Badge tone="gold">VIP</Badge>}</p>
-                <p className="flex items-center gap-3 text-xs text-muted"><span className="flex items-center gap-1"><Phone className="size-3" />{g?.phone}</span></p>
-                <p className="flex items-center gap-1 text-xs text-muted"><Mail className="size-3" />{g?.email}</p>
+                <p className="font-bold text-foreground">{g?.name ?? r.guestName} {g?.vip && <Badge tone="gold">VIP</Badge>}</p>
+                {g?.phone && <p className="flex items-center gap-3 text-xs text-muted"><span className="flex items-center gap-1"><Phone className="size-3" />{g.phone}</span></p>}
+                {g?.email && <p className="flex items-center gap-1 text-xs text-muted"><Mail className="size-3" />{g.email}</p>}
               </div>
               <ResStatusBadge status={r.status} />
             </div>
@@ -76,7 +83,7 @@ function Detail({ res, onClose }: { res: Reservation | null; onClose: () => void
               <div className="flex items-center gap-3">
                 <span className="grid size-10 place-items-center rounded-xl bg-accent-soft text-ink"><BedDouble className="size-5" /></span>
                 <div>
-                  <p className="text-sm font-semibold text-foreground">{room ? `${t('Room', 'Chambre')} ${room.number}` : t('No room assigned', 'Aucune chambre')}</p>
+                  <p className="text-sm font-semibold text-foreground">{room || r.roomNumber ? `${t('Room', 'Chambre')} ${room?.number ?? r.roomNumber}` : t('No room assigned', 'Aucune chambre')}</p>
                   <p className="text-xs text-muted">{r.roomType} · {r.adults} {t('guest(s)', 'pers.')}</p>
                 </div>
               </div>
@@ -217,26 +224,71 @@ export default function ReservationsPage() {
   const [status, setStatus] = useState<ResStatus | 'all'>('all');
   const [q, setQ] = useState('');
 
-  const open = store.reservations.find((r) => r.id === params.get('res')) ?? null;
-  const setOpen = (r: Reservation | null) => setParams(r ? { res: r.id } : {}, { replace: true });
+  const [sort, setSort] = useState<'-checkIn' | 'checkIn'>('-checkIn');
+  // A booking opened from a history page may be older than the store's working set (API mode).
+  const [picked, setPicked] = useState<Reservation | null>(null);
+  const resId = params.get('res');
+  const open = store.reservations.find((r) => r.id === resId) ?? (picked?.id === resId ? picked : null);
+  const setOpen = (r: Reservation | null) => {
+    setPicked(r);
+    setParams(r ? { res: r.id } : {}, { replace: true });
+  };
+  const fail = useApiError();
+  useEffect(() => {
+    // A deep link to a booking outside the working set: ask the server for it.
+    if (!apiMode || !resId || open) return;
+    api<ReservationDto>(`/reservations/${resId}`).then((d) => setPicked(toReservation(d))).catch(fail);
+  }, [resId, !!open]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const matches = (r: Reservation) => {
+    if (!q) return true;
+    const g = store.guest(r.guestId);
+    return `${g?.name ?? r.guestName ?? ''} ${r.ref} ${store.room(r.roomId)?.number ?? r.roomNumber ?? ''}`.toLowerCase().includes(q.toLowerCase());
+  };
+  const mine = (r: Reservation) => !isGuest || r.guestId === session?.guestId;
+
+  // The timeline draws the store's bookings (the working set covers its weeks).
   const list = useMemo(
     () =>
       store.reservations
-        .filter((r) => !isGuest || r.guestId === session?.guestId)
+        .filter(mine)
         .filter((r) => status === 'all' || r.status === status)
-        .filter((r) => {
-          if (!q) return true;
-          const g = store.guest(r.guestId);
-          return `${g?.name} ${r.ref} ${store.room(r.roomId)?.number ?? ''}`.toLowerCase().includes(q.toLowerCase());
-        })
+        .filter(matches)
         .sort((a, b) => +a.checkIn - +b.checkIn),
-    [store, status, q, isGuest, session],
+    [store, status, q, isGuest, session], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
-  const counts = (Object.keys(RES_STATUS) as ResStatus[]).map((s) => ({ s, n: store.reservations.filter((r) => (!isGuest || r.guestId === session?.guestId) && r.status === s).length }));
+  // The list is the whole history, one page at a time (filtered and counted on the server in API mode).
+  const listView = view === 'list' || isGuest;
+  const paged = usePaged<ReservationDto, Reservation>(
+    '/reservations/page',
+    { q: q.trim() || undefined, status: status === 'all' ? undefined : status, sort },
+    {
+      map: toReservation,
+      enabled: listView,
+      mock: () => {
+        const all = store.reservations.filter(mine).filter(matches);
+        const counts = Object.fromEntries((Object.keys(RES_STATUS) as ResStatus[]).map((s) => [s, all.filter((r) => r.status === s).length]));
+        const dir = sort === 'checkIn' ? 1 : -1;
+        return { items: all.filter((r) => status === 'all' || r.status === status).sort((a, b) => dir * (+a.checkIn - +b.checkIn) || dir * a.ref.localeCompare(b.ref)), counts };
+      },
+    },
+  );
+
+  const counts = (Object.keys(RES_STATUS) as ResStatus[]).map((s) => ({
+    s,
+    n: listView && paged.counts ? paged.counts[s] ?? 0 : store.reservations.filter((r) => mine(r) && r.status === s).length,
+  }));
 
   const exportCsv = () => {
+    if (apiMode && listView) {
+      // the server builds the whole filtered history and logs the export in the audit trail
+      const query = new URLSearchParams(Object.entries({ q: q.trim(), status: status === 'all' ? '' : status }).filter(([, v]) => v)).toString();
+      download(`/reservations/export.csv${query ? `?${query}` : ''}`, `reservations-${fmtDate(today(), 'en', 'yyyy-MM-dd')}.csv`)
+        .then(() => { toast.success(t('Report exported', 'Rapport exporté')); store.reload(); })
+        .catch(fail);
+      return;
+    }
     const rows = [['Ref', 'Guest', 'Room', 'Type', 'Check-in', 'Check-out', 'Nights', 'Total FCFA', 'Paid FCFA', 'Status', 'Channel']];
     list.forEach((r) => rows.push([r.ref, store.guest(r.guestId)?.name ?? '', store.room(r.roomId)?.number ?? '', r.roomType, fmtDate(r.checkIn, 'en', 'yyyy-MM-dd'), fmtDate(r.checkOut, 'en', 'yyyy-MM-dd'), `${nights(r.checkIn, r.checkOut)}`, `${resTotal(r, store.rooms)}`, `${r.paid}`, r.status, r.channel]));
     const blob = new Blob([rows.map((r) => r.map((c) => `"${c.replace(/"/g, '""')}"`).join(',')).join('\n')], { type: 'text/csv' });
@@ -251,7 +303,7 @@ export default function ReservationsPage() {
   return (
     <AppShell
       title={isGuest ? t('My reservations', 'Mes réservations') : t('Reservations', 'Réservations')}
-      subtitle={t(`${list.length} booking(s) · click any booking for details`, `${list.length} réservation(s) · cliquez pour le détail`)}
+      subtitle={t(`${listView ? paged.total : list.length} booking(s) · click any booking for details`, `${listView ? paged.total : list.length} réservation(s) · cliquez pour le détail`)}
       actions={
         <>
           {!isGuest && <Button variant="outline" size="sm" onClick={exportCsv}><Download /> CSV</Button>}
@@ -282,6 +334,18 @@ export default function ReservationsPage() {
             </button>
           ))}
         </div>
+        {listView && (
+          <div className="ml-auto">
+            <Segmented
+              value={sort}
+              onChange={setSort}
+              options={[
+                { value: '-checkIn', label: t('Newest first', 'Plus récentes') },
+                { value: 'checkIn', label: t('Oldest first', 'Plus anciennes') },
+              ]}
+            />
+          </div>
+        )}
         {view === 'timeline' && !isGuest && (
           <div className="ml-auto flex items-center gap-1">
             <Button variant="outline" size="icon" onClick={() => setStart(addDays(start, -7))} aria-label="Previous week"><ChevronLeft /></Button>
@@ -316,19 +380,19 @@ export default function ReservationsPage() {
                 </tr>
               </thead>
               <tbody>
-                {list.map((r) => {
+                {paged.items.map((r) => {
                   const g = store.guest(r.guestId);
                   const total = resTotal(r, store.rooms);
                   return (
                     <tr key={r.id} onClick={() => setOpen(r)} className="cursor-pointer border-b last:border-0 hover:bg-surface-2">
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-3">
-                          <Avatar name={g?.name ?? '?'} size={32} />
-                          <div><p className="font-semibold text-foreground">{g?.name}</p><p className="font-mono text-[11px] text-muted">{r.ref}</p></div>
+                          <Avatar name={g?.name ?? r.guestName ?? '?'} size={32} />
+                          <div><p className="font-semibold text-foreground">{g?.name ?? r.guestName}</p><p className="font-mono text-[11px] text-muted">{r.ref}</p></div>
                         </div>
                       </td>
                       <td className="px-4 py-3 text-foreground">{fmtDate(r.checkIn, lang)} → {fmtDate(r.checkOut, lang)} <span className="text-muted">· {nights(r.checkIn, r.checkOut)}n</span></td>
-                      <td className="px-4 py-3">{store.room(r.roomId)?.number ?? <Badge tone="warn">{t('Unassigned', 'Sans chambre')}</Badge>} <span className="text-muted">{r.roomType}</span></td>
+                      <td className="px-4 py-3">{store.room(r.roomId)?.number ?? r.roomNumber ?? <Badge tone="warn">{t('Unassigned', 'Sans chambre')}</Badge>} <span className="text-muted">{r.roomType}</span></td>
                       <td className="px-4 py-3 text-muted">{CHANNEL[r.channel][lang]}</td>
                       <td className="px-4 py-3 text-right">
                         <p className="font-semibold text-foreground tabular">{fcfa(total)}</p>
@@ -338,10 +402,11 @@ export default function ReservationsPage() {
                     </tr>
                   );
                 })}
-                {!list.length && <tr><td colSpan={6} className="px-4 py-12 text-center text-muted">{t('No reservations match.', 'Aucune réservation.')}</td></tr>}
+                {!paged.items.length && !paged.loading && <tr><td colSpan={6} className="px-4 py-12 text-center text-muted">{t('No reservations match.', 'Aucune réservation.')}</td></tr>}
               </tbody>
             </table>
           </div>
+          <Pager paged={paged} />
         </Card>
       )}
 
