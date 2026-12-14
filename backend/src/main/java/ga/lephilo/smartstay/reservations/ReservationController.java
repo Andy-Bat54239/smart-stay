@@ -4,7 +4,10 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -16,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import ga.lephilo.smartstay.access.Module;
 import ga.lephilo.smartstay.access.Perm;
+import ga.lephilo.smartstay.common.PageOf;
 import ga.lephilo.smartstay.access.RequiresPermission;
 import ga.lephilo.smartstay.reservations.ReservationDtos.AssignRoom;
 import ga.lephilo.smartstay.reservations.ReservationDtos.ChangeStatus;
@@ -35,10 +39,34 @@ public class ReservationController {
 		this.reservations = reservations;
 	}
 
+	/** {@code scope=current}: only the working set the frontend keeps in its store ({@link ReservationService#current}). */
 	@GetMapping
 	public List<ReservationDto> list(@RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to,
-			@RequestParam(required = false) ResStatus status, @RequestParam(required = false) UUID guestId) {
-		return reservations.list(from, to, status, guestId);
+			@RequestParam(required = false) ResStatus status, @RequestParam(required = false) UUID guestId,
+			@RequestParam(required = false) String scope) {
+		return reservations.list(from, to, status, guestId, "current".equals(scope));
+	}
+
+	/** The booking history, one page at a time, with per-status counts for the filter chips. */
+	@GetMapping("/page")
+	public ReservationService.ReservationPage page(@RequestParam(required = false) String q, @RequestParam(required = false) ResStatus status,
+			@RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to,
+			@RequestParam(required = false) UUID guestId, @RequestParam(defaultValue = "-checkIn") String sort,
+			@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "" + PageOf.DEFAULT_SIZE) int size) {
+		return reservations.page(q, status, from, to, guestId, sort, page, size);
+	}
+
+	/** Every booking matching the history filters, as CSV (staff); the export is audited. */
+	@GetMapping("/export.csv")
+	public ResponseEntity<byte[]> export(@RequestParam(required = false) String q, @RequestParam(required = false) ResStatus status,
+			@RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to) {
+		if (!ga.lephilo.smartstay.auth.CurrentUser.require().role().isStaff()) {
+			throw new ga.lephilo.smartstay.common.ApiException(HttpStatus.FORBIDDEN, "forbidden", "Only staff export reservations");
+		}
+		return ResponseEntity.ok()
+				.header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"reservations-export.csv\"")
+				.contentType(new MediaType("text", "csv", java.nio.charset.StandardCharsets.UTF_8))
+				.body(reservations.exportCsv(q, status, from, to));
 	}
 
 	@GetMapping("/{id}")

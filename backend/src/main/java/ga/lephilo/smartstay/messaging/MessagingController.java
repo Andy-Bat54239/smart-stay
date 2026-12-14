@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 import ga.lephilo.smartstay.access.Module;
 import ga.lephilo.smartstay.access.Perm;
 import ga.lephilo.smartstay.access.RequiresPermission;
-import ga.lephilo.smartstay.audit.AuditController.PageOf;
+import ga.lephilo.smartstay.common.PageOf;
 import ga.lephilo.smartstay.auth.CurrentUser;
 import ga.lephilo.smartstay.auth.SessionUser;
 import ga.lephilo.smartstay.common.ApiException;
