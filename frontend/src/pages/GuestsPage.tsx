@@ -202,9 +202,9 @@ function Profile({ guest, onClose }: { guest: Guest | null; onClose: () => void 
             <div className="space-y-1.5">
               {stays.map((r) => (
                 <div key={r.id} className="flex items-center gap-3 rounded-xl border px-3 py-2 text-xs">
-                  <span className="w-14 font-mono text-muted">{store.room(r.roomId)?.number ?? '—'}</span>
-                  <span className="flex-1 text-foreground">{fmtDate(r.checkIn, lang)} → {fmtDate(r.checkOut, lang)}</span>
-                  <span className="tabular text-muted">{fcfa(folio(r, store).total)}</span>
+                  <span className="w-14 font-mono text-muted">{store.room(r.roomId)?.number ?? r.roomNumber ?? '—'}</span>
+                  <span className="flex-1 text-foreground">{fmtDate(r.checkIn, lang)} → {fmtDate(r.checkOut, lang)} <span className="font-mono text-[10px] text-muted">{r.ref}</span></span>
+                  <span className="tabular text-muted">{fcfa(r.total ?? folio(r, store).total)}</span>
                   <ResStatusBadge status={r.status} />
                 </div>
               ))}
