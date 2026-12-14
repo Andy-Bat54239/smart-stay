@@ -133,6 +133,12 @@ public class ReservationService {
 		};
 	}
 
+	/** Ids of the working set (billing loads the charges and payments of these bookings only). */
+	@Transactional(readOnly = true)
+	public List<UUID> currentIds() {
+		return reservations.findAll(current(clock.today())).stream().map(Reservation::getId).toList();
+	}
+
 	/** Reservations overlapping [from, to) (any dates if absent), optionally by status and guest. */
 	@Transactional(readOnly = true)
 	public List<ReservationDto> list(LocalDate from, LocalDate to, ResStatus status, UUID guestId) {

@@ -23,6 +23,7 @@ import ga.lephilo.smartstay.access.Module;
 import ga.lephilo.smartstay.reservations.ReservationDtos.ReservationDto;
 import ga.lephilo.smartstay.access.Perm;
 import ga.lephilo.smartstay.access.RequiresPermission;
+import ga.lephilo.smartstay.common.PageOf;
 import ga.lephilo.smartstay.billing.BillingDtos.ChargeDto;
 import ga.lephilo.smartstay.billing.BillingDtos.FolioDto;
 import ga.lephilo.smartstay.billing.BillingDtos.NewCharge;
@@ -91,14 +92,23 @@ public class BillingController {
 	@GetMapping("/api/payments")
 	@RequiresPermission(module = Module.BILLING)
 	public List<PaymentDto> ledger(@RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to,
-			@RequestParam(required = false) PayMethod method) {
-		return billing.ledger(from, to, method);
+			@RequestParam(required = false) PayMethod method, @RequestParam(required = false) String scope) {
+		return billing.ledger(from, to, method, "current".equals(scope));
+	}
+
+	/** The ledger one page at a time, newest first. */
+	@GetMapping("/api/payments/page")
+	@RequiresPermission(module = Module.BILLING)
+	public PageOf<PaymentDto> ledgerPage(@RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to,
+			@RequestParam(required = false) PayMethod method, @RequestParam(defaultValue = "0") int page,
+			@RequestParam(defaultValue = "" + PageOf.DEFAULT_SIZE) int size) {
+		return billing.ledgerPage(from, to, method, page, size);
 	}
 
 	@GetMapping("/api/charges")
 	@RequiresPermission(module = Module.BILLING)
-	public List<ChargeDto> charges(@RequestParam(required = false) UUID reservationId) {
-		return billing.charges(reservationId);
+	public List<ChargeDto> charges(@RequestParam(required = false) UUID reservationId, @RequestParam(required = false) String scope) {
+		return billing.charges(reservationId, "current".equals(scope));
 	}
 
 	@GetMapping("/api/billing/reconciliation")
@@ -110,8 +120,8 @@ public class BillingController {
 	/** Bookings with their folio totals, for staff who see billing but not reservations (finance). */
 	@GetMapping("/api/billing/folios")
 	@RequiresPermission(module = Module.BILLING)
-	public List<ReservationDto> folios() {
-		return billing.folios();
+	public List<ReservationDto> folios(@RequestParam(required = false) String scope) {
+		return billing.folios("current".equals(scope));
 	}
 
 	@GetMapping("/api/reservations/{id}/invoice.pdf")
