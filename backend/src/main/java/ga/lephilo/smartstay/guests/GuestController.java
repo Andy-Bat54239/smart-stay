@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 import ga.lephilo.smartstay.access.Module;
 import ga.lephilo.smartstay.access.Perm;
 import ga.lephilo.smartstay.access.RequiresPermission;
+import ga.lephilo.smartstay.common.PageOf;
 import ga.lephilo.smartstay.guests.GuestDtos.BlacklistRequest;
 import ga.lephilo.smartstay.guests.GuestDtos.GuestDto;
 import ga.lephilo.smartstay.guests.GuestDtos.GuestPatch;
@@ -39,10 +40,25 @@ public class GuestController {
 		this.guests = guests;
 	}
 
+	/** Search; {@code scope=current}: only the guests the frontend keeps in its store ({@link GuestService#current}). */
 	@GetMapping
 	public List<GuestDto> search(@RequestParam(required = false) String q, @RequestParam(required = false) String nationality,
-			@RequestParam(required = false) Boolean vip, @RequestParam(required = false) Boolean blacklisted) {
-		return guests.search(q, nationality, vip, blacklisted);
+			@RequestParam(required = false) Boolean vip, @RequestParam(required = false) Boolean blacklisted,
+			@RequestParam(required = false) String scope) {
+		return "current".equals(scope) ? guests.current() : guests.search(q, nationality, vip, blacklisted);
+	}
+
+	/** The directory one page at a time, with each guest's spend, nights and next/last stay. */
+	@GetMapping("/page")
+	public PageOf<GuestService.GuestRow> page(@RequestParam(required = false) String q, @RequestParam(required = false) String nationality,
+			@RequestParam(defaultValue = "all") String filter, @RequestParam(defaultValue = "spent") String sort,
+			@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "" + PageOf.DEFAULT_SIZE) int size) {
+		return guests.page(q, nationality, filter, sort, page, size);
+	}
+
+	@GetMapping("/nationalities")
+	public List<String> nationalities() {
+		return guests.nationalities();
 	}
 
 	@GetMapping("/{id}")

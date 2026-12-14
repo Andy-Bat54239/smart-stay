@@ -2,11 +2,19 @@ package ga.lephilo.smartstay.guests;
 
 import ga.lephilo.smartstay.events.Topic;
 import ga.lephilo.smartstay.events.Live;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
 import java.util.List;
 import java.util.UUID;
 
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -20,6 +28,10 @@ import ga.lephilo.smartstay.auth.CurrentUser;
 import ga.lephilo.smartstay.auth.SessionUser;
 import ga.lephilo.smartstay.common.ApiException;
 import ga.lephilo.smartstay.common.Csv;
+import ga.lephilo.smartstay.common.HotelClock;
+import ga.lephilo.smartstay.common.PageOf;
+import ga.lephilo.smartstay.reservations.ReservationRepository;
+import ga.lephilo.smartstay.reservations.ReservationService;
 import ga.lephilo.smartstay.guests.GuestDtos.GuestDto;
 import ga.lephilo.smartstay.guests.GuestDtos.GuestPatch;
 import ga.lephilo.smartstay.guests.GuestDtos.NewGuest;
@@ -32,11 +44,108 @@ public class GuestService {
 	private final GuestRepository guests;
 	private final AuditService audit;
 	private final Live live;
+	private final ReservationRepository reservations;
+	private final JdbcClient jdbc;
+	private final HotelClock clock;
 
-	public GuestService(GuestRepository guests, AuditService audit, Live live) {
+	public GuestService(GuestRepository guests, AuditService audit, Live live, ReservationRepository reservations, JdbcClient jdbc,
+			HotelClock clock) {
 		this.live = live;
 		this.guests = guests;
 		this.audit = audit;
+		this.reservations = reservations;
+		this.jdbc = jdbc;
+		this.clock = clock;
+	}
+
+	/**
+	 * The guests the frontend keeps in its store: those of the reservations' working set
+	 * ({@link ReservationService#current}), VIPs, blacklisted guests and guests added in the same window.
+	 */
+	@Transactional(readOnly = true)
+	public List<GuestDto> current() {
+		LocalDate today = clock.today();
+		Set<UUID> ids = new HashSet<>();
+		reservations.findAll(ReservationService.current(today)).forEach(r -> ids.add(r.getGuestId()));
+		Instant since = today.minusDays(ReservationService.WINDOW_DAYS).atStartOfDay(clock.zone()).toInstant();
+		Specification<Guest> spec = (g, q, cb) -> cb.or(g.get("id").in(ids.isEmpty() ? Set.of(new UUID(0, 0)) : ids), cb.isTrue(g.get("vip")),
+				cb.isNotNull(g.get("blacklistReason")), cb.greaterThanOrEqualTo(g.get("createdAt"), since));
+		return guests.findAll(spec, Sort.by("name")).stream().map(GuestDto::of).toList();
+	}
+
+	/** A guest with what their bookings add up to (non-cancelled stays); {@code next}/{@code last} are check-in days. */
+	public record GuestRow(GuestDto guest, long spent, long nights, boolean inHouse, LocalDate next, LocalDate last) {
+	}
+
+	private static final String STATS = """
+			WITH st AS (
+				SELECT r.guest_id,
+				       sum(f.total) AS spent,
+				       sum(r.check_out - r.check_in) AS nights,
+				       bool_or(r.status = 'CHECKED_IN') AS in_house,
+				       min(r.check_in) FILTER (WHERE r.check_in > :today) AS next,
+				       max(r.check_in) FILTER (WHERE r.check_in <= :today) AS last
+				FROM reservation r JOIN folio_balance f ON f.reservation_id = r.id
+				WHERE r.status <> 'CANCELLED'
+				GROUP BY r.guest_id)
+			""";
+
+	/**
+	 * One page of the guest directory. {@code filter}: all, inhouse, vip, upcoming, blacklist;
+	 * {@code sort}: spent (default, highest first), name, loyalty (highest first).
+	 */
+	@Transactional(readOnly = true)
+	public PageOf<GuestRow> page(String q, String nationality, String filter, String sort, int page, int size) {
+		StringBuilder where = new StringBuilder(" WHERE true");
+		Map<String, Object> params = new HashMap<>();
+		params.put("today", clock.today());
+		if (q != null && !q.isBlank()) {
+			where.append(" AND (lower(g.name) LIKE :q OR lower(coalesce(g.email, '')) LIKE :q OR coalesce(g.phone, '') LIKE :q)");
+			params.put("q", "%" + q.trim().toLowerCase() + "%");
+		}
+		if (nationality != null && !nationality.isBlank() && !"all".equals(nationality)) {
+			where.append(" AND g.nationality = :nat");
+			params.put("nat", nationality);
+		}
+		switch (filter == null ? "all" : filter) {
+			case "inhouse" -> where.append(" AND coalesce(st.in_house, false)");
+			case "vip" -> where.append(" AND g.vip");
+			case "upcoming" -> where.append(" AND st.next IS NOT NULL");
+			case "blacklist" -> where.append(" AND g.blacklist_reason IS NOT NULL");
+			default -> { }
+		}
+		String order = switch (sort == null ? "spent" : sort) {
+			case "name" -> " ORDER BY lower(g.name), g.id";
+			case "loyalty" -> " ORDER BY g.loyalty DESC, lower(g.name), g.id";
+			default -> " ORDER BY coalesce(st.spent, 0) DESC, lower(g.name), g.id";
+		};
+		String from = " FROM guest g LEFT JOIN st ON st.guest_id = g.id";
+		long total = jdbc.sql(STATS + "SELECT count(*)" + from + where).params(params).query(Long.class).single();
+
+		PageRequest req = PageOf.request(page, size, Sort.unsorted());
+		params.put("limit", req.getPageSize());
+		params.put("offset", req.getOffset());
+		record Stat(UUID id, long spent, long nights, boolean inHouse, LocalDate next, LocalDate last) {
+		}
+		List<Stat> stats = jdbc.sql(STATS + """
+				SELECT g.id, coalesce(st.spent, 0) AS spent, coalesce(st.nights, 0) AS nights, coalesce(st.in_house, false) AS in_house,
+				       st.next, st.last""" + from + where + order + " LIMIT :limit OFFSET :offset")
+			.params(params)
+			.query((rs, i) -> new Stat(rs.getObject("id", UUID.class), rs.getLong("spent"), rs.getLong("nights"), rs.getBoolean("in_house"),
+					rs.getObject("next", LocalDate.class), rs.getObject("last", LocalDate.class)))
+			.list();
+		Map<UUID, Guest> byId = new HashMap<>();
+		guests.findAllById(stats.stream().map(Stat::id).toList()).forEach(g -> byId.put(g.getId(), g));
+		List<GuestRow> rows = stats.stream()
+			.map(st -> new GuestRow(GuestDto.of(byId.get(st.id())), st.spent(), st.nights(), st.inHouse(), st.next(), st.last()))
+			.toList();
+		return new PageOf<>(rows, total, req.getPageNumber(), req.getPageSize());
+	}
+
+	/** Every nationality in the directory, for the filter. */
+	@Transactional(readOnly = true)
+	public List<String> nationalities() {
+		return jdbc.sql("SELECT DISTINCT nationality FROM guest WHERE nationality IS NOT NULL ORDER BY nationality").query(String.class).list();
 	}
 
 	@Transactional(readOnly = true)
