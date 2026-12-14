@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { addDays, differenceInCalendarDays, isSameDay, isWeekend } from 'date-fns';
 import { motion } from 'motion/react';
-import { CalendarPlus, ChevronLeft, ChevronRight, Download, GanttChart, List, Search, Sparkles, BedDouble, Phone, Mail } from 'lucide-react';
+import { CalendarPlus, ChevronLeft, ChevronRight, Download, GanttChart, List, Search, BedDouble, Phone, Mail } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAI } from '@/components/ai/AIContext';
@@ -14,7 +14,7 @@ import { Avatar, Segmented } from '@/components/ui/misc';
 import { RES_STATUS, ResStatusBadge } from '@/components/ui/status';
 import { useLanguage } from '@/context/LanguageContext';
 import { useSession } from '@/context/SessionContext';
-import { quote, resTotal, suggestRooms, useStore } from '@/data/store';
+import { pctLabel, quote, ratesOf, resTotal, suggestRooms, useStore } from '@/data/store';
 import { ADD_ONS, type Reservation, type ResStatus } from '@/data/seed';
 import { cn, fcfa, fmtDate, nights, today } from '@/lib/utils';
 
@@ -44,11 +44,11 @@ function Detail({ res, onClose }: { res: Reservation | null; onClose: () => void
   const g = r ? store.guest(r.guestId) : undefined;
   const room = r ? store.room(r.roomId) : undefined;
   const n = r ? nights(r.checkIn, r.checkOut) : 0;
-  const q = r ? quote(room?.price ?? store.rooms.find((x) => x.type === r.roomType)!.price, n, r.adults, r.addOns) : null;
+  const q = r ? quote(r.nightlyRate ?? room?.price ?? store.rooms.find((x) => x.type === r.roomType)?.price ?? 0, n, r.adults, r.addOns, 0, ratesOf(r)) : null;
   const sugg = r && !r.roomId ? suggestRooms(store.rooms, store.reservations, r, g).slice(0, 3) : [];
   const set = (status: ResStatus) => {
-    store.dispatch({ type: 'status', resId: r!.id, status });
-    toast.success(t(`${r!.ref} → ${RES_STATUS[status].en}`, `${r!.ref} → ${RES_STATUS[status].fr}`));
+    const ref = r!.ref;
+    store.dispatch({ type: 'status', resId: r!.id, status }).then((ok) => ok && toast.success(t(`${ref} → ${RES_STATUS[status].en}`, `${ref} → ${RES_STATUS[status].fr}`)));
   };
 
   return (
@@ -84,14 +84,14 @@ function Detail({ res, onClose }: { res: Reservation | null; onClose: () => void
 
             {staff && sugg.length > 0 && (
               <div className="rounded-2xl border border-ai/25 bg-ai-soft/60 p-4">
-                <p className="flex items-center gap-1.5 text-xs font-bold text-ai"><Sparkles className="size-3.5" /> {t('Best rooms for this guest', 'Meilleures chambres pour ce client')}</p>
+                <p className="flex items-center gap-1.5 text-xs font-bold text-ai">{t('Best rooms for this guest', 'Meilleures chambres pour ce client')}</p>
                 <div className="mt-3 space-y-2">
                   {sugg.map((s) => (
                     <div key={s.room.id} className="flex items-center gap-3 rounded-xl bg-surface p-2.5">
                       <span className="grid size-9 place-items-center rounded-lg bg-surface-2 text-sm font-bold text-foreground">{s.room.number}</span>
                       <div className="min-w-0 flex-1 text-[11px] text-muted">{s.reasons.slice(0, 2).map((x) => t(x.en, x.fr)).join(' · ')}</div>
                       <Badge tone="ai">{s.score}%</Badge>
-                      <Button size="sm" onClick={() => { store.dispatch({ type: 'assign', resId: r.id, roomId: s.room.id }); toast.success(t(`Assigned to ${s.room.number}`, `Attribuée à la ${s.room.number}`)); }}>{t('Assign', 'Attribuer')}</Button>
+                      <Button size="sm" onClick={() => { store.dispatch({ type: 'assign', resId: r.id, roomId: s.room.id }).then((ok) => ok && toast.success(t(`Assigned to ${s.room.number}`, `Attribuée à la ${s.room.number}`))); }}>{t('Assign', 'Attribuer')}</Button>
                     </div>
                   ))}
                 </div>
@@ -107,7 +107,7 @@ function Detail({ res, onClose }: { res: Reservation | null; onClose: () => void
             {r.note && <p className="rounded-xl bg-warn-soft px-3 py-2 text-xs text-foreground">📝 {r.note}</p>}
 
             <div className="rounded-2xl border p-4 text-sm">
-              {[[t('Room', 'Chambre'), q.room], [t('Add-ons', 'Options'), q.extras], [t('Tax 10%', 'TVA 10 %'), q.tax]].map(([l, v]) => (
+              {[[t('Room', 'Chambre'), q.room], [t('Add-ons', 'Options'), q.extras], ...q.taxes.map((x) => [`${t(x.en, x.fr)} ${pctLabel(x.rate, lang)}`, x.amount])].map(([l, v]) => (
                 <div key={l as string} className="flex justify-between py-0.5 text-muted"><span>{l}</span><span className="tabular text-foreground">{fcfa(v as number)}</span></div>
               ))}
               <div className="my-2 border-t" />

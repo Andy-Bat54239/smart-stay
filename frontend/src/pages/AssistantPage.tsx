@@ -3,10 +3,13 @@ import { useNavigate } from 'react-router';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { enGB, fr } from 'date-fns/locale';
 import { motion } from 'motion/react';
-import { ArrowUp, BookOpen, Bot, CheckCircle2, Inbox, MessageSquareText, Mic, Plus, RotateCcw, Send, Sparkles, ThumbsDown, ThumbsUp, UserRound } from 'lucide-react';
+import { ArrowUp, BookOpen, Bot, CheckCircle2, Inbox, MessageSquareText, Mic, Plus, RotateCcw, Send, ThumbsDown, ThumbsUp, UserRound } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppShell } from '@/components/layout/AppShell';
 import { useAI } from '@/components/ai/AIContext';
+import { ChatError, EventLine, MessageCards, StaffBubble, StatusBanner, ToolChips } from '@/components/ai/ChatParts';
+import { apiMode } from '@/api/mode';
+import { LiveInbox, LiveKnowledge, LiveStats, useWaitingCount } from '@/components/assistant/LiveAssistant';
 import { suggestedPrompts } from '@/components/ai/brain';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
@@ -21,7 +24,7 @@ import { cn } from '@/lib/utils';
 function ChatPanel({ tall }: { tall?: boolean }) {
   const { t, lang, setLang } = useLanguage();
   const { session } = useSession();
-  const { messages, thinking, ask, rate, reset, setBookingOpen } = useAI();
+  const { messages, thinking, ask, rate, reset, setBookingOpen, askForPerson } = useAI();
   const navigate = useNavigate();
   const [input, setInput] = useState('');
   const ref = useRef<HTMLDivElement>(null);
@@ -33,14 +36,15 @@ function ChatPanel({ tall }: { tall?: boolean }) {
     <Card className={cn('flex flex-col overflow-hidden', tall ? 'h-[calc(100vh-220px)] min-h-[520px]' : 'h-[560px]')}>
       <div className="flex items-center justify-between border-b px-5 py-3">
         <div className="flex items-center gap-3">
-          <div className="ai-gradient grid size-9 place-items-center rounded-xl text-white"><Sparkles className="size-4" /></div>
-          <div><p className="text-sm font-bold text-foreground">Philo AI</p><p className="flex items-center gap-1.5 text-[11px] text-muted"><span className="size-1.5 rounded-full bg-ok" /> {t('Online · replies instantly', 'En ligne · répond instantanément')}</p></div>
+          <div className="grid size-9 place-items-center rounded-xl bg-primary text-gold-300 ring-1 ring-gold-500/30 dark:text-primary-foreground"><span className="font-display text-sm font-semibold leading-none">P</span></div>
+          <div><p className="text-sm font-bold text-foreground">Philo AI</p><p className="flex items-center gap-1.5 text-[11px] text-muted"><span className="size-1.5 rounded-full bg-ok" /> {apiMode ? t('Runs on Claude · a receptionist can take over', 'Fonctionne avec Claude · la réception peut prendre le relais') : t('Online · replies instantly', 'En ligne · répond instantanément')}</p></div>
         </div>
         <div className="flex items-center gap-2">
           <Segmented value={lang} onChange={setLang} options={[{ value: 'en', label: 'English' }, { value: 'fr', label: 'Français' }]} />
           {messages.length > 0 && <button onClick={reset} className="rounded-lg p-2 text-muted hover:bg-accent-soft" aria-label={t('New chat', 'Nouvelle conversation')}><RotateCcw className="size-4" /></button>}
         </div>
       </div>
+      <StatusBanner />
       <div ref={ref} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5 scrollbar-thin">
         {messages.length === 0 && (
           <div className="mx-auto max-w-md pt-6 text-center">
@@ -50,20 +54,24 @@ function ChatPanel({ tall }: { tall?: boolean }) {
             <div className="mt-5 flex flex-wrap justify-center gap-2">{prompts.map((p) => <button key={p} onClick={() => ask(p)} className="rounded-full border bg-surface-2 px-3 py-1.5 text-xs font-medium text-foreground hover:border-ai/40 hover:text-ai">{p}</button>)}</div>
           </div>
         )}
-        {messages.map((m) => (
+        {messages.map((m) => m.from === 'event' ? <EventLine key={m.id} msg={m} /> : m.from === 'staff' ? <StaffBubble key={m.id} msg={m} /> : (
           <motion.div key={m.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className={cn('flex gap-2.5', m.from === 'user' && 'justify-end')}>
-            {m.from === 'ai' && <div className="ai-gradient mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg text-white"><Sparkles className="size-3.5" /></div>}
+            {m.from === 'ai' && <div className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg bg-primary text-gold-300 ring-1 ring-gold-500/30 dark:text-primary-foreground"><span className="font-display text-xs font-semibold leading-none">P</span></div>}
             <div className="max-w-[78%]">
+              <ToolChips msg={m} />
+              {m.error ? <ChatError msg={m} /> : (m.text || !m.tools?.length) && (
               <div className={cn('whitespace-pre-line rounded-2xl px-4 py-2.5 text-[13px] leading-relaxed', m.from === 'user' ? 'rounded-br-md bg-primary text-primary-foreground' : 'rounded-tl-md border bg-surface-2 text-foreground')}>
                 {m.text.replace(/\*\*/g, '')}
                 {m.streaming && <span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse rounded-sm bg-ai align-middle" />}
               </div>
+              )}
+              <MessageCards msg={m} onBook={() => setBookingOpen(true)} />
               {m.actions && (
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {m.actions.map((a) => <button key={a.en} onClick={() => { if (a.event === 'new-booking') setBookingOpen(true); if (a.to) navigate(a.to); }} className="rounded-full border border-ai/30 bg-ai-soft px-3 py-1 text-[11px] font-semibold text-ai">{t(a.en, a.fr)} →</button>)}
                 </div>
               )}
-              {m.from === 'ai' && !m.streaming && (
+              {m.from === 'ai' && !m.streaming && !m.error && (!apiMode || m.serverId) && (
                 <div className="mt-1 flex gap-1 text-muted">
                   <button onClick={() => rate(m.id, 'up')} className={cn('rounded p-1 hover:text-ok', m.rating === 'up' && 'text-ok')} aria-label="Helpful"><ThumbsUp className="size-3" /></button>
                   <button onClick={() => rate(m.id, 'down')} className={cn('rounded p-1 hover:text-bad', m.rating === 'down' && 'text-bad')} aria-label="Not helpful"><ThumbsDown className="size-3" /></button>
@@ -76,7 +84,7 @@ function ChatPanel({ tall }: { tall?: boolean }) {
       </div>
       <div className="border-t p-3">
         <div className="mb-2 flex gap-1.5 overflow-x-auto scrollbar-thin">
-          <button onClick={() => ask(t('Talk to a receptionist', 'Parler à un réceptionniste'))} className="flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-semibold text-muted hover:text-foreground"><UserRound className="size-3" /> {t('Talk to a human', 'Parler à un humain')}</button>
+          {(!apiMode || session?.role === 'guest' || !session) && <button onClick={askForPerson} className="flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-semibold text-muted hover:text-foreground"><UserRound className="size-3" /> {t('Talk to a human', 'Parler à un humain')}</button>}
           {messages.length > 0 && prompts.slice(0, 3).map((p) => <button key={p} onClick={() => ask(p)} className="shrink-0 rounded-full border px-3 py-1 text-[11px] text-muted hover:text-ai">{p}</button>)}
         </div>
         <div className="flex items-end gap-2 rounded-2xl border bg-surface-2 p-2 focus-within:border-ai/50">
@@ -148,7 +156,7 @@ function StaffInbox() {
           {cur.status !== 'resolved' && (
             <div className="border-t p-3">
               <div className="mb-2 flex gap-1.5 overflow-x-auto">
-                <span className="flex shrink-0 items-center gap-1 text-[11px] font-semibold text-ai"><Sparkles className="size-3" /> {t('Suggested:', 'Suggestion :')}</span>
+                <span className="flex shrink-0 items-center gap-1 text-[11px] font-semibold text-ai">{t('Suggested:', 'Suggestion :')}</span>
                 {[t('Of course! I’ve noted it — see you soon.', 'Bien sûr ! C’est noté — à très bientôt.'), t('Our driver will meet you at arrivals with a Le Philo sign.', 'Notre chauffeur vous attendra à l’arrivée avec une pancarte Le Philo.')].map((s) => (
                   <button key={s} onClick={() => setReply(s)} className="shrink-0 rounded-full border px-3 py-1 text-[11px] text-muted hover:text-foreground">{s}</button>
                 ))}
@@ -190,7 +198,7 @@ function Knowledge() {
             <Field label={t('Answer', 'Réponse')}><Textarea value={nq.a} onChange={(e) => setNq({ ...nq, a: e.target.value })} className="min-h-[60px]" /></Field>
             <Button size="sm" disabled={!nq.q || !nq.a} onClick={() => { setFaqs([...faqs, nq]); setNq({ q: '', a: '' }); }}><Plus /> {t('Add to knowledge base', 'Ajouter')}</Button>
           </div>
-          <Button size="sm" variant="ai" onClick={() => toast.success(t('Assistant retrained with the latest answers', 'Assistant mis à jour avec les dernières réponses'))}><Sparkles /> {t('Publish to assistant', 'Publier vers l’assistant')}</Button>
+          <Button size="sm" variant="ai" onClick={() => toast.success(t('Assistant retrained with the latest answers', 'Assistant mis à jour avec les dernières réponses'))}>{t('Publish to assistant', 'Publier vers l’assistant')}</Button>
         </div>
       </Card>
       <Card>
@@ -209,6 +217,24 @@ function Knowledge() {
   );
 }
 
+function LiveStaffPage() {
+  const { t } = useLanguage();
+  const [tab, setTab] = useState<'inbox' | 'test' | 'knowledge'>('inbox');
+  const waiting = useWaitingCount();
+  return (
+    <AppShell
+      title={t('Virtual assistant', 'Assistant virtuel')}
+      subtitle={t('Philo answers on the website; the reception takes over when a guest asks for a person', 'Philo répond sur le site ; la réception prend le relais quand un client demande une personne')}
+      actions={<Segmented value={tab} onChange={setTab} options={[{ value: 'inbox', label: <span className="flex items-center gap-1.5"><Inbox className="size-3.5" /> {t('Inbox', 'Boîte')}{waiting > 0 && <span className="rounded-full bg-bad px-1.5 text-[10px] text-white">{waiting}</span>}</span> }, { value: 'test', label: t('Ask Philo', 'Demander à Philo') }, { value: 'knowledge', label: t('Knowledge', 'Connaissances') }]} />}
+    >
+      <LiveStats />
+      {tab === 'inbox' && <LiveInbox />}
+      {tab === 'test' && <ChatPanel />}
+      {tab === 'knowledge' && <LiveKnowledge />}
+    </AppShell>
+  );
+}
+
 export default function AssistantPage() {
   const { t } = useLanguage();
   const { session } = useSession();
@@ -223,6 +249,7 @@ export default function AssistantPage() {
       </AppShell>
     );
 
+  if (apiMode) return <LiveStaffPage />;
   const rated = seedTranscripts.filter((x) => x.rating);
   return (
     <AppShell

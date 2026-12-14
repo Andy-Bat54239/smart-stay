@@ -1,5 +1,11 @@
 package ga.lephilo.smartstay.reservations;
 
+import ga.lephilo.smartstay.notifications.NoticeService;
+import ga.lephilo.smartstay.notifications.NoticeKind;
+import ga.lephilo.smartstay.events.Topic;
+import ga.lephilo.smartstay.events.Live;
+import ga.lephilo.smartstay.access.Role;
+import java.util.EnumSet;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -8,6 +14,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
@@ -22,8 +29,8 @@ import ga.lephilo.smartstay.audit.AuditService.Text;
 import ga.lephilo.smartstay.auth.CurrentUser;
 import ga.lephilo.smartstay.billing.FolioService;
 import ga.lephilo.smartstay.common.Money;
+import ga.lephilo.smartstay.automations.AutomationService;
 import ga.lephilo.smartstay.messaging.GuestNotifier;
-import ga.lephilo.smartstay.messaging.Template;
 import ga.lephilo.smartstay.auth.SessionUser;
 import ga.lephilo.smartstay.common.ApiException;
 import ga.lephilo.smartstay.common.HotelClock;
@@ -31,11 +38,14 @@ import ga.lephilo.smartstay.guests.Guest;
 import ga.lephilo.smartstay.guests.GuestRepository;
 import ga.lephilo.smartstay.pricing.AddOn;
 import ga.lephilo.smartstay.pricing.AddOnRepository;
+import ga.lephilo.smartstay.pricing.Taxes;
+import ga.lephilo.smartstay.loyalty.LoyaltyService;
 import ga.lephilo.smartstay.reservations.ReservationDtos.NewReservation;
 import ga.lephilo.smartstay.reservations.ReservationDtos.ReservationDto;
 import ga.lephilo.smartstay.rooms.Room;
 import ga.lephilo.smartstay.rooms.RoomRepository;
 import ga.lephilo.smartstay.rooms.RoomStatus;
+import ga.lephilo.smartstay.rooms.RoomStatusChanged;
 
 /**
  * Bookings: creation, room assignment and the status flow
@@ -64,13 +74,25 @@ public class ReservationService {
 	private final HotelClock clock;
 	private final ReservationAccess access;
 	private final FolioService folios;
-	private final GuestNotifier notifier;
+	private final AutomationService automations;
+	private final Live live;
+	private final NoticeService notices;
+	private final ApplicationEventPublisher events;
+
+	private final Taxes taxes;
+	private final LoyaltyService loyalty;
 
 	public ReservationService(ReservationRepository reservations, RoomRepository rooms, GuestRepository guests, AddOnRepository addOns,
 			AvailabilityService availability, ActivityService activity, AuditService audit, HotelClock clock,
-			ReservationAccess access, FolioService folios, GuestNotifier notifier) {
+			ReservationAccess access, FolioService folios, AutomationService automations, Live live, NoticeService notices,
+			ApplicationEventPublisher events, Taxes taxes, LoyaltyService loyalty) {
+		this.loyalty = loyalty;
+		this.taxes = taxes;
+		this.events = events;
+		this.live = live;
+		this.notices = notices;
 		this.access = access;
-		this.notifier = notifier;
+		this.automations = automations;
 		this.folios = folios;
 		this.reservations = reservations;
 		this.rooms = rooms;
@@ -150,6 +172,7 @@ public class ReservationService {
 		BookingChannel channel = !staff ? BookingChannel.DIRECT : n.channel() == null ? BookingChannel.WALK_IN : n.channel();
 		Reservation r = new Reservation("LP-" + reservations.nextRef(), guest.getId(), room == null ? n.roomType() : room.getType(),
 				n.checkIn(), n.checkOut(), n.adults(), channel, rate, blank(n.note()));
+		r.setTaxRates(taxes.current());
 		for (String id : n.addOns() == null ? List.<String>of() : n.addOns().stream().distinct().toList()) {
 			AddOn a = addOns.findById(id).filter(AddOn::isActive)
 					.orElseThrow(() -> ApiException.badRequest("unknown-add-on", "Unknown add-on: " + id));
@@ -165,7 +188,7 @@ public class ReservationService {
 		r = reservations.saveAndFlush(r);
 
 		ReservationDto dto = toDto(r);
-		notifier.send(guest.getId(), Template.BOOKING_CONFIRMATION, Map.of("ref", r.getRef(),
+		automations.bookingCreated(r, Map.of(
 				"room", room != null ? r.getRoomType().wire() + " " + room.getNumber() : r.getRoomType().wire(),
 				"checkIn", GuestNotifier.date(r.getCheckIn()), "checkOut", GuestNotifier.date(r.getCheckOut()),
 				"nights", Integer.toString(r.nights()), "total", Money.fcfa(dto.total())));
@@ -174,6 +197,12 @@ public class ReservationService {
 		audit.record(AuditCat.RESERVATION, "reservation.create", r.getRef(),
 				new Text("Created booking " + r.getRef() + " (" + guest.getName() + ", " + r.nights() + " night(s))",
 						"Réservation " + r.getRef() + " créée (" + guest.getName() + ", " + r.nights() + " nuit(s))"), null);
+		if (!staff) {
+			notices.post(NoticeKind.BOOKING, NoticeService.FRONT_DESK,
+					"New web booking " + r.getRef() + " · " + guest.getName() + " · " + r.getRoomType().wire() + ", " + r.nights() + " night(s) from " + r.getCheckIn(),
+					"Nouvelle réservation web " + r.getRef() + " · " + guest.getName() + " · " + r.getRoomType().wire() + ", " + r.nights() + " nuit(s) dès le " + r.getCheckIn());
+		}
+		live.changed(Topic.RESERVATIONS, Topic.ROOMS);
 		return dto;
 	}
 
@@ -218,7 +247,9 @@ public class ReservationService {
 			}
 			room.setStatus(RoomStatus.OCCUPIED);
 			if (old != null) {
+				RoomStatus was = old.getStatus();
 				old.setStatus(RoomStatus.DIRTY);
+				events.publishEvent(new RoomStatusChanged(old.getId(), was, RoomStatus.DIRTY));
 			}
 		}
 		else if (r.coversNight(today)) {
@@ -242,6 +273,7 @@ public class ReservationService {
 		String fr = old == null ? name + " assigné(e) à la chambre " + room.getNumber() : name + " déplacé(e) de la " + old.getNumber() + " à la " + room.getNumber();
 		activity.log(ActivityKind.ROOM, en, fr);
 		audit.record(AuditCat.RESERVATION, "reservation.assign", r.getRef(), new Text(r.getRef() + ": " + en, r.getRef() + " : " + fr), null);
+		live.changed(Topic.RESERVATIONS, Topic.ROOMS);
 		return toDto(r);
 	}
 
@@ -284,12 +316,24 @@ public class ReservationService {
 				}
 				room.setStatus(RoomStatus.OCCUPIED);
 				activity.log(ActivityKind.CHECKIN, name + " checked in", name + " est arrivé(e)");
+				notices.post(NoticeKind.CHECKIN, EnumSet.of(Role.MANAGER),
+						name + " checked in · room " + room.getNumber() + " (" + r.getRef() + ")",
+						name + " est arrivé(e) · chambre " + room.getNumber() + " (" + r.getRef() + ")");
 			}
 			case CHECKED_OUT -> {
 				if (room != null) {
+					RoomStatus was = room.getStatus();
 					room.setStatus(RoomStatus.DIRTY);
+					events.publishEvent(new RoomStatusChanged(room.getId(), was, RoomStatus.DIRTY));
+					notices.post(NoticeKind.HOUSEKEEPING, NoticeService.HOUSEKEEPING,
+							"Room " + room.getNumber() + " to clean: " + name + " checked out",
+							"Chambre " + room.getNumber() + " à nettoyer : " + name + " est parti(e)");
 				}
-				guests.findById(r.getGuestId()).ifPresent(g -> g.setStays(g.getStays() + 1));
+				Reservation stay = r;
+				guests.findById(r.getGuestId()).ifPresent(g -> {
+					g.setStays(g.getStays() + 1);
+					loyalty.earnStay(g, stay.getId(), folios.summary(stay).subtotal());
+				});
 				activity.log(ActivityKind.CHECKOUT, name + " checked out", name + " est parti(e)");
 			}
 			case CANCELLED -> {
@@ -297,12 +341,18 @@ public class ReservationService {
 					room.setStatus(RoomStatus.AVAILABLE);
 				}
 				activity.log(ActivityKind.BOOKING, "Booking " + r.getRef() + " cancelled", "Réservation " + r.getRef() + " annulée");
+				if (!me.role().isStaff()) {
+					notices.post(NoticeKind.BOOKING, NoticeService.FRONT_DESK,
+							name + " cancelled booking " + r.getRef() + " (" + r.getCheckIn() + ")",
+							name + " a annulé la réservation " + r.getRef() + " (" + r.getCheckIn() + ")");
+				}
 			}
 			default -> { }
 		}
 		r.setStatus(next);
 		audit.record(AuditCat.RESERVATION, "reservation.status", r.getRef(),
 				new Text(r.getRef() + " (" + name + ") → " + next.wire(), r.getRef() + " (" + name + ") → " + next.wire()), null);
+		live.changed(Topic.RESERVATIONS, Topic.ROOMS);
 		return toDto(r);
 	}
 
@@ -346,7 +396,8 @@ public class ReservationService {
 			out.add(new ReservationDto(r.getId(), r.getRef(), r.getGuestId(), names.get(r.getGuestId()), r.getRoomId(),
 					r.getRoomId() == null ? null : numbers.get(r.getRoomId()), r.getRoomType(), r.getCheckIn(), r.getCheckOut(),
 					r.nights(), r.getAdults(), r.getStatus(), r.getChannel(),
-					r.getAddOns().stream().map(BookedAddOn::getAddOnId).toList(), r.getNightlyRate(), f.total(), f.paid(), f.balance(), r.getNote(), r.getCreatedAt()));
+					r.getAddOns().stream().map(BookedAddOn::getAddOnId).toList(), r.getNightlyRate(), f.total(), f.paid(), f.balance(), r.getNote(), r.getCreatedAt(),
+					r.getTaxRates().vatBp() / 10000.0, r.getTaxRates().serviceBp() / 10000.0));
 		}
 		return out;
 	}

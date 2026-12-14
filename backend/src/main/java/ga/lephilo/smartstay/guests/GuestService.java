@@ -1,6 +1,7 @@
 package ga.lephilo.smartstay.guests;
 
-import java.nio.charset.StandardCharsets;
+import ga.lephilo.smartstay.events.Topic;
+import ga.lephilo.smartstay.events.Live;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -18,6 +19,7 @@ import ga.lephilo.smartstay.audit.Risk;
 import ga.lephilo.smartstay.auth.CurrentUser;
 import ga.lephilo.smartstay.auth.SessionUser;
 import ga.lephilo.smartstay.common.ApiException;
+import ga.lephilo.smartstay.common.Csv;
 import ga.lephilo.smartstay.guests.GuestDtos.GuestDto;
 import ga.lephilo.smartstay.guests.GuestDtos.GuestPatch;
 import ga.lephilo.smartstay.guests.GuestDtos.NewGuest;
@@ -29,8 +31,10 @@ public class GuestService {
 
 	private final GuestRepository guests;
 	private final AuditService audit;
+	private final Live live;
 
-	public GuestService(GuestRepository guests, AuditService audit) {
+	public GuestService(GuestRepository guests, AuditService audit, Live live) {
+		this.live = live;
 		this.guests = guests;
 		this.audit = audit;
 	}
@@ -86,6 +90,7 @@ public class GuestService {
 		g = guests.save(g);
 		audit.record(AuditCat.GUEST_DATA, "guest.create", g.getId().toString(),
 				new Text("Registered guest " + g.getName(), "Client " + g.getName() + " enregistré"), null);
+		live.changed(Topic.GUESTS);
 		return GuestDto.of(g);
 	}
 
@@ -109,6 +114,7 @@ public class GuestService {
 			audit.record(AuditCat.GUEST_DATA, "guest.update", g.getId().toString(),
 					new Text("Updated guest " + g.getName() + " (" + what + ")", "Client " + g.getName() + " modifié (" + what + ")"), null);
 		}
+		live.changed(Topic.GUESTS);
 		return GuestDto.of(g);
 	}
 
@@ -119,6 +125,7 @@ public class GuestService {
 		audit.record(AuditCat.GUEST_DATA, "guest.blacklist", g.getId().toString(),
 				new Text("Blacklisted guest " + g.getName() + ": " + reason.trim(), "Client " + g.getName() + " mis sur liste noire : " + reason.trim()),
 				Risk.MEDIUM);
+		live.changed(Topic.GUESTS);
 		return GuestDto.of(g);
 	}
 
@@ -130,6 +137,7 @@ public class GuestService {
 			audit.record(AuditCat.GUEST_DATA, "guest.unblacklist", g.getId().toString(),
 					new Text("Removed " + g.getName() + " from the blacklist", g.getName() + " retiré(e) de la liste noire"), Risk.MEDIUM);
 		}
+		live.changed(Topic.GUESTS);
 		return GuestDto.of(g);
 	}
 
@@ -145,34 +153,21 @@ public class GuestService {
 		return new RevealedId(g.getIdType(), g.getIdNumber());
 	}
 
-	/** UTF-8 CSV with a BOM (opens correctly in Excel). ID numbers are never exported. */
+	/** The guest list as CSV. ID numbers are never exported. */
 	@Transactional
 	public byte[] exportCsv() {
 		List<Guest> all = guests.findAll(Sort.by("name"));
-		StringBuilder sb = new StringBuilder("﻿name,email,phone,nationality,loyalty,stays,vip\n");
+		Csv csv = new Csv().header("name", "email", "phone", "nationality", "loyalty", "stays", "vip");
 		for (Guest g : all) {
-			sb.append(String.join(",", cell(g.getName()), cell(g.getEmail()), cell(g.getPhone()), cell(g.getNationality()),
-					cell(String.valueOf(g.getLoyalty())), cell(String.valueOf(g.getStays())), cell(g.isVip() ? "yes" : "no"))).append('\n');
+			csv.row(g.getName(), g.getEmail(), g.getPhone(), g.getNationality(), g.getLoyalty(), g.getStays(), g.isVip() ? "yes" : "no");
 		}
 		audit.record(AuditCat.GUEST_DATA, "guest.export", null,
 				new Text("Exported guest list (CSV, " + all.size() + ")", "Liste clients exportée (CSV, " + all.size() + ")"), Risk.MEDIUM);
-		return sb.toString().getBytes(StandardCharsets.UTF_8);
+		return csv.bytes();
 	}
 
 	public Guest find(UUID id) {
 		return guests.findById(id).orElseThrow(() -> ApiException.notFound("Guest"));
-	}
-
-	/** Quotes the value and neutralises spreadsheet formulas (=, +, -, @). */
-	static String cell(String v) {
-		if (v == null) {
-			return "\"\"";
-		}
-		String s = v;
-		if (!s.isEmpty() && "=+-@".indexOf(s.charAt(0)) >= 0 && !s.matches("[+-]?[0-9 ]+")) {
-			s = "'" + s;
-		}
-		return "\"" + s.replace("\"", "\"\"") + "\"";
 	}
 
 	private static String blank(String s) {

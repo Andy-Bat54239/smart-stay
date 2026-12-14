@@ -23,6 +23,12 @@ public interface PaymentIntentRepository extends JpaRepository<PaymentIntent, UU
 
 	boolean existsByReservationIdAndStatus(UUID reservationId, IntentStatus status);
 
+	boolean existsByReservationIdAndStatusAndPhone(UUID reservationId, IntentStatus status, String phone);
+
+	/** What the requests still waiting on a booking add up to. */
+	@Query("select coalesce(sum(i.amount), 0) from PaymentIntent i where i.reservationId = ?1 and i.status = ga.lephilo.smartstay.payments.IntentStatus.PENDING")
+	long pendingTotal(UUID reservationId);
+
 	@Query("select i.id from PaymentIntent i where i.status = ga.lephilo.smartstay.payments.IntentStatus.PENDING")
 	List<UUID> findPendingIds();
 }

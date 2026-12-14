@@ -40,12 +40,13 @@ public class BillingAccess {
 	}
 
 	public void requireStaff(SessionUser me, Perm level) {
-		if (!me.role().isStaff() || !permissions.allows(me.role(), Module.BILLING, level)) {
+		if (!me.role().isStaff() || !permissions.allows(me, Module.BILLING, level)) {
 			throw new ApiException(HttpStatus.FORBIDDEN, "forbidden", "Your role can't " + (level == Perm.EDIT ? "change" : "open") + " billing");
 		}
 	}
 
 	/** Refunds: finance, manager and admin only, whatever the matrix says about billing. */
+	/** Refunds, tax lines and promo codes: finance, managers and admins. */
 	public static boolean mayRefund(Role role) {
 		return role == Role.FINANCE || role == Role.MANAGER || role == Role.ADMIN;
 	}

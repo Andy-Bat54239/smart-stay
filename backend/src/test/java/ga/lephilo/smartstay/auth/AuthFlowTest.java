@@ -108,6 +108,35 @@ class AuthFlowTest extends ApiTestSupport {
 	}
 
 	@Test
+	void signingInAgainRightAfterASuccessfulSignInSendsANewCode() throws Exception {
+		AppUser u = user(Role.MANAGER, true);
+		String first = read(login(u.getEmail(), PASSWORD), "$.challenge.challengeId");
+		mvc.perform(postJson("/api/auth/mfa", "{\"challengeId\":\"%s\",\"code\":\"%s\"}".formatted(first, lastCode(u.getPhone()))))
+			.andExpect(status().isOk());
+
+		MvcResult again = login(u.getEmail(), PASSWORD);
+		assertThat(again.getResponse().getStatus()).as(again.getResponse().getContentAsString()).isEqualTo(200);
+		String second = read(again, "$.challenge.challengeId");
+		assertThat(second).isNotEqualTo(first);
+		mvc.perform(postJson("/api/auth/mfa", "{\"challengeId\":\"%s\",\"code\":\"%s\"}".formatted(second, lastCode(u.getPhone()))))
+			.andExpect(status().isOk());
+	}
+
+	@Test
+	void signingInAgainAfterABurntCodeWaitsForTheCooldownWithAClearAnswer() throws Exception {
+		AppUser u = user(Role.FINANCE, true);
+		String challengeId = read(login(u.getEmail(), PASSWORD), "$.challenge.challengeId");
+		String wrong = lastCode(u.getPhone()).equals("123456") ? "654321" : "123456";
+		for (int i = 0; i < 5; i++) {
+			mvc.perform(postJson("/api/auth/mfa", "{\"challengeId\":\"%s\",\"code\":\"%s\"}".formatted(challengeId, wrong)));
+		}
+		// Was a 401 "Sign in first": the refusal rolled the sign-in back and the error page needed a session.
+		mvc.perform(postJson("/api/auth/login", "{\"email\":\"%s\",\"password\":\"%s\"}".formatted(u.getEmail(), PASSWORD)))
+			.andExpect(status().isTooManyRequests())
+			.andExpect(jsonPath("$.code").value("resend-too-soon"));
+	}
+
+	@Test
 	void unknownEmailAndWrongPasswordGiveTheSameAnswer() throws Exception {
 		AppUser u = user(Role.GUEST, false);
 		MvcResult wrongPw = login(u.getEmail(), "Not-the-password-1");

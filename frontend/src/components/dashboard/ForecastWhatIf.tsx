@@ -1,21 +1,20 @@
 import { useMemo, useState } from 'react';
 import * as Slider from '@radix-ui/react-slider';
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { AlertTriangle, Megaphone, Sparkles, Users, Wand2 } from 'lucide-react';
+import { AlertTriangle, Megaphone, Users, Wand2, TrendingUp } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
-import { baselineForecast, MODEL_INFO, seedRooms } from '@/data/seed';
+import { useStore } from '@/data/store';
+import { forecastSeries } from '@/data/forecast';
+import { apiMode } from '@/api/mode';
 import { Card, CardHeader } from '../ui/card';
 import { Badge } from '../ui/badge';
 import { Segmented } from '../ui/misc';
 import { Button } from '../ui/button';
 import { cn, compact, fcfa, fmtDate, today } from '@/lib/utils';
 
-const ELASTICITY = -0.9; // occupancy response to price (demo assumption)
-const ROOMS = seedRooms.length;
-const ADR = Math.round(seedRooms.reduce((s, r) => s + r.price, 0) / ROOMS);
-
-function simulate(base: number, priceChange: number, marketing: boolean) {
-  return Math.max(5, Math.min(100, base * (1 + ELASTICITY * priceChange) + (marketing ? 4 : 0)));
+/** Occupancy after a price change (`elasticity`: occupancy response to price, a demo assumption). */
+function simulate(base: number, priceChange: number, marketing: boolean, elasticity: number) {
+  return Math.max(5, Math.min(100, base * (1 + elasticity * priceChange) + (marketing ? 4 : 0)));
 }
 
 export function ForecastWhatIf() {
@@ -24,42 +23,48 @@ export function ForecastWhatIf() {
   const [price, setPrice] = useState(0); // percent
   const [marketing, setMarketing] = useState(false);
 
-  const raw = useMemo(() => baselineForecast(+horizon), [horizon]);
+  const { forecast } = useStore();
+  const series = useMemo(() => forecastSeries(+horizon, forecast), [horizon, forecast]);
+  const raw = series.points;
+  const ROOMS = series.rooms;
+  const ADR = series.adr;
+  const sim = (base: number, p: number, m: boolean) => simulate(base, p, m, series.elasticity);
   const data = raw.map((d) => ({
     ...d,
     label: fmtDate(d.date, lang, +horizon > 30 ? 'd MMM' : 'EEE d'),
     band: [d.low, d.high] as [number, number],
     forecast: d.date >= today() ? d.base : undefined,
-    scenario: d.date >= today() && (price !== 0 || marketing) ? simulate(d.base, price / 100, marketing) : undefined,
+    scenario: d.date >= today() && (price !== 0 || marketing) ? sim(d.base, price / 100, marketing) : undefined,
   }));
 
   const future = raw.filter((d) => d.date >= today());
-  const baseOcc = future.reduce((s, d) => s + d.base, 0) / future.length;
-  const scenOcc = future.reduce((s, d) => s + simulate(d.base, price / 100, marketing), 0) / future.length;
+  const n = Math.max(1, future.length);
+  const baseOcc = future.reduce((s, d) => s + d.base, 0) / n;
+  const scenOcc = future.reduce((s, d) => s + sim(d.base, price / 100, marketing), 0) / n;
   const rev = (occ: number, p: number) => future.length * (occ / 100) * ROOMS * ADR * (1 + p);
   const baseRev = rev(baseOcc, 0);
   const scenRev = rev(scenOcc, price / 100) - (marketing ? 150_000 : 0);
   const delta = scenRev - baseRev;
-  const riskDays = future.filter((d) => simulate(d.base, price / 100, marketing) > 92).length;
-  const peakRooms = Math.round((Math.max(...future.map((d) => simulate(d.base, price / 100, marketing))) / 100) * ROOMS);
+  const riskDays = future.filter((d) => sim(d.base, price / 100, marketing) > 92).length;
+  const peakRooms = Math.round((Math.max(0, ...future.map((d) => sim(d.base, price / 100, marketing))) / 100) * ROOMS);
   const housekeepers = Math.max(2, Math.ceil(peakRooms / 5));
 
   const best = useMemo(() => {
     let b = { p: 0, r: -Infinity };
     for (let p = -20; p <= 20; p += 1) {
-      const occ = future.reduce((s, d) => s + simulate(d.base, p / 100, marketing), 0) / future.length;
+      const occ = future.reduce((s, d) => s + sim(d.base, p / 100, marketing), 0) / n;
       const r = rev(occ, p / 100);
       if (r > b.r) b = { p, r };
     }
     return b.p;
-  }, [horizon, marketing]); // eslint-disable-line
+  }, [series, marketing]); // eslint-disable-line
 
   return (
     <Card id="whatif" className="scroll-mt-24">
       <CardHeader
-        icon={<Sparkles />}
+        icon={<TrendingUp />}
         title={t('Occupancy forecast & what-if', 'Prévision d’occupation & simulation')}
-        subtitle={`${MODEL_INFO.name} · ${t('accuracy', 'précision')} ${MODEL_INFO.accuracy}% · MAPE ${MODEL_INFO.mape}%`}
+        subtitle={series.empty ? t('No forecast yet', 'Pas encore de prévision') : t(series.model.en, series.model.fr)}
         action={
           <Segmented
             value={horizon}
@@ -162,15 +167,15 @@ export function ForecastWhatIf() {
           <Button variant="ai" size="sm" className="w-full" onClick={() => setPrice(best)} disabled={price === best}>
             <Wand2 /> {t(`Apply AI price: ${best > 0 ? '+' : ''}${best}%`, `Prix IA : ${best > 0 ? '+' : ''}${best} %`)}
           </Button>
-          <p className="text-center text-[10px] text-muted">{t(`ADR ${fcfa(ADR)} · demo elasticity −0.9`, `Prix moyen ${fcfa(ADR)} · élasticité démo −0,9`)}</p>
+          <p className="text-center text-[10px] text-muted">{t(`ADR ${fcfa(ADR)} · elasticity ${String(series.elasticity).replace('-', '−')} (to confirm)`, `Prix moyen ${fcfa(ADR)} · élasticité ${String(series.elasticity).replace('-', '−').replace('.', ',')} (à confirmer)`)}</p>
         </div>
       </div>
       <div className="flex flex-wrap gap-2 border-t px-5 py-3">
         <span className="text-[11px] font-semibold text-muted">{t('Demand drivers:', 'Facteurs de demande :')}</span>
-        {raw.filter((d) => d.event && d.date >= today()).map((d) => (
-          <Badge key={d.event!.en} tone="ai">★ {t(d.event!.en, d.event!.fr)} · {fmtDate(d.date, lang)} · +{d.event!.lift}</Badge>
+        {raw.filter((d, i, all) => d.event && d.date >= today() && all.findIndex((x) => x.event?.en === d.event!.en && x.date >= today()) === i).map((d) => (
+          <Badge key={`${+d.date}-${d.event!.en}`} tone="ai">★ {t(d.event!.en, d.event!.fr)} · {fmtDate(d.date, lang)}{d.event!.lift ? ` · +${d.event!.lift}` : ''}</Badge>
         ))}
-        {!raw.some((d) => d.event && d.date >= today()) && <Badge tone="neutral">{t('Weekends +16 pts', 'Week-ends +16 pts')}</Badge>}
+        {!raw.some((d) => d.event && d.date >= today()) && !apiMode && <Badge tone="neutral">{t('Weekends +16 pts', 'Week-ends +16 pts')}</Badge>}
       </div>
     </Card>
   );

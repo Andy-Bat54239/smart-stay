@@ -6,7 +6,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 
 /**
@@ -14,7 +13,6 @@ import org.springframework.scheduling.annotation.Scheduled;
  * expires those the guest never answered.
  */
 @Configuration
-@EnableScheduling
 @ConditionalOnProperty(name = "smartstay.payments.mobile-money.sweep", havingValue = "true", matchIfMissing = true)
 public class IntentSweeper {
 

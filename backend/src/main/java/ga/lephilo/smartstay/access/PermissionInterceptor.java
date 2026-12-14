@@ -35,7 +35,7 @@ public class PermissionInterceptor implements HandlerInterceptor {
 			return true;
 		}
 		SessionUser user = CurrentUser.require();
-		if (!permissions.allows(user.role(), rule.module(), rule.level())) {
+		if (!permissions.allows(user, rule.module(), rule.level())) {
 			throw new ApiException(HttpStatus.FORBIDDEN, "forbidden",
 					"Your role can't " + (rule.level() == Perm.EDIT ? "change" : "open") + " " + rule.module().wire());
 		}

@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
+import ga.lephilo.smartstay.pricing.Taxes.TaxAmount;
 import ga.lephilo.smartstay.reservations.ResStatus;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -43,9 +44,9 @@ public final class BillingDtos {
 		}
 	}
 
-	/** A whole bill. {@code status}: paid, partial or unpaid. */
+	/** A whole bill. {@code taxRate}: all tax lines together; {@code status}: paid, partial or unpaid. */
 	public record FolioDto(UUID resId, String ref, String invoiceNo, String guestName, ResStatus reservationStatus, List<FolioLine> lines,
-			long subtotal, double taxRate, long tax, long total, List<PaymentDto> payments, long paid, long balance, String status) {
+			long subtotal, double taxRate, List<TaxAmount> taxes, long tax, long total, List<PaymentDto> payments, long paid, long balance, String status) {
 	}
 
 	/** An extra charge. {@code fr} defaults to {@code en}. */
@@ -77,7 +78,15 @@ public final class BillingDtos {
 			@Size(max = 300) String reason) {
 	}
 
-	public record PromoDto(String code, int pct, String en, String fr) {
+	public record PromoDto(String code, int pct, String en, String fr, boolean active) {
+
+		static PromoDto of(PromoCode p) {
+			return new PromoDto(p.getCode(), p.getPct(), p.getEn(), p.getFr(), p.isActive());
+		}
+	}
+
+	/** A promo code: {@code code} 3–20 letters or digits (stored in capitals), 1–50 % off; {@code fr} defaults to {@code en}. */
+	public record PromoInput(String code, Integer pct, String en, String fr, Boolean active) {
 	}
 
 	public record MethodTotal(PayMethod method, long count, long total) {

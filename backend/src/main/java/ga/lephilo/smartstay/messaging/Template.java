@@ -3,8 +3,9 @@ package ga.lephilo.smartstay.messaging;
 import ga.lephilo.smartstay.auth.Lang;
 
 /**
- * Message texts in English and French. {@code {code}}, {@code {name}} and {@code {minutes}} are
- * replaced by {@link NotificationService}. SMS texts stay short (one SMS segment where possible).
+ * Message texts in English and French. {@code {code}}, {@code {name}}, {@code {phone}} (the auberge's
+ * number) and the other {@code {…}} variables are replaced by {@link NotificationService}. SMS texts
+ * stay short (one SMS segment where possible).
  */
 public enum Template {
 
@@ -36,7 +37,57 @@ public enum Template {
 			"Payment receipt {payRef} · {ref}",
 			"Reçu de paiement {payRef} · {ref}",
 			"Auberge Le Philo: we received {amount} by {method} for booking {ref} (receipt {payRef}). Balance due: {balance}. Thank you!",
-			"Auberge Le Philo : nous avons reçu {amount} par {method} pour la réservation {ref} (reçu {payRef}). Reste à payer : {balance}. Merci !");
+			"Auberge Le Philo : nous avons reçu {amount} par {method} pour la réservation {ref} (reçu {payRef}). Reste à payer : {balance}. Merci !"),
+	PRE_ARRIVAL(
+			"See you soon at Auberge Le Philo · {ref}",
+			"À bientôt à l'Auberge Le Philo · {ref}",
+			"Hello {name}, we look forward to welcoming you on {checkIn} (booking {ref}, {room}). "
+					+ "Getting here: {directions} Any question: {phone}.",
+			"Bonjour {name}, nous avons hâte de vous accueillir le {checkIn} (réservation {ref}, {room}). "
+					+ "Pour venir : {directions} Une question : {phone}."),
+	CHECKIN_REMINDER(
+			"We're expecting you today · {ref}",
+			"Nous vous attendons aujourd'hui · {ref}",
+			"Hello {name}, Auberge Le Philo is expecting you today (booking {ref}). Safe travels! {phone}",
+			"Bonjour {name}, l'Auberge Le Philo vous attend aujourd'hui (réservation {ref}). Bon voyage ! {phone}"),
+	CHECKOUT_REMINDER(
+			"Departure day · {ref}",
+			"Jour du départ · {ref}",
+			"Good morning {name}, today is your departure day (booking {ref}). Balance due: {balance}. Thank you for staying with us!",
+			"Bonjour {name}, c'est aujourd'hui votre jour de départ (réservation {ref}). Reste à payer : {balance}. Merci de votre séjour !"),
+	POST_STAY(
+			"Thank you for your stay, {name}",
+			"Merci pour votre séjour, {name}",
+			"Thank you for staying at Auberge Le Philo, {name}! How was your stay? Reply to this message: your review helps us. See you soon!",
+			"Merci d'avoir séjourné à l'Auberge Le Philo, {name} ! Comment s'est passé votre séjour ? Répondez à ce message : votre avis nous aide. À bientôt !"),
+	DEPOSIT_REMINDER(
+			"Deposit for your booking {ref}",
+			"Acompte pour votre réservation {ref}",
+			"Hello {name}, your booking {ref} ({checkIn}) is waiting for its deposit of {deposit}. "
+					+ "Pay by Airtel Money, Moov Money or at the reception: {phone}.",
+			"Bonjour {name}, votre réservation {ref} ({checkIn}) attend son acompte de {deposit}. "
+					+ "Payez par Airtel Money, Moov Money ou à la réception : {phone}."),
+	/** A scheduled report, sent to staff with the file attached. */
+	INVOICE(
+			"Your invoice {invoiceNo} · Auberge Le Philo",
+			"Votre facture {invoiceNo} · Auberge Le Philo",
+			"Hello {name},\n\nPlease find attached your invoice {invoiceNo} for booking {ref} ({file}). Total {total}, balance due {balance}.\n\n"
+					+ "Thank you for choosing Auberge Le Philo. Any question: {phone}.\n\nAuberge Le Philo · Port-Gentil",
+			"Bonjour {name},\n\nVeuillez trouver ci-joint votre facture {invoiceNo} pour la réservation {ref} ({file}). Total {total}, reste à payer {balance}.\n\n"
+					+ "Merci d'avoir choisi l'Auberge Le Philo. Une question : {phone}.\n\nAuberge Le Philo · Port-Gentil"),
+	REPORT(
+			"{report} · {period}",
+			"{report} · {period}",
+			"Hello {name},\n\nHere is the report “{schedule}” for {period}: {report}, attached ({file}).\n\n"
+					+ "Sent automatically by SmartStay. A manager can change or stop it on the Reports page.\n\nSmartStay · Auberge Le Philo",
+			"Bonjour {name},\n\nVoici le rapport « {schedule} » pour la période {period} : {report}, en pièce jointe ({file}).\n\n"
+					+ "Envoyé automatiquement par SmartStay. Un responsable peut le modifier ou l'arrêter depuis la page Rapports.\n\nSmartStay · Auberge Le Philo"),
+	/** A broadcast: the staff write one text, sent as it is whatever the guest's language. */
+	BROADCAST(
+			"{title}",
+			"{title}",
+			"{title}\n{body}",
+			"{title}\n{body}");
 
 	private final String subjectEn;
 	private final String subjectFr;
@@ -48,6 +99,27 @@ public enum Template {
 		this.subjectFr = subjectFr;
 		this.bodyEn = bodyEn;
 		this.bodyFr = bodyFr;
+	}
+
+	/**
+	 * The guest preference that decides whether and where it is sent; null for sign-in and account
+	 * codes, and for broadcasts (their kind decides: promotion or service notice).
+	 */
+	public PrefCategory category() {
+		return switch (this) {
+			case BOOKING_CONFIRMATION, PAYMENT_RECEIPT -> PrefCategory.BOOKING;
+			case PRE_ARRIVAL, CHECKIN_REMINDER, CHECKOUT_REMINDER, POST_STAY, DEPOSIT_REMINDER -> PrefCategory.REMINDERS;
+			default -> null;
+		};
+	}
+
+	/** Its text contains a code: never shown back in the message history. */
+	public boolean secret() {
+		return this == LOGIN_CODE || this == SIGNUP_CODE || this == STAFF_INVITE;
+	}
+
+	public String wire() {
+		return name().toLowerCase().replace('_', '-');
 	}
 
 	public String subject(Lang lang) {

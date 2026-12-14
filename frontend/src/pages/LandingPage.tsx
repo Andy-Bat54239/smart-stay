@@ -2,12 +2,10 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { format } from 'date-fns';
 import { motion, useScroll, useTransform } from 'motion/react';
-import {
-  Anchor, ArrowRight, Bike, Bus, CalendarDays, Check, Flame, Mail, MapPin, Music, Phone, Sparkles, Ticket, Trophy, Users, Utensils, Wifi,
-} from 'lucide-react';
+import { Anchor, ArrowRight, Bike, Bus, CalendarDays, Check, Flame, Mail, MapPin, Music, Phone, Ticket, Trophy, Users, Utensils, Wifi } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useSession } from '@/context/SessionContext';
-import { availableRooms, useStore } from '@/data/store';
+import { useTypeAvailability } from '@/data/availability';
 import { PACKAGES, type RoomType } from '@/data/seed';
 import { useAI } from '@/components/ai/AIContext';
 import { Button } from '@/components/ui/button';
@@ -75,7 +73,7 @@ function NavBar() {
     return () => window.removeEventListener('scroll', on);
   }, []);
   return (
-    <header className={cn('fixed inset-x-0 top-0 z-40 transition-all duration-300', scrolled ? 'border-b border-gold-500/15 bg-forest-900/85 py-3 backdrop-blur-xl' : 'py-5')}>
+    <header className={cn('fixed inset-x-0 top-0 z-40 transition-all duration-300', scrolled ? 'border-b border-gold-500/15 bg-forest-900/95 py-3 shadow-[0_8px_30px_-12px_rgba(0,0,0,0.5)] backdrop-blur-xl' : 'py-5')}>
       <div className="mx-auto flex max-w-7xl items-center gap-6 px-4 sm:px-6 lg:px-8">
         <Link to="/" aria-label="Auberge Le Philo"><Wordmark light compact={scrolled} /></Link>
         <nav className="ml-6 hidden items-center gap-6 text-[13px] font-medium text-cream-100/75 lg:flex">
@@ -98,7 +96,6 @@ function NavBar() {
 
 function AvailabilityBar() {
   const { t } = useLanguage();
-  const { rooms, reservations } = useStore();
   const { setBookingOpen, ask } = useAI();
   const [ci, setCi] = useState(iso(dayOffset(1)));
   const [co, setCo] = useState(iso(dayOffset(3)));
@@ -108,7 +105,7 @@ function AvailabilityBar() {
   const from = new Date(ci + 'T00:00');
   const to = new Date(co + 'T00:00');
   const n = nights(from, to);
-  const free = n > 0 ? availableRooms(rooms, reservations, from, to).filter((r) => r.capacity >= guests) : [];
+  const avail = useTypeAvailability(from, to, guests);
   const types: RoomType[] = ['Solo', 'Duo', 'VIP', 'Standard'];
 
   return (
@@ -138,15 +135,14 @@ function AvailabilityBar() {
         <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} className="overflow-hidden">
           <div className="grid gap-2 px-1 pb-1 pt-2 sm:grid-cols-4">
             {types.map((tp) => {
-              const left = free.filter((r) => r.type === tp).length;
-              const price = rooms.find((r) => r.type === tp)!.price;
+              const { left, price } = avail[tp];
               return (
                 <button key={tp} disabled={!left} onClick={() => setBookingOpen(true)} className="rounded-2xl bg-surface px-4 py-3 text-left transition-transform hover:-translate-y-0.5 disabled:opacity-50">
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-foreground">{tp}</span>
                     <span className={cn('text-[11px] font-semibold', !left ? 'text-bad' : left <= 1 ? 'text-warn' : 'text-ok')}>{left ? `${left} ${t('left', 'libre(s)')}` : t('Full', 'Complet')}</span>
                   </div>
-                  <div className="mt-1 text-xs text-muted tabular">{fcfa(price * n)} · {n} {t('nights', 'nuits')}</div>
+                  <div className="mt-1 text-xs text-muted tabular">{price === undefined ? '…' : fcfa(price * n)} · {n} {t('nights', 'nuits')}</div>
                 </button>
               );
             })}
@@ -158,7 +154,7 @@ function AvailabilityBar() {
         onSubmit={(e) => { e.preventDefault(); if (aiQ.trim()) { ask(aiQ); setAiQ(''); } }}
         className="mt-2 flex items-center gap-2 rounded-2xl bg-surface/60 px-3 py-1.5"
       >
-        <Sparkles className="size-4 shrink-0 text-ai" />
+        <span className="font-display text-sm font-semibold leading-none text-ink">P</span>
         <input value={aiQ} onChange={(e) => setAiQ(e.target.value)} placeholder={t('Or just ask: “a quiet room for 2 this weekend with a boat trip”', 'Ou demandez : « une chambre calme pour 2 ce week-end avec balade en bateau »')} className="h-9 min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted" />
         <button className="shrink-0 rounded-lg px-2 py-1 text-xs font-bold text-ai hover:bg-ai-soft">{t('Ask AI', 'Demander')}</button>
       </form>
@@ -182,11 +178,11 @@ export default function LandingPage() {
         <div className="pointer-events-none absolute -bottom-40 -left-20 size-[420px] rounded-full bg-forest-500/30 blur-3xl" />
         <div className="relative mx-auto grid max-w-7xl items-start gap-12 px-4 sm:px-6 lg:grid-cols-[1.15fr_1fr] lg:px-8">
           <div>
-            <motion.p initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mb-5 inline-flex items-center gap-2 rounded-full border border-gold-500/30 bg-gold-500/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-gold-300">
+            <motion.p initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mb-6 inline-flex items-center gap-2 rounded-full border border-gold-500/25 bg-gold-500/[0.08] px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-gold-300 backdrop-blur">
               <MapPin className="size-3" /> Ozouri · 37 km {t('from', 'de')} Port-Gentil
             </motion.p>
-            <motion.h1 initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.08 }} className="font-display text-[44px] font-semibold leading-[1.02] text-cream-50 sm:text-6xl lg:text-7xl">
-              {t('Live an', 'Vivez un')} <em className="font-medium text-gold-300">{t('unforgettable', 'séjour')}</em>
+            <motion.h1 initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.08 }} className="font-display text-[46px] font-normal leading-[0.98] tracking-[-0.03em] text-cream-50 sm:text-6xl lg:text-[84px]">
+              {t('Live an', 'Vivez un')} <em className="font-normal italic text-gold-300">{t('unforgettable', 'séjour')}</em>
               <br />
               {t('stay.', 'inoubliable.')}
             </motion.h1>
@@ -206,7 +202,7 @@ export default function LandingPage() {
               <img src={packagesImg} alt={t('Le Philo stay packages', 'Forfaits séjour Le Philo')} className="h-[520px] w-full object-cover object-top" />
             </div>
             <motion.div animate={{ y: [0, -8, 0] }} transition={{ repeat: Infinity, duration: 5, ease: 'easeInOut' }} className="glass absolute -left-10 top-16 rounded-2xl border px-4 py-3 shadow-pop">
-              <div className="flex items-center gap-2 text-[11px] font-bold text-ai"><Sparkles className="size-3.5" /> {t('AI forecast', 'Prévision IA')}</div>
+              <div className="flex items-center gap-2 text-[11px] font-bold text-ai">{t('AI forecast', 'Prévision IA')}</div>
               <div className="mt-1 text-sm font-semibold text-foreground">{t('This weekend is filling fast', 'Ce week-end se remplit vite')}</div>
             </motion.div>
             <motion.div animate={{ y: [0, 8, 0] }} transition={{ repeat: Infinity, duration: 6, ease: 'easeInOut' }} className="glass absolute -right-6 bottom-20 flex items-center gap-3 rounded-2xl border px-4 py-3 shadow-pop">
@@ -218,6 +214,23 @@ export default function LandingPage() {
             </motion.div>
           </motion.div>
         </div>
+      </section>
+
+      {/* AT A GLANCE */}
+      <section aria-label={t('At a glance', 'En bref')} className="relative z-10 mx-auto -mt-10 max-w-7xl px-4 sm:px-6 lg:px-8">
+        <dl className="grid grid-cols-2 divide-line overflow-hidden rounded-3xl border border-line bg-surface shadow-lift md:grid-cols-4 md:divide-x">
+          {[
+            { k: '12', l: t('rooms · 4 types', 'chambres · 4 types') },
+            { k: '37 km', l: t('from Port-Gentil', 'de Port-Gentil') },
+            { k: fcfa(PACKAGES[0].price, false), l: t('FCFA · 2-night stay from', 'FCFA · séjour 2 nuits dès') },
+            { k: 'Airtel · Moov', l: t('Mobile Money accepted', 'Mobile Money accepté') },
+          ].map((s) => (
+            <div key={s.l} className="border-b border-line px-6 py-5 md:border-b-0 [&:nth-child(odd)]:border-r md:[&:nth-child(odd)]:border-r-0">
+              <dt className="font-display text-2xl font-medium tracking-tight text-ink tabular">{s.k}</dt>
+              <dd className="mt-1 text-xs text-muted">{s.l}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
 
       {/* STAYS */}
@@ -237,11 +250,11 @@ export default function LandingPage() {
                 viewport={{ once: true, margin: '-80px' }}
                 transition={{ delay: i * 0.08 }}
                 whileHover={{ y: -6 }}
-                className={cn('relative flex flex-col rounded-3xl border p-7 shadow-card', featured ? 'bg-forest-800 text-cream-50 dark:bg-forest-700/40' : 'bg-surface')}
+                className={cn('relative flex flex-col rounded-3xl border p-7 shadow-card', featured ? 'border-gold-500/40 bg-gradient-to-b from-forest-800 to-forest-900 text-cream-50 shadow-lift ring-1 ring-gold-500/20 dark:from-forest-700/50 dark:to-forest-800/40' : 'border-line bg-surface')}
               >
                 {featured && <span className="absolute -top-3 left-7 rounded-full bg-gold-500 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-forest-900">{t('Most booked', 'Le plus réservé')}</span>}
                 <p className={cn('text-[11px] font-bold uppercase tracking-[0.18em]', featured ? 'text-gold-300' : 'text-gold-600 dark:text-gold-300')}>{t(p.en, p.fr)}</p>
-                <p className={cn('mt-3 font-display text-4xl font-semibold tabular', featured ? 'text-cream-50' : 'text-ink')}>
+                <p className={cn('mt-3 font-display text-[42px] font-medium tracking-tight tabular', featured ? 'text-cream-50' : 'text-ink')}>
                   {fcfa(p.price, false)} <span className="font-sans text-sm font-semibold opacity-60">FCFA</span>
                 </p>
                 <ul className="mt-6 flex-1 space-y-2.5 text-sm">
@@ -273,9 +286,10 @@ export default function LandingPage() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
                 transition={{ delay: i * 0.04 }}
-                className="group rounded-2xl border border-gold-500/15 bg-cream-100/[0.04] p-5 transition-colors hover:border-gold-500/40 hover:bg-gold-500/10"
+                className="group relative overflow-hidden rounded-2xl border border-gold-500/15 bg-cream-100/[0.035] p-5 transition-[border-color,background-color,transform] duration-300 hover:-translate-y-1 hover:border-gold-500/40 hover:bg-gold-500/10"
               >
-                <div className="grid size-11 place-items-center rounded-xl bg-gold-500/15 text-gold-300 transition-transform group-hover:scale-110"><e.icon className="size-5" /></div>
+                <span className="absolute right-4 top-3 font-display text-3xl italic text-cream-100/[0.07] tabular">{String(i + 1).padStart(2, '0')}</span>
+                <div className="grid size-11 place-items-center rounded-xl bg-gold-500/15 text-gold-300 ring-1 ring-gold-500/20 transition-transform group-hover:scale-110"><e.icon className="size-5" /></div>
                 <p className="mt-4 font-semibold text-cream-50">{t(e.en, e.fr)}</p>
                 <p className="mt-0.5 text-xs text-cream-100/55">{t(e.den, e.dfr)}</p>
               </motion.div>
@@ -293,7 +307,7 @@ export default function LandingPage() {
               <div className="overflow-hidden rounded-3xl border shadow-card">
                 <img src={ev.img} alt={t(ev.en, ev.fr)} loading="lazy" className="aspect-[2/3] w-full object-cover transition-transform duration-500 group-hover:scale-105" />
               </div>
-              <h3 className="mt-4 font-sans text-base font-bold text-foreground">{t(ev.en, ev.fr)}</h3>
+              <h3 className="mt-4 font-display text-xl font-medium tracking-tight text-foreground">{t(ev.en, ev.fr)}</h3>
               <p className="mt-1 text-xs text-muted">{t(ev.den, ev.dfr)}</p>
             </motion.article>
           ))}
@@ -316,7 +330,7 @@ export default function LandingPage() {
             </ul>
             <div className="mt-8 flex flex-wrap gap-2">
               <Button onClick={() => setBookingOpen(true)}>{t('Book a stay', 'Réserver un séjour')}</Button>
-              <Button variant="ai" onClick={() => setCopilotOpen(true)}><Sparkles /> {t('Ask the assistant', 'Demander à l’assistant')}</Button>
+              <Button variant="ai" onClick={() => setCopilotOpen(true)}>{t('Ask the assistant', 'Demander à l’assistant')}</Button>
             </div>
           </div>
         </div>
@@ -338,7 +352,7 @@ export default function LandingPage() {
         onClick={() => setCopilotOpen(true)}
         className="ai-gradient fixed bottom-6 right-6 z-30 flex items-center gap-2 rounded-full py-3 pl-4 pr-5 text-sm font-semibold text-white shadow-pop"
       >
-        <Sparkles className="size-4" /> {t('Ask Philo', 'Demander à Philo')}
+        {t('Ask Philo', 'Demander à Philo')}
       </motion.button>
     </div>
   );

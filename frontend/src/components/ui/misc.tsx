@@ -42,7 +42,7 @@ export function Segmented<T extends string>({
   className?: string;
 }) {
   return (
-    <div className={cn('inline-flex rounded-xl border bg-surface-2 p-1', className)} role="tablist">
+    <div className={cn('inline-flex rounded-xl border bg-surface-2 p-1 shadow-[inset_0_1px_2px_rgba(17,37,26,0.05)]', className)} role="tablist">
       {options.map((o) => (
         <button
           key={o.value}
@@ -51,7 +51,7 @@ export function Segmented<T extends string>({
           onClick={() => onChange(o.value)}
           className={cn(
             'rounded-lg px-3 py-1.5 text-xs font-semibold transition-all',
-            value === o.value ? 'bg-surface text-ink shadow-card' : 'text-muted hover:text-foreground',
+            value === o.value ? 'bg-surface text-ink shadow-card ring-1 ring-line' : 'text-muted hover:text-foreground',
           )}
         >
           {o.label}
@@ -68,7 +68,7 @@ export function Kbd({ children }: { children: ReactNode }) {
 export function SectionTitle({ eyebrow, title, className, light }: { eyebrow: string; title: ReactNode; className?: string; light?: boolean }) {
   return (
     <div className={className}>
-      <p className={cn('mb-2 text-[11px] font-bold uppercase tracking-[0.2em]', light ? 'text-gold-300' : 'text-gold-600 dark:text-gold-300')}>{eyebrow}</p>
+      <p className={cn('mb-3 flex items-center gap-3 text-[11px] font-bold uppercase tracking-[0.22em]', light ? 'text-gold-300' : 'text-gold-600 dark:text-gold-300')}><span className="h-px w-8 bg-current opacity-60" />{eyebrow}</p>
       <h2 className={cn('font-display text-3xl font-semibold sm:text-4xl', light ? 'text-cream-50' : 'text-ink')}>{title}</h2>
     </div>
   );

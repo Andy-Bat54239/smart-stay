@@ -1,5 +1,9 @@
 package ga.lephilo.smartstay.billing;
 
+import ga.lephilo.smartstay.notifications.NoticeService;
+import ga.lephilo.smartstay.notifications.NoticeKind;
+import ga.lephilo.smartstay.events.Topic;
+import ga.lephilo.smartstay.events.Live;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -38,6 +42,8 @@ import ga.lephilo.smartstay.common.ApiException;
 import ga.lephilo.smartstay.common.HotelClock;
 import ga.lephilo.smartstay.common.Money;
 import ga.lephilo.smartstay.guests.Guest;
+import ga.lephilo.smartstay.reservations.ReservationService;
+import ga.lephilo.smartstay.reservations.ReservationDtos.ReservationDto;
 import ga.lephilo.smartstay.guests.GuestRepository;
 import ga.lephilo.smartstay.messaging.GuestNotifier;
 import ga.lephilo.smartstay.messaging.Template;
@@ -68,10 +74,18 @@ public class BillingService {
 	private final ActivityService activity;
 	private final GuestNotifier notifier;
 	private final HotelClock clock;
+	private final NoticeService notices;
+	private final Live live;
+
+	private final ReservationService reservationService;
 
 	public BillingService(BillingAccess access, FolioService folios, ChargeRepository charges, PaymentRepository payments,
 			PromoCodeRepository promos, ReservationRepository reservations, GuestRepository guests, AuditService audit,
-			ActivityService activity, GuestNotifier notifier, HotelClock clock) {
+			ActivityService activity, GuestNotifier notifier, HotelClock clock, NoticeService notices, Live live,
+			ReservationService reservationService) {
+		this.reservationService = reservationService;
+		this.notices = notices;
+		this.live = live;
 		this.access = access;
 		this.folios = folios;
 		this.charges = charges;
@@ -86,6 +100,17 @@ public class BillingService {
 	}
 
 	// ── Folio ────────────────────────────────────────────────────────────────
+
+	/** Every booking with its folio totals, without the booking note (billing doesn't need it). Staff only. */
+	@Transactional(readOnly = true)
+	public List<ReservationDto> folios() {
+		access.requireStaff(CurrentUser.require(), Perm.VIEW);
+		return reservationService.list(null, null, null, null).stream()
+				.map(r -> new ReservationDto(r.id(), r.ref(), r.guestId(), r.guestName(), r.roomId(), r.roomNumber(), r.roomType(), r.checkIn(),
+						r.checkOut(), r.nights(), r.adults(), r.status(), r.channel(), r.addOns(), r.nightlyRate(), r.total(), r.paid(), r.balance(),
+						null, r.createdAt(), r.vatRate(), r.serviceRate()))
+				.toList();
+	}
 
 	@Transactional(readOnly = true)
 	public FolioDto folio(UUID reservationId) {
@@ -107,6 +132,7 @@ public class BillingService {
 		audit.record(AuditCat.BILLING, "billing.charge", r.getRef(),
 				new Text("Charge " + Money.fcfa(c.getAmount()) + " on " + r.getRef() + ": " + en,
 						"Débit " + Money.fcfa(c.getAmount()) + " sur " + r.getRef() + " : " + fr), null);
+		live.changed(Topic.BILLING, Topic.RESERVATIONS);
 		return ChargeDto.of(c);
 	}
 
@@ -139,6 +165,7 @@ public class BillingService {
 				new Text("Discount " + pct + "% (" + Money.fcfa(-amount) + ") on " + r.getRef() + ": " + en,
 						"Remise " + pct + " % (" + Money.fcfa(-amount) + ") sur " + r.getRef() + " : " + fr),
 				pct > HIGH_RISK_DISCOUNT ? Risk.HIGH : Risk.MEDIUM);
+		live.changed(Topic.BILLING, Topic.RESERVATIONS);
 		return ChargeDto.of(c);
 	}
 
@@ -202,6 +229,7 @@ public class BillingService {
 						"Remboursement de " + Money.fcfa(n.amount()) + " par " + n.method().fr() + " sur " + r.getRef() + " (" + name + ")"
 								+ (p.getNote() == null ? "" : " : " + p.getNote())),
 				Risk.MEDIUM);
+		live.changed(Topic.BILLING, Topic.RESERVATIONS);
 		return PaymentDto.of(p, r.getRef(), name);
 	}
 
@@ -214,6 +242,10 @@ public class BillingService {
 				quoi + " " + Money.fcfa(p.getAmount()) + " par " + p.getMethod().fr() + " sur " + r.getRef() + " (" + p.getRef() + ")");
 		if (byGateway) {
 			audit.recordSystem(AuditCat.BILLING, "billing.payment", r.getRef(), text, null);
+			String name = guestName(r);
+			notices.post(NoticeKind.PAYMENT, NoticeService.FINANCE,
+					p.getMethod().en() + " payment " + Money.fcfa(p.getAmount()) + " received · " + r.getRef() + " (" + name + ")",
+					"Paiement " + p.getMethod().fr() + " de " + Money.fcfa(p.getAmount()) + " reçu · " + r.getRef() + " (" + name + ")");
 		}
 		else {
 			audit.record(AuditCat.BILLING, "billing.payment", r.getRef(), text, null);
@@ -221,9 +253,14 @@ public class BillingService {
 		long balance = Math.max(0, folios.summary(r).balance());
 		notifier.send(r.getGuestId(), Template.PAYMENT_RECEIPT, Map.of("ref", r.getRef(), "payRef", p.getRef(), "amount", Money.fcfa(p.getAmount()),
 				"method", GuestNotifier.text(p.getMethod().en(), p.getMethod().fr()), "balance", Money.fcfa(balance)));
+		live.changed(Topic.BILLING, Topic.RESERVATIONS);
 	}
 
 	/** Refuses a payment larger than what is still due. */
+	public long balance(Reservation r) {
+		return folios.summary(r).balance();
+	}
+
 	public void checkWithinBalance(Reservation r, long amount) {
 		long balance = folios.summary(r).balance();
 		if (amount > balance) {
@@ -288,10 +325,21 @@ public class BillingService {
 		return new Reconciliation(start, end, byMethod, collected, refunds, deposits, collected - refunds, outstanding, pendingMobileMoney);
 	}
 
+	/** Every extra charge and discount, or one booking's, oldest first (the frontend builds folios from them). */
 	@Transactional(readOnly = true)
-	public List<PromoDto> promoCodes() {
+	public List<ChargeDto> charges(UUID reservationId) {
 		access.requireStaff(CurrentUser.require(), Perm.VIEW);
-		return promos.findByActiveTrueOrderByCode().stream().map(p -> new PromoDto(p.getCode(), p.getPct(), p.getEn(), p.getFr())).toList();
+		List<Charge> list = reservationId == null ? charges.findAll(Sort.by("at")) : charges.findByReservationIdOrderByAt(reservationId);
+		return list.stream().map(ChargeDto::of).toList();
+	}
+
+	@Transactional(readOnly = true)
+	/** The codes staff can apply; those who manage them also see the ones turned off. */
+	public List<PromoDto> promoCodes() {
+		SessionUser me = CurrentUser.require();
+		access.requireStaff(me, Perm.VIEW);
+		return (BillingAccess.mayRefund(me.role()) ? promos.findAllByOrderByCode() : promos.findByActiveTrueOrderByCode()).stream()
+				.map(PromoDto::of).toList();
 	}
 
 	// ── Helpers ──────────────────────────────────────────────────────────────

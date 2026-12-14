@@ -16,13 +16,15 @@ import ga.lephilo.smartstay.access.RequiresPermission;
 import ga.lephilo.smartstay.rooms.RoomService.RoomDto;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 @RestController
 @RequestMapping("/api/rooms")
 @RequiresPermission(module = Module.ROOMS)
 public class RoomController {
 
-	public record SetStatus(@NotNull RoomStatus status) {
+	/** {@code note}: why the room goes into maintenance (optional). */
+	public record SetStatus(@NotNull RoomStatus status, @Size(max = 200) String note) {
 	}
 
 	private final RoomService rooms;
@@ -39,6 +41,6 @@ public class RoomController {
 	@PatchMapping("/{id}/status")
 	@RequiresPermission(module = Module.ROOMS, level = Perm.EDIT)
 	public RoomDto setStatus(@PathVariable UUID id, @Valid @RequestBody SetStatus body) {
-		return rooms.setStatus(id, body.status());
+		return rooms.setStatus(id, body.status(), body.note());
 	}
 }

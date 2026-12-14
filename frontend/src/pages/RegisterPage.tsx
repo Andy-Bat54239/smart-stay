@@ -2,10 +2,14 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { AnimatePresence, motion } from 'motion/react';
 import { OTPInput, type SlotProps } from 'input-otp';
-import { ArrowLeft, Check, Eye, EyeOff, MailCheck, Sparkles } from 'lucide-react';
+import { ArrowLeft, Check, Eye, EyeOff, MailCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLanguage } from '@/context/LanguageContext';
-import { useSession } from '@/context/SessionContext';
+import { fromMe, useSession } from '@/context/SessionContext';
+import { api, ApiError } from '@/api/client';
+import { useApiError } from '@/api/errors';
+import { apiMode } from '@/api/mode';
+import type { CodeSentDto, MeDto } from '@/api/types';
 import { useStore } from '@/data/store';
 import { Button } from '@/components/ui/button';
 import { Chip, Field, Input, Select } from '@/components/ui/form';
@@ -36,8 +40,10 @@ function Slot(p: SlotProps) {
 }
 
 export default function RegisterPage() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { signInAs } = useSession();
+  const fail = useApiError();
+  const [challenge, setChallenge] = useState<CodeSentDto | null>(null);
   const store = useStore();
   const navigate = useNavigate();
   const [step, setStep] = useState<'form' | 'verify'>('form');
@@ -68,12 +74,61 @@ export default function RegisterPage() {
     setTouched(true);
     if (!valid) return;
     setBusy(true);
+    if (apiMode) {
+      try {
+        const sent = await api<CodeSentDto>('/auth/register', {
+          method: 'POST',
+          body: {
+            name: f.name.trim(), email: f.email.trim(), phone: f.phone.trim(), password: f.pw,
+            nationality: f.nationality, address: f.address || undefined, idType: f.idType, idNumber: f.idNumber,
+            preferences: [...prefs, ...(roomPref ? [`${roomPref} room`] : [])], verifyBy, lang,
+          },
+        });
+        setChallenge(sent);
+        setOtp('');
+        setStep('verify');
+      } catch (err) {
+        fail(err);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     await sleep(500);
     setBusy(false);
     setStep('verify');
   };
 
+  const verifyApi = async (code: string) => {
+    if (!challenge || code.length < 6 || busy) return;
+    setBusy(true);
+    try {
+      const me = await api<MeDto>('/auth/register/verify', { method: 'POST', body: { challengeId: challenge.challengeId, code } });
+      signInAs(fromMe(me));
+      toast.success(t('Welcome to Le Philo! +100 welcome points', 'Bienvenue au Philo ! +100 points offerts'));
+      navigate('/dashboard');
+    } catch (err) {
+      setOtp('');
+      fail(err);
+      if (err instanceof ApiError && (err.code === 'code-expired' || err.code === 'too-many-attempts')) setStep('form');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resend = async () => {
+    if (!apiMode) return toast(t('Code re-sent', 'Code renvoyé'));
+    if (!challenge) return;
+    try {
+      setChallenge(await api<CodeSentDto>('/auth/resend', { method: 'POST', body: { challengeId: challenge.challengeId } }));
+      toast.success(t('Code re-sent', 'Code renvoyé'));
+    } catch (err) {
+      fail(err);
+    }
+  };
+
   const verify = async () => {
+    if (apiMode) return verifyApi(otp);
     setBusy(true);
     await sleep(500);
     const id = `G${Date.now()}`;
@@ -125,10 +180,13 @@ export default function RegisterPage() {
                   <h1 className="font-display text-4xl font-semibold text-ink">{t('Create your account', 'Créer votre compte')}</h1>
                   <p className="mt-2 text-sm text-muted">{t('Guests only. It takes about a minute.', 'Réservé aux clients. Une minute suffit.')}</p>
 
+                  {!apiMode && <>
                   <div className="mt-6 grid grid-cols-2 gap-2">
                     {['Google', 'Facebook'].map((p) => <Button key={p} type="button" variant="outline" onClick={() => toast(t(`${p} sign-up is simulated in this demo.`, `L’inscription ${p} est simulée dans cette démo.`))}>{t(`Continue with ${p}`, `Continuer avec ${p}`)}</Button>)}
                   </div>
                   <div className="my-5 flex items-center gap-3 text-[11px] text-muted"><div className="h-px flex-1 bg-line-strong" />{t('or with your details', 'ou avec vos informations')}<div className="h-px flex-1 bg-line-strong" /></div>
+                  </>}
+                  {apiMode && <div className="h-6" />}
 
                   <div className="grid gap-3 sm:grid-cols-2">
                     <Field label={t('Full name', 'Nom complet')} error={err('name')} className="sm:col-span-2"><Input value={f.name} onChange={up('name')} autoComplete="name" /></Field>
@@ -146,7 +204,7 @@ export default function RegisterPage() {
                     </Field>
                     <Field label={t('Password', 'Mot de passe')} error={err('pw')} className="sm:col-span-2">
                       <div className="relative">
-                        <Input type={show ? 'text' : 'password'} value={f.pw} onChange={up('pw')} autoComplete="new-password" className="pr-10" />
+                        <Input type={show ? 'text' : 'password'} value={f.pw} onChange={up('pw')} aria-label={t('Password', 'Mot de passe')} autoComplete="new-password" className="pr-10" />
                         <button type="button" onClick={() => setShow(!show)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted" aria-label={show ? 'Hide password' : 'Show password'}>{show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}</button>
                       </div>
                       <div className="mt-2 flex gap-1">{[0, 1, 2, 3].map((i) => <div key={i} className={cn('h-1.5 flex-1 rounded-full transition-colors', i < pw.score ? bars[pw.score] : 'bg-line-strong')} />)}</div>
@@ -158,7 +216,7 @@ export default function RegisterPage() {
                   </div>
 
                   <div className="mt-5 rounded-2xl border bg-surface p-4">
-                    <p className="flex items-center gap-1.5 text-xs font-bold text-foreground"><Sparkles className="size-3.5 text-ai" /> {t('Preferences (optional) — the AI uses these to pick your room', 'Préférences (facultatif) — l’IA s’en sert pour choisir votre chambre')}</p>
+                    <p className="flex items-center gap-1.5 text-xs font-bold text-foreground">{t('Preferences (optional) — the AI uses these to pick your room', 'Préférences (facultatif) — l’IA s’en sert pour choisir votre chambre')}</p>
                     <div className="mt-3 flex flex-wrap gap-1.5">
                       {['Solo', 'Duo', 'VIP'].map((r) => <Chip key={r} active={roomPref === r} onClick={() => setRoomPref(roomPref === r ? '' : r)}>{r}</Chip>)}
                       <span className="mx-1 w-px bg-line-strong" />
@@ -189,13 +247,13 @@ export default function RegisterPage() {
                   <div className="grid size-12 place-items-center rounded-2xl bg-accent-soft text-ink"><MailCheck className="size-6" /></div>
                   <h1 className="mt-5 font-display text-3xl font-semibold text-ink">{t('Verify your account', 'Vérifiez votre compte')}</h1>
                   <p className="mt-2 text-sm text-muted">
-                    {verifyBy === 'sms' ? t(`We sent a 6-digit code to ${f.phone}.`, `Nous avons envoyé un code à 6 chiffres au ${f.phone}.`) : t(`We sent a 6-digit code to ${f.email}.`, `Nous avons envoyé un code à 6 chiffres à ${f.email}.`)}
+                    {(challenge?.channel ?? verifyBy) === 'sms' ? t(`We sent a 6-digit code to ${challenge?.destination ?? f.phone}.`, `Nous avons envoyé un code à 6 chiffres au ${challenge?.destination ?? f.phone}.`) : t(`We sent a 6-digit code to ${challenge?.destination ?? f.email}.`, `Nous avons envoyé un code à 6 chiffres à ${challenge?.destination ?? f.email}.`)}
                   </p>
-                  <OTPInput maxLength={6} value={otp} onChange={setOtp} onComplete={verify} autoFocus containerClassName="mt-7 flex items-center gap-2" render={({ slots }) => <>{slots.map((s, i) => <Slot key={i} {...s} />)}</>} />
-                  <p className="mt-3 text-[11px] text-muted">{t('Demo: type any 6 digits.', 'Démo : saisissez 6 chiffres.')}</p>
+                  <OTPInput aria-label={t('6-digit code', 'Code à 6 chiffres')} maxLength={6} value={otp} onChange={setOtp} onComplete={apiMode ? verifyApi : verify} autoFocus containerClassName="mt-7 flex items-center gap-2" render={({ slots }) => <>{slots.map((s, i) => <Slot key={i} {...s} />)}</>} />
+                  {!apiMode && <p className="mt-3 text-[11px] text-muted">{t('Demo: type any 6 digits.', 'Démo : saisissez 6 chiffres.')}</p>}
                   <Button size="lg" className="mt-6 w-full max-w-sm" disabled={otp.length < 6 || busy} onClick={verify}>{t('Verify', 'Vérifier')}</Button>
                   <div className="mt-4 flex gap-4 text-xs font-semibold text-muted">
-                    <button onClick={() => toast(t('Code re-sent', 'Code renvoyé'))} className="hover:text-foreground">{t('Resend code', 'Renvoyer le code')}</button>
+                    <button onClick={resend} className="hover:text-foreground">{t('Resend code', 'Renvoyer le code')}</button>
                     <button onClick={() => setStep('form')} className="hover:text-foreground">← {t('Edit details', 'Modifier')}</button>
                   </div>
                 </motion.div>

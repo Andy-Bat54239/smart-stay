@@ -4,7 +4,7 @@ import { isSameDay, formatDistanceToNowStrict } from 'date-fns';
 import { enGB, fr } from 'date-fns/locale';
 import { animate, motion } from 'motion/react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, LabelList } from 'recharts';
-import { ArrowDownRight, ArrowUpRight, BedDouble, CircleDollarSign, DoorOpen, LogIn, LogOut, Sparkles } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, BedDouble, CircleDollarSign, DoorOpen, LogIn, LogOut, Activity } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLanguage } from '@/context/LanguageContext';
 import { useStore } from '@/data/store';
@@ -46,14 +46,15 @@ export function Kpi({
   const min = spark ? Math.min(...spark) : 0;
   const pts = spark?.map((v, i) => `${(i / (spark.length - 1)) * 100},${28 - ((v - min) / (max - min || 1)) * 24}`).join(' ');
   return (
-    <Card className="relative overflow-hidden p-5">
+    <Card lift className="relative overflow-hidden p-5">
+      <span className="rail-gold absolute inset-y-4 left-0 w-[3px] rounded-r-full" aria-hidden />
       <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold text-muted">{label}</span>
+        <span className="truncate text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">{label}</span>
         <span className="grid size-8 place-items-center rounded-lg bg-accent-soft text-ink [&_svg]:size-4">{icon}</span>
       </div>
       <div className="mt-3 flex items-end justify-between gap-2">
         <div>
-          <p className="text-[28px] font-bold leading-none text-foreground tabular">
+          <p className="font-display text-[34px] font-semibold leading-none tracking-tight text-foreground tabular">
             <CountUp value={value} format={format} />
           </p>
           <div className="mt-2 flex items-center gap-1.5 text-[11px]">
@@ -158,7 +159,7 @@ export function ActivityFeed() {
   const color = { checkin: 'bg-info', checkout: 'bg-muted', booking: 'bg-gold-500', room: 'bg-warn', payment: 'bg-ok', ai: 'bg-ai' } as const;
   return (
     <Card>
-      <CardHeader icon={<Sparkles />} title={t('Live activity', 'Activité en direct')} action={<span className="flex items-center gap-1.5 text-[11px] font-semibold text-ok"><span className="size-1.5 animate-pulse rounded-full bg-ok" /> Live</span>} />
+      <CardHeader icon={<Activity />} title={t('Live activity', 'Activité en direct')} action={<span className="flex items-center gap-1.5 text-[11px] font-semibold text-ok"><span className="size-1.5 animate-pulse rounded-full bg-ok" /> Live</span>} />
       <div className="relative space-y-0.5 p-3">
         {activity.slice(0, 7).map((a) => (
           <motion.div key={a.id} layout initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} className="flex gap-3 rounded-xl px-2 py-2">
@@ -202,8 +203,7 @@ function DeskRow({ r, kind }: { r: Reservation; kind: 'in' | 'out' }) {
           disabled={!!roomNotReady}
           title={roomNotReady ? t('Room not ready', 'Chambre non prête') : undefined}
           onClick={() => {
-            store.dispatch({ type: 'status', resId: r.id, status: kind === 'in' ? 'checked-in' : 'checked-out' });
-            toast.success(kind === 'in' ? t(`${g?.name} checked in to ${room.number}`, `${g?.name} installé(e) en ${room.number}`) : t(`${g?.name} checked out — room ${room.number} sent to housekeeping`, `${g?.name} parti(e) — chambre ${room.number} envoyée au ménage`));
+            store.dispatch({ type: 'status', resId: r.id, status: kind === 'in' ? 'checked-in' : 'checked-out' }).then((ok) => ok && toast.success(kind === 'in' ? t(`${g?.name} checked in to ${room.number}`, `${g?.name} installé(e) en ${room.number}`) : t(`${g?.name} checked out — room ${room.number} sent to housekeeping`, `${g?.name} parti(e) — chambre ${room.number} envoyée au ménage`)));
           }}
         >
           {kind === 'in' ? <LogIn /> : <LogOut />} {kind === 'in' ? t('Check in', 'Arrivée') : t('Check out', 'Départ')}

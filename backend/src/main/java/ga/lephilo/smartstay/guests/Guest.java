@@ -33,6 +33,7 @@ public class Guest {
 	private String address;
 	@Enumerated(EnumType.STRING)
 	private IdType idType;
+	@jakarta.persistence.Convert(converter = IdNumberConverter.class)
 	private String idNumber;
 	@JdbcTypeCode(SqlTypes.ARRAY)
 	@Column(nullable = false)

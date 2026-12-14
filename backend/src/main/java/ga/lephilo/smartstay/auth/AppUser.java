@@ -17,7 +17,6 @@ import jakarta.persistence.Table;
 public class AppUser {
 
 	/** Failed password attempts before the account is suspended. */
-	public static final int MAX_FAILED_LOGINS = 5;
 
 	@Id
 	@GeneratedValue
@@ -63,9 +62,10 @@ public class AppUser {
 	}
 
 	/** Records a wrong password; returns true when this attempt suspends the account. */
-	public boolean recordFailedLogin() {
+	/** Counts a wrong password; suspends the account at {@code lockAfter} in a row (Security → settings). */
+	public boolean recordFailedLogin(int lockAfter) {
 		failedLogins++;
-		if (failedLogins >= MAX_FAILED_LOGINS && status == UserStatus.ACTIVE) {
+		if (failedLogins >= lockAfter && status == UserStatus.ACTIVE) {
 			status = UserStatus.SUSPENDED;
 			return true;
 		}

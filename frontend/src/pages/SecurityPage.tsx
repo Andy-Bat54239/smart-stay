@@ -15,6 +15,12 @@ import { ROLE_LABEL, useSession, type Role } from '@/context/SessionContext';
 import { useStore } from '@/data/store';
 import { MODULES, type AuditCat, type Perm, type StaffUser } from '@/data/seed2';
 import { cn, downloadCsv, fmtDate, today } from '@/lib/utils';
+import { api, download } from '@/api/client';
+import { useApiError } from '@/api/errors';
+import { apiMode } from '@/api/mode';
+import { AccessAdmin } from '@/components/security/AccessAdmin';
+import { SecurityOverview } from '@/components/security/SecurityOverview';
+import { useOpenAlerts } from '@/api/security';
 
 const STAFF_ROLES: StaffUser['role'][] = ['receptionist', 'housekeeping', 'finance', 'manager', 'admin'];
 const ALL_ROLES: Role[] = ['guest', ...STAFF_ROLES];
@@ -22,6 +28,7 @@ const ALL_ROLES: Role[] = ['guest', ...STAFF_ROLES];
 function Users() {
   const { t, lang } = useLanguage();
   const store = useStore();
+  const fail = useApiError();
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
   const [f, setF] = useState({ name: '', email: '', role: 'receptionist' as StaffUser['role'], shift: 'morning' });
@@ -44,6 +51,25 @@ function Users() {
       toast.error(t('CSV needs at least a “name” column', 'Le CSV doit contenir une colonne « name »'));
       return;
     }
+    if (apiMode) {
+      // one request per guest, then a single reload
+      const rows = lines.slice(1).map((l) => l.split(',').map((x) => x.replace(/^"|"$/g, '').trim())).filter((c) => c[iName]);
+      (async () => {
+        let ok = 0;
+        for (const c of rows) {
+          try {
+            await api('/guests', { method: 'POST', body: { name: c[iName], email: (iEmail >= 0 && c[iEmail]) || undefined, phone: (iPhone >= 0 && c[iPhone]) || undefined, nationality: (iNat >= 0 && c[iNat]) || 'Gabon' } });
+            ok++;
+          } catch {
+            /* counted below */
+          }
+        }
+        await store.reload();
+        if (ok) toast.success(t(`${ok} guest(s) imported`, `${ok} client(s) importé(s)`));
+        if (ok < rows.length) toast.error(t(`${rows.length - ok} row(s) refused (check email and phone formats)`, `${rows.length - ok} ligne(s) refusée(s) (vérifiez emails et téléphones)`));
+      })();
+      return;
+    }
     let n = 0;
     lines.slice(1).forEach((l, i) => {
       const c = l.split(',').map((x) => x.replace(/^"|"$/g, '').trim());
@@ -54,9 +80,12 @@ function Users() {
     toast.success(t(`${n} guest(s) imported`, `${n} client(s) importé(s)`));
   };
 
+  const { session } = useSession();
+  const canEditSecurity = !!session && store.permissions[session.role]?.security === 'edit';
   return (
     <div className="space-y-5">
-      {requests.length > 0 && (
+      {apiMode && <AccessAdmin canEdit={canEditSecurity} />}
+      {!apiMode && requests.length > 0 && (
         <Card>
           <CardHeader icon={<KeyRound />} title={t('Access requests', 'Demandes d’accès')} subtitle={t('Staff asking for more permissions', 'Le personnel demande des droits supplémentaires')} />
           <div className="space-y-2 p-4">
@@ -81,7 +110,7 @@ function Users() {
             <div className="flex gap-2">
               <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => e.target.files?.[0] && importCsv(e.target.files[0])} />
               <Button size="sm" variant="outline" onClick={() => fileRef.current?.click()}><FileUp /> {t('Import guests', 'Importer clients')}</Button>
-              <Button size="sm" variant="outline" onClick={() => { downloadCsv('guests-export.csv', [['name', 'email', 'phone', 'nationality', 'loyalty'], ...store.guests.map((g) => [g.name, g.email, g.phone, g.nationality, g.loyalty])]); store.dispatch({ type: 'audit', cat: 'guest-data', en: `Bulk guest export (${store.guests.length})`, fr: `Export clients en masse (${store.guests.length})`, risk: 'medium' }); }}><Download /> {t('Export guests', 'Exporter clients')}</Button>
+              <Button size="sm" variant="outline" onClick={() => { if (apiMode) { download('/guests/export.csv', 'guests-export.csv').then(() => store.reload()).catch(fail); return; } downloadCsv('guests-export.csv', [['name', 'email', 'phone', 'nationality', 'loyalty'], ...store.guests.map((g) => [g.name, g.email, g.phone, g.nationality, g.loyalty])]); store.dispatch({ type: 'audit', cat: 'guest-data', en: `Bulk guest export (${store.guests.length})`, fr: `Export clients en masse (${store.guests.length})`, risk: 'medium' }); }}><Download /> {t('Export guests', 'Exporter clients')}</Button>
               <Button size="sm" onClick={() => setOpen(true)}><UserPlus /> {t('New staff account', 'Nouveau compte')}</Button>
             </div>
           }
@@ -95,18 +124,18 @@ function Users() {
                 <tr key={u.id} className={cn('border-t', u.status === 'suspended' && 'opacity-60')}>
                   <td className={td}><div className="flex items-center gap-3"><Avatar name={u.name} size={32} /><div><p className="font-semibold text-foreground">{u.name}</p><p className="text-[11px] text-muted">{u.email}</p></div></div></td>
                   <td className={td}>
-                    <Select value={u.role} onChange={(e) => { store.dispatch({ type: 'user', id: u.id, patch: { role: e.target.value as StaffUser['role'] } }); toast.success(t('Role updated', 'Rôle modifié')); }} className="h-8 w-40 text-xs" disabled={u.email === 'admin@lephilo.ga'}>
+                    <Select value={u.role} onChange={(e) => { store.dispatch({ type: 'user', id: u.id, patch: { role: e.target.value as StaffUser['role'] } }).then((ok) => ok && toast.success(t('Role updated', 'Rôle modifié'))); }} className="h-8 w-40 text-xs" disabled={u.email === 'admin@lephilo.ga'}>
                       {STAFF_ROLES.map((r) => <option key={r} value={r}>{t(ROLE_LABEL[r].en, ROLE_LABEL[r].fr)}</option>)}
                     </Select>
                   </td>
-                  <td className={td}>{u.mfa ? <Badge tone="ok"><ShieldCheck className="size-3" /> {t('On', 'Actif')}</Badge> : <button onClick={() => toast(t(`MFA setup link sent to ${u.email}`, `Lien de configuration MFA envoyé à ${u.email}`))}><Badge tone="warn">{t('Off — send setup', 'Inactif — envoyer')}</Badge></button>}</td>
+                  <td className={td}>{u.mfa ? <Badge tone="ok"><ShieldCheck className="size-3" /> {t('On', 'Actif')}</Badge> : <button onClick={() => (apiMode ? store.dispatch({ type: 'user', id: u.id, patch: { mfa: true } }).then((ok) => ok && toast.success(t(`SMS code at sign-in turned on for ${u.name}`, `Code SMS à la connexion activé pour ${u.name}`))) : toast(t(`MFA setup link sent to ${u.email}`, `Lien de configuration MFA envoyé à ${u.email}`)))}><Badge tone="warn">{t('Off — send setup', 'Inactif — envoyer')}</Badge></button>}</td>
                   <td className={cn(td, 'text-xs text-muted')}>{u.lastLogin ? formatDistanceToNowStrict(u.lastLogin, { addSuffix: true, locale: loc }) : t('Never', 'Jamais')}</td>
                   <td className={td}><Badge tone={u.status === 'active' ? 'ok' : u.status === 'invited' ? 'info' : 'bad'} dot>{u.status === 'active' ? t('Active', 'Actif') : u.status === 'invited' ? t('Invited', 'Invité') : t('Suspended', 'Suspendu')}</Badge></td>
                   <td className={cn(td, 'text-right')}>
                     {u.email !== 'admin@lephilo.ga' && (u.status === 'suspended' ? (
-                      <Button size="sm" variant="outline" onClick={() => { store.dispatch({ type: 'user', id: u.id, patch: { status: 'active' } }); toast.success(t('Account reactivated', 'Compte réactivé')); }}><UserCheck /> {t('Reactivate', 'Réactiver')}</Button>
+                      <Button size="sm" variant="outline" onClick={() => { store.dispatch({ type: 'user', id: u.id, patch: { status: 'active' } }).then((ok) => ok && toast.success(t('Account reactivated', 'Compte réactivé'))); }}><UserCheck /> {t('Reactivate', 'Réactiver')}</Button>
                     ) : (
-                      <Button size="sm" variant="ghost" className="text-bad" onClick={() => { store.dispatch({ type: 'user', id: u.id, patch: { status: 'suspended' } }); toast(t('Account suspended — sessions revoked', 'Compte suspendu — sessions révoquées')); }}><UserX /> {t('Suspend', 'Suspendre')}</Button>
+                      <Button size="sm" variant="ghost" className="text-bad" onClick={() => { store.dispatch({ type: 'user', id: u.id, patch: { status: 'suspended' } }).then((ok) => ok && toast(t('Account suspended — sessions revoked', 'Compte suspendu — sessions révoquées'))); }}><UserX /> {t('Suspend', 'Suspendre')}</Button>
                     ))}
                   </td>
                 </tr>
@@ -129,8 +158,8 @@ function Users() {
             <Button variant="ghost" onClick={() => setOpen(false)}>{t('Cancel', 'Annuler')}</Button>
             <Button
               disabled={f.name.length < 3 || !/^\S+@\S+\.\S+$/.test(f.email) || emailTaken}
-              onClick={() => {
-                store.dispatch({ type: 'user-add', user: { id: `U${Date.now()}`, name: f.name, email: f.email, role: f.role, status: 'invited', mfa: false, lastLogin: null, shift: f.shift as StaffUser['shift'] } });
+              onClick={async () => {
+                if (!(await store.dispatch({ type: 'user-add', user: { id: `U${Date.now()}`, name: f.name, email: f.email, role: f.role, status: 'invited', mfa: false, lastLogin: null, shift: f.shift as StaffUser['shift'] } }))) return;
                 toast.success(t(`Invitation sent to ${f.email}`, `Invitation envoyée à ${f.email}`));
                 setF({ name: '', email: '', role: 'receptionist', shift: 'morning' });
                 setOpen(false);
@@ -192,6 +221,7 @@ function Permissions() {
 function AuditLog() {
   const { t, lang } = useLanguage();
   const store = useStore();
+  const fail = useApiError();
   const [q, setQ] = useState('');
   const [cat, setCat] = useState<AuditCat | 'all'>('all');
   const [risk, setRisk] = useState(false);
@@ -210,8 +240,8 @@ function AuditLog() {
       <CardHeader
         icon={<Fingerprint />}
         title={t('Audit trail', 'Journal d’audit')}
-        subtitle={t('Tamper-evident log of every action · kept 24 months', 'Journal infalsifiable de chaque action · conservé 24 mois')}
-        action={<Button size="sm" variant="outline" onClick={() => { downloadCsv(`audit-${fmtDate(today(), 'en', 'yyyy-MM-dd')}.csv`, [['Time', 'Actor', 'Role', 'Category', 'Action', 'IP', 'Risk'], ...list.map((a) => [fmtDate(a.at, 'en', 'yyyy-MM-dd HH:mm:ss'), a.actor, a.role, a.cat, a.en, a.ip ?? '', a.risk ?? ''])]); toast.success(t('Audit trail exported', 'Journal exporté')); }}><Download /> {t('Export', 'Exporter')}</Button>}
+        subtitle={apiMode ? t('Every action, recorded by the server · never deleted automatically', 'Chaque action, enregistrée par le serveur · jamais supprimée automatiquement') : t('Tamper-evident log of every action · kept 24 months', 'Journal infalsifiable de chaque action · conservé 24 mois')}
+        action={<Button size="sm" variant="outline" onClick={() => { if (apiMode) { const qs = new URLSearchParams({ ...(cat !== 'all' && { cat }), ...(risk && { flagged: 'true' }), ...(q && { q }) }).toString(); download(`/audit/export.csv${qs ? `?${qs}` : ''}`, 'audit-log.csv').then(() => { toast.success(t('Audit trail exported', 'Journal exporté')); return store.reload(); }).catch(fail); return; } downloadCsv(`audit-${fmtDate(today(), 'en', 'yyyy-MM-dd')}.csv`, [['Time', 'Actor', 'Role', 'Category', 'Action', 'IP', 'Risk'], ...list.map((a) => [fmtDate(a.at, 'en', 'yyyy-MM-dd HH:mm:ss'), a.actor, a.role, a.cat, a.en, a.ip ?? '', a.risk ?? ''])]); toast.success(t('Audit trail exported', 'Journal exporté')); }}><Download /> {t('Export', 'Exporter')}</Button>}
       />
       <div className="flex flex-wrap items-center gap-1.5 px-5 pt-3">
         <div className="mr-2 flex h-9 w-56 items-center gap-2 rounded-xl border bg-surface-2 px-3"><Search className="size-4 text-muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('User, action, IP…', 'Utilisateur, action, IP…')} className="flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted" /></div>
@@ -241,6 +271,14 @@ function AuditLog() {
 }
 
 function Settings() {
+  const store = useStore();
+  const { session } = useSession();
+  if (apiMode) return <SecurityOverview canEdit={!!session && store.permissions[session.role]?.security === 'edit'} />;
+  return <DemoSettings />;
+}
+
+/** Demo mode: page-local switches and invented sessions (nothing is saved). */
+function DemoSettings() {
   const { t, lang } = useLanguage();
   const store = useStore();
   const { session } = useSession();
@@ -333,7 +371,8 @@ export default function SecurityPage() {
   const [tab, setTab] = useState<'users' | 'perms' | 'audit' | 'settings'>('users');
   const active = store.users.filter((u) => u.status === 'active');
   const mfa = Math.round((store.users.filter((u) => u.mfa && u.status !== 'suspended').length / store.users.filter((u) => u.status !== 'suspended').length) * 100);
-  const failed = store.audit.filter((a) => a.cat === 'auth' && a.risk).length;
+  const openAlerts = useOpenAlerts(apiMode);
+  const failed = apiMode ? openAlerts.data?.length ?? 0 : store.audit.filter((a) => a.cat === 'auth' && a.risk).length;
   return (
     <AppShell
       title={t('Security & access', 'Sécurité & accès')}
@@ -343,7 +382,7 @@ export default function SecurityPage() {
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label={t('Active staff', 'Personnel actif')} value={active.length} sub={t(`${store.users.length - active.length} suspended / invited`, `${store.users.length - active.length} suspendu(s) / invité(s)`)} />
         <Stat label={t('MFA coverage', 'Couverture MFA')} value={`${mfa}%`} tone={mfa === 100 ? 'ok' : 'warn'} />
-        <Stat label={t('Security alerts', 'Alertes sécurité')} value={failed} tone={failed ? 'bad' : 'ok'} sub={t('last 48 h', '48 dernières h')} />
+        <Stat label={t('Security alerts', 'Alertes sécurité')} value={failed} tone={failed ? 'bad' : 'ok'} sub={apiMode ? t('open', 'ouvertes') : t('last 48 h', '48 dernières h')} />
         <Stat label={t('Audit events today', 'Événements aujourd’hui')} value={store.audit.filter((a) => a.at.toDateString() === new Date().toDateString()).length} />
       </div>
       {tab === 'users' && <Users />}

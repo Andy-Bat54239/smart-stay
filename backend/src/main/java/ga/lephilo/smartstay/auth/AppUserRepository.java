@@ -18,5 +18,7 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
 
 	List<AppUser> findByRoleNotOrderByName(Role role);
 
+	List<AppUser> findByRoleAndStatusOrderByName(Role role, UserStatus status);
+
 	long countByRoleAndStatus(Role role, UserStatus status);
 }

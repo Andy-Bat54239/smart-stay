@@ -13,14 +13,18 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
+import ga.lephilo.smartstay.security.DeviceSessions;
+
 /** Starts and ends browser sessions (stored by Spring Session JDBC). */
 @Component
 public class SessionManager {
 
 	private final SecurityContextRepository contexts;
+	private final DeviceSessions devices;
 
-	public SessionManager(SecurityContextRepository contexts) {
+	public SessionManager(SecurityContextRepository contexts, DeviceSessions devices) {
 		this.contexts = contexts;
+		this.devices = devices;
 	}
 
 	public void start(AppUser user, HttpServletRequest request, HttpServletResponse response) {
@@ -33,6 +37,7 @@ public class SessionManager {
 		ctx.setAuthentication(auth);
 		SecurityContextHolder.setContext(ctx);
 		contexts.saveContext(ctx, request, response);
+		devices.started(user, request); // idle timeout, device, new-device rule
 	}
 
 	public void end(HttpServletRequest request) {

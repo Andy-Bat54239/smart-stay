@@ -41,8 +41,52 @@ springdoc:
 smartstay:
   version: '@project.version@'
   timezone: Africa/Libreville  # "today" for arrivals, check-ins and past-date checks
-  pricing:
-    tax-rate: 0.10             # from the prototype's invoices; to confirm with the client
+  hotel:                       # used in guest messages; from the prototype, to confirm with the client
+    phone: +241 074 10 60 80
+    directions-en: Ozouri, 37 km from Port-Gentil. Our shuttle leaves from CECADO Matanda.
+    directions-fr: Ozouri, à 37 km de Port-Gentil. Notre navette part devant le CECADO Matanda.
+    deposit-rate: 0.30         # the booking wizard's 30 % deposit
+  loyalty:                     # demo value, to confirm with the client
+    points-per-thousand: 1     # points earned per 1 000 FCFA of a stay before tax, at check-out
+  reports:                     # demo assumptions, to confirm with the client
+    cost-ratio: 0.58           # operating costs as a share of revenue (GOPPAR)
+    ota-commission: 0.15       # commission the OTAs take on their bookings
+  ai:
+    url: http://localhost:8090 # the Python service (docker compose "ai"); called by this API only
+    timeout: 20s
+  assistant:                   # Philo (Claude, through the ai service); limits are demo values, to confirm with the client
+    max-message: 1000          # characters per message
+    visitor-per-hour: 20       # messages per IP address per hour when not signed in
+    daily-turns: 500           # AI replies per hotel day; past that the assistant says it is offline
+    proposal-ttl: 30m          # how long a booking/cancellation proposal can be confirmed
+    history: 40                # stored messages sent back with each turn
+    turn-timeout: 90s
+    visitor-retention: 30d     # visitor conversations are deleted after this long without activity (others: Security → settings)
+  forecast:                    # rules are demo values, to confirm with the client
+    scheduled: true            # refresh at 02:00 hotel time, and catch up when today's forecast is missing
+    horizon: 90                # nights ahead
+    elasticity: -0.9           # what-if: +10 % price → −9 % occupancy
+    risk-at: 95                # overbooking risk: a room type forecast at 95 % or more (next 30 nights)
+    pricing:                   # price suggestions for the next 14 nights (prices never change by themselves)
+      raise-more-at: 92        # ≥ 92 % → +15 %
+      raise-at: 82             # ≥ 82 % → +10 %
+      lower-at: 50             # ≤ 50 % → −10 %
+      lower-more-at: 40        # ≤ 40 % → −15 %
+  security:                    # anomaly thresholds are demo values, to confirm with the client
+    jobs: true                 # retention at 03:00 hotel time, grant expiry notices every 15 min
+    data-key: ${SMARTSTAY_DATA_KEY:}   # base64 of 32 bytes; encrypts guest ID numbers (required outside dev/test)
+    mfa-codes: 3               # wrong sign-in codes within 15 min
+    id-reveals-per-hour: 5     # more than this many ID reveals by one person in an hour
+    discounts-per-day: 5
+    refunds-per-day: 3
+    night-until: 5             # staff sign-ins from 00:00 to 05:00 hotel time
+    export-from: 7             # guest list exports outside 07:00–21:00
+    export-until: 21
+  backups:                     # written by the docker compose `backup` service (backup/backup.sh)
+    dir: ${SMARTSTAY_BACKUP_DIR:../backups}   # relative to backend/, where the API runs
+    stale-after: 26h           # alert when no backup succeeded for this long
+  automations:
+    enabled: true              # reminders every 15 min (07:00–21:00 hotel time) and scheduled broadcasts
   session:
     secure-cookie: false       # set true when the API is served over HTTPS
   messaging:
