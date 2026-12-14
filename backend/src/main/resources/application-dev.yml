@@ -8,5 +8,7 @@ smartstay:
     allow-dev-key: true   # a fixed, non-secret key for guest ID numbers when SMARTSTAY_DATA_KEY is not set (dev only)
   messaging:
     store-body: true   # see codes in the outbound_message table as well as in the log
+    sms:
+      provider: mailpit   # SMS (sign-in codes) arrive as emails in Mailpit, http://localhost:8025
   dev:
     password: LePhilo-dev-2026   # every demo account (DevDataSeeder); local development only
