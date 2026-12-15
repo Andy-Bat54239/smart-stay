@@ -7,7 +7,9 @@ import ga.lephilo.smartstay.events.Live;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -42,6 +44,7 @@ import ga.lephilo.smartstay.billing.BillingDtos.PromoDto;
 import ga.lephilo.smartstay.billing.BillingDtos.Reconciliation;
 import ga.lephilo.smartstay.common.PageOf;
 import ga.lephilo.smartstay.common.ApiException;
+import ga.lephilo.smartstay.common.Csv;
 import ga.lephilo.smartstay.common.HotelClock;
 import ga.lephilo.smartstay.common.Money;
 import ga.lephilo.smartstay.guests.Guest;
@@ -331,6 +334,37 @@ public class BillingService {
 			spec = spec.and((p, q, cb) -> cb.equal(p.get("method"), method));
 		}
 		return spec;
+	}
+
+	/**
+	 * The financial report (CSV) over the whole history: every folio not cancelled, the largest balance first, then
+	 * the whole payment ledger, newest first, in hotel time. Audited.
+	 */
+	@Transactional
+	public byte[] exportCsv() {
+		access.requireStaff(CurrentUser.require(), Perm.VIEW);
+		List<Reservation> list = reservations.findAll((r, q, cb) -> cb.notEqual(r.get("status"), ResStatus.CANCELLED));
+		Map<UUID, FolioService.Summary> money = folios.summaries(list);
+		Map<UUID, String> names = guests.findAllById(list.stream().map(Reservation::getGuestId).collect(Collectors.toSet())).stream()
+				.collect(Collectors.toMap(Guest::getId, Guest::getName));
+		List<Reservation> sorted = list.stream().sorted(Comparator.comparingLong((Reservation r) -> money.get(r.getId()).balance())
+				.thenComparing(Reservation::getCheckIn).thenComparing(Reservation::getRef).reversed()).toList();
+		Csv csv = new Csv().header("Ref", "Guest", "Check-in", "Check-out", "Subtotal", "Tax", "Total", "Paid", "Balance", "Status");
+		for (Reservation r : sorted) {
+			FolioService.Summary f = money.get(r.getId());
+			csv.row(r.getRef(), names.get(r.getGuestId()), r.getCheckIn(), r.getCheckOut(), f.subtotal(), f.tax(), f.total(), f.paid(), f.balance(),
+					r.getStatus().wire());
+		}
+		List<PaymentDto> ledger = ledger(null, null, null, false);
+		DateTimeFormatter time = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(clock.zone());
+		csv.row().header("Date", "Ref", "Method", "Type", "Amount", "Transaction");
+		for (PaymentDto p : ledger) {
+			csv.row(time.format(p.at()), p.reservationRef(), p.method().wire(), p.kind().wire(), p.amount(), p.ref());
+		}
+		audit.record(AuditCat.BILLING, "billing.export", null,
+				new Text("Exported the financial report (CSV, " + sorted.size() + " folios, " + ledger.size() + " payments)",
+						"Rapport financier exporté (CSV, " + sorted.size() + " factures, " + ledger.size() + " paiements)"), Risk.MEDIUM);
+		return csv.bytes();
 	}
 
 	private List<PaymentDto> paymentDtos(List<Payment> list) {

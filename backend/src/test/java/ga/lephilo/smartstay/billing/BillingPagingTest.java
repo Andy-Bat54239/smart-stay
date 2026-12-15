@@ -3,6 +3,7 @@ package ga.lephilo.smartstay.billing;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -15,6 +16,7 @@ import org.springframework.test.web.servlet.MvcResult;
 
 import ga.lephilo.smartstay.ApiTestSupport;
 import ga.lephilo.smartstay.access.Role;
+import ga.lephilo.smartstay.audit.AuditEntryRepository;
 import ga.lephilo.smartstay.common.HotelClock;
 import ga.lephilo.smartstay.guests.Guest;
 import ga.lephilo.smartstay.reservations.BookingChannel;
@@ -36,6 +38,8 @@ class BillingPagingTest extends ApiTestSupport {
 	ChargeRepository charges;
 	@Autowired
 	FolioService folios;
+	@Autowired
+	AuditEntryRepository audit;
 
 	Cookie finance;
 	LocalDate today;
@@ -136,6 +140,29 @@ class BillingPagingTest extends ApiTestSupport {
 		assertThat((Integer) read(second, "$.total")).isEqualTo(4);
 		assertThat((List<String>) read(second, "$.items[*].ref")).containsExactly(oldPaid.getRef());
 		assertThat(mvc.perform(get(url + "nonsense").cookie(finance)).andReturn().getResponse().getStatus()).isEqualTo(400);
+	}
+
+	@Test
+	void theFinancialReportHoldsEveryFolioAndPaymentAndIsAudited() throws Exception {
+		Guest g = guestRecord("Rapport Complet");
+		Reservation old = stay(g, today.minusDays(300), ResStatus.CHECKED_OUT);
+		FolioService.Summary f = folios.summary(old);
+		Payment paid = pay(old, f.total(), Instant.parse("2020-05-01T23:30:00Z")); // 00:30 the next day at the hotel
+		Reservation cancelled = stay(g, today.minusDays(250), ResStatus.CANCELLED);
+
+		MvcResult r = get200("/api/billing/export.csv");
+		assertThat(r.getResponse().getHeader("Content-Disposition")).contains("financial-report-" + today + ".csv");
+		String csv = new String(r.getResponse().getContentAsByteArray(), StandardCharsets.UTF_8);
+		assertThat(csv.lines()).contains(
+				"\"%s\",\"Rapport Complet\",\"%s\",\"%s\",\"%d\",\"%d\",\"%d\",\"%d\",\"0\",\"checked-out\"".formatted(old.getRef(), old.getCheckIn(),
+						old.getCheckOut(), f.subtotal(), f.tax(), f.total(), f.total()),
+				"Date,Ref,Method,Type,Amount,Transaction",
+				"\"2020-05-02 00:30\",\"%s\",\"card\",\"payment\",\"%d\",\"%s\"".formatted(old.getRef(), f.total(), paid.getRef()));
+		assertThat(csv).doesNotContain(cancelled.getRef());
+		assertThat(audit.findAll()).anyMatch(e -> "billing.export".equals(e.getAction()));
+		for (Role role : List.of(Role.HOUSEKEEPING, Role.GUEST)) {
+			assertThat(mvc.perform(get("/api/billing/export.csv").cookie(session(user(role, false)))).andReturn().getResponse().getStatus()).isEqualTo(403);
+		}
 	}
 
 	@Test
