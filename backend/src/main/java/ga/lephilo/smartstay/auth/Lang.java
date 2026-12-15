@@ -2,7 +2,7 @@ package ga.lephilo.smartstay.auth;
 
 import ga.lephilo.smartstay.common.WireEnum;
 
-/** Preferred language for messages (SMS, email). */
+/** Preferred language for emails. */
 public enum Lang implements WireEnum {
 	EN, FR;
 

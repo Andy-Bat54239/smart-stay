@@ -5,7 +5,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.EnumMap;
 import java.util.EnumSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -33,7 +32,6 @@ import ga.lephilo.smartstay.events.Live;
 import ga.lephilo.smartstay.events.Topic;
 import ga.lephilo.smartstay.guests.Guest;
 import ga.lephilo.smartstay.guests.GuestRepository;
-import ga.lephilo.smartstay.messaging.Channel;
 import ga.lephilo.smartstay.messaging.GuestNotifier;
 import ga.lephilo.smartstay.messaging.NotificationService;
 import ga.lephilo.smartstay.messaging.Template;
@@ -42,7 +40,7 @@ import ga.lephilo.smartstay.notifications.NoticeService;
 
 /**
  * Messages to a group of guests, now or at a set time, or a notice to all staff. Each guest gets one
- * message, on the first of the broadcast's channels they accept and have details for, in their language.
+ * email, if they accept this kind of message and have an address.
  * Promotions need marketing consent ({@link BroadcastKind}).
  */
 @Service
@@ -51,11 +49,11 @@ public class BroadcastService {
 	private static final Logger log = LoggerFactory.getLogger(BroadcastService.class);
 
 	/** Frontend {@code Broadcast}: {@code sent} is the number of recipients, {@code delivered} replaces "opened". */
-	public record BroadcastDto(UUID id, Instant at, String title, String body, BroadcastKind kind, Audience audience, List<String> channels,
+	public record BroadcastDto(UUID id, Instant at, String title, String body, BroadcastKind kind, Audience audience,
 			BroadcastStatus status, Instant scheduledAt, Instant sentAt, int sent, int delivered, int failed, String by) {
 	}
 
-	public record NewBroadcast(String title, String body, BroadcastKind kind, Audience audience, List<Channel> channels, Instant scheduledAt) {
+	public record NewBroadcast(String title, String body, BroadcastKind kind, Audience audience, Instant scheduledAt) {
 	}
 
 	static final Set<Role> STAFF = EnumSet.of(Role.RECEPTIONIST, Role.HOUSEKEEPING, Role.FINANCE, Role.MANAGER, Role.ADMIN);
@@ -93,13 +91,12 @@ public class BroadcastService {
 		return tx.execute(s -> broadcasts.findTop100ByOrderByCreatedAtDesc().stream().map(BroadcastService::toDto).toList());
 	}
 
-	/** How many would receive a broadcast of this kind on these channels, per audience. */
-	public Map<Audience, Integer> reach(BroadcastKind kind, List<Channel> channels) {
-		List<Channel> order = channels == null || channels.isEmpty() ? List.of(Channel.values()) : channels;
+	/** How many would receive a broadcast of this kind, per audience. */
+	public Map<Audience, Integer> reach(BroadcastKind kind) {
 		return tx.execute(s -> {
 			Map<Audience, Integer> out = new EnumMap<>(Audience.class);
 			for (Audience a : Audience.values()) {
-				out.put(a, a == Audience.STAFF ? staffCount() : recipients(a, kind, order).size());
+				out.put(a, a == Audience.STAFF ? staffCount() : recipients(a, kind).size());
 			}
 			return out;
 		});
@@ -125,11 +122,6 @@ public class BroadcastService {
 		}
 		boolean staff = n.audience() == Audience.STAFF;
 		BroadcastKind kind = staff || n.kind() == null ? BroadcastKind.NOTICE : n.kind();
-		List<String> channels = staff || n.channels() == null ? List.of()
-				: new LinkedHashSet<>(n.channels()).stream().map(Channel::name).toList();
-		if (!staff && channels.isEmpty()) {
-			throw ApiException.badRequest("channels-required", "Choose at least one channel");
-		}
 		Instant now = Instant.now();
 		Instant at = n.scheduledAt();
 		if (at != null && at.isBefore(now.minus(Duration.ofMinutes(1)))) {
@@ -140,10 +132,9 @@ public class BroadcastService {
 		}
 		boolean later = at != null && at.isAfter(now);
 		Broadcast saved = tx.execute(s -> {
-			Broadcast b = new Broadcast(title, body, kind, n.audience(), channels, later ? at : now, me.id(), me.name());
+			Broadcast b = new Broadcast(title, body, kind, n.audience(), later ? at : now, me.id(), me.name());
 			if (!later) {
-				b.sending(n.audience() == Audience.STAFF ? staffCount()
-						: recipients(n.audience(), kind, channels.stream().map(Channel::valueOf).toList()).size());
+				b.sending(n.audience() == Audience.STAFF ? staffCount() : recipients(n.audience(), kind).size());
 			}
 			b = broadcasts.save(b);
 			String what = (kind == BroadcastKind.PROMO ? "Promotion" : "Notice") + " “" + title + "” to " + n.audience().wire();
@@ -206,16 +197,11 @@ public class BroadcastService {
 			});
 		}
 		else {
-			List<Channel> order = b.getChannels().stream().map(Channel::valueOf).toList();
-			List<Guest> to = tx.execute(s -> recipients(b.getAudience(), b.getKind(), order));
+			List<Guest> to = tx.execute(s -> recipients(b.getAudience(), b.getKind()));
 			for (Guest g : to) {
-				Channel ch = notifier.firstAccepted(g, b.getKind().category(), order);
-				if (ch == null) {
-					continue;
-				}
 				recipients++;
 				try {
-					notifications.send(ch, GuestNotifier.address(g, ch), notifier.lang(g.getId()), Template.BROADCAST,
+					notifications.send(g.getEmail(), notifier.lang(g.getId()), Template.BROADCAST,
 							Map.of("title", b.getTitle(), "body", b.getBody(), "name", g.getName()), g.getId());
 					delivered++;
 				}
@@ -234,11 +220,11 @@ public class BroadcastService {
 		log.info("Broadcast {} sent: {} recipients, {} delivered, {} failed", id, r, d, f);
 	}
 
-	/** The guests of an audience who accept this kind of message on one of these channels (and have the details). */
-	private List<Guest> recipients(Audience audience, BroadcastKind kind, List<Channel> order) {
+	/** The guests of an audience who accept this kind of message and have an email address. */
+	private List<Guest> recipients(Audience audience, BroadcastKind kind) {
 		List<UUID> ids = guestIds(audience);
 		return guests.findAllById(ids).stream()
-				.filter(g -> notifier.firstAccepted(g, kind.category(), order) != null)
+				.filter(g -> notifier.accepts(g, kind.category()))
 				.toList();
 	}
 
@@ -263,7 +249,7 @@ public class BroadcastService {
 
 	private static BroadcastDto toDto(Broadcast b) {
 		return new BroadcastDto(b.getId(), b.getCreatedAt(), b.getTitle(), b.getBody(), b.getKind(), b.getAudience(),
-				b.getChannels().stream().map(c -> Channel.valueOf(c).wire()).toList(), b.getStatus(), b.getScheduledAt(), b.getSentAt(),
+				b.getStatus(), b.getScheduledAt(), b.getSentAt(),
 				b.getRecipients(), b.getDelivered(), b.getFailed(), b.getByName());
 	}
 }

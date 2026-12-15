@@ -2,8 +2,6 @@ package ga.lephilo.smartstay.messaging;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -29,22 +27,22 @@ import ga.lephilo.smartstay.events.LiveHub;
 import ga.lephilo.smartstay.guests.Guest;
 import ga.lephilo.smartstay.guests.GuestService;
 
-/** Guests' contact preferences, the channels' status and the history of messages sent. */
+/** Guests' contact preferences, the email status and the history of messages sent. */
 @RestController
 public class MessagingController {
 
-	public record ChannelStatus(String channel, String provider, boolean live, long sent30, long failed30, String lastError,
+	public record EmailStatus(String provider, boolean live, long sent30, long failed30, String lastError,
 			Instant lastErrorAt) {
 	}
 
-	public record Status(List<ChannelStatus> channels, int liveConnections) {
+	public record Status(EmailStatus email, int liveConnections) {
 	}
 
-	public record MessageDto(UUID id, Instant at, Channel channel, String recipient, String template, String lang, String status,
+	public record MessageDto(UUID id, Instant at, String recipient, String template, String lang, String status,
 			String provider, String error, UUID guestId, String body) {
 
 		static MessageDto of(OutboundMessage m) {
-			return new MessageDto(m.getId(), m.getAt(), m.getChannel(), m.getRecipient(), m.getTemplate().wire(),
+			return new MessageDto(m.getId(), m.getAt(), m.getRecipient(), m.getTemplate().wire(),
 					m.getLang().name().toLowerCase(), m.getStatus().name().toLowerCase(), m.getProvider(), m.getError(), m.getGuestId(),
 					m.getTemplate().secret() ? null : m.getBody());
 		}
@@ -69,27 +67,27 @@ public class MessagingController {
 
 	@GetMapping("/api/me/notification-prefs")
 	@Transactional(readOnly = true)
-	public Map<String, Map<String, Boolean>> myPrefs() {
+	public Map<String, Boolean> myPrefs() {
 		return ContactPrefs.toJson(prefs.get(myGuest()));
 	}
 
 	@PutMapping("/api/me/notification-prefs")
 	@Transactional
-	public Map<String, Map<String, Boolean>> setMyPrefs(@RequestBody Map<String, Map<String, Boolean>> body) {
+	public Map<String, Boolean> setMyPrefs(@RequestBody Map<String, Boolean> body) {
 		return ContactPrefs.toJson(prefs.set(myGuest(), ContactPrefs.fromJson(body)));
 	}
 
 	@GetMapping("/api/guests/{id}/notification-prefs")
 	@RequiresPermission(module = Module.GUESTS)
 	@Transactional(readOnly = true)
-	public Map<String, Map<String, Boolean>> guestPrefs(@PathVariable UUID id) {
+	public Map<String, Boolean> guestPrefs(@PathVariable UUID id) {
 		return ContactPrefs.toJson(prefs.get(staffGuest(id)));
 	}
 
 	@PutMapping("/api/guests/{id}/notification-prefs")
 	@RequiresPermission(module = Module.GUESTS, level = Perm.EDIT)
 	@Transactional
-	public Map<String, Map<String, Boolean>> setGuestPrefs(@PathVariable UUID id, @RequestBody Map<String, Map<String, Boolean>> body) {
+	public Map<String, Boolean> setGuestPrefs(@PathVariable UUID id, @RequestBody Map<String, Boolean> body) {
 		return ContactPrefs.toJson(prefs.set(staffGuest(id), ContactPrefs.fromJson(body)));
 	}
 
@@ -112,43 +110,33 @@ public class MessagingController {
 		}
 	}
 
-	// ── Channels and history ─────────────────────────────────────────────────
+	// ── Status and history ─────────────────────────────────────────────────
 
-	/** Per channel: the provider in use and the last 30 days of sends; plus open in-app (live) connections. */
+	/** The email provider in use and the last 30 days of sends; plus open in-app (live) connections. */
 	@GetMapping("/api/messaging/status")
 	@RequiresPermission(module = Module.NOTIFICATIONS)
 	@Transactional(readOnly = true)
 	public Status status() {
 		staffOnly();
 		Instant since = Instant.now().minus(Duration.ofDays(30));
-		List<Object[]> counts = messages.countSince(since);
-		List<ChannelStatus> out = new ArrayList<>();
-		for (Channel ch : ContactPrefs.CHANNELS) {
-			long sent = count(counts, ch, OutboundMessage.Status.SENT);
-			long failed = count(counts, ch, OutboundMessage.Status.FAILED);
-			OutboundMessage lastError = messages.findFirstByChannelAndStatusOrderByAtDesc(ch, OutboundMessage.Status.FAILED).orElse(null);
-			String provider = notifications.provider(ch);
-			out.add(new ChannelStatus(ch.wire(), provider, !"log".equals(provider), sent, failed,
-					lastError == null ? null : lastError.getError(), lastError == null ? null : lastError.getAt()));
-		}
-		return new Status(out, live.connections());
-	}
-
-	private static long count(List<Object[]> rows, Channel ch, OutboundMessage.Status st) {
-		return rows.stream().filter(r -> r[0] == ch && r[1] == st).mapToLong(r -> ((Number) r[2]).longValue()).sum();
+		OutboundMessage lastError = messages.findFirstByStatusOrderByAtDesc(OutboundMessage.Status.FAILED).orElse(null);
+		String provider = notifications.provider();
+		return new Status(new EmailStatus(provider, !"log".equals(provider), messages.countByStatusAndAtAfter(OutboundMessage.Status.SENT, since),
+				messages.countByStatusAndAtAfter(OutboundMessage.Status.FAILED, since), lastError == null ? null : lastError.getError(),
+				lastError == null ? null : lastError.getAt()), live.connections());
 	}
 
 	/**
 	 * Messages sent, newest first; codes are never shown. Needs notifications edit (front desk,
-	 * managers, admins): it lists guests' phone numbers and emails.
+	 * managers, admins): it lists guests' addresses.
 	 */
 	@GetMapping("/api/messages")
 	@RequiresPermission(module = Module.NOTIFICATIONS, level = Perm.EDIT)
 	@Transactional(readOnly = true)
-	public PageOf<MessageDto> history(@RequestParam(required = false) UUID guestId, @RequestParam(required = false) Channel channel,
+	public PageOf<MessageDto> history(@RequestParam(required = false) UUID guestId,
 			@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size) {
 		staffOnly();
-		Page<OutboundMessage> p = messages.search(guestId, channel, PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, 200)));
+		Page<OutboundMessage> p = messages.search(guestId, PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, 200)));
 		return new PageOf<>(p.map(MessageDto::of).getContent(), p.getTotalElements(), p.getNumber(), p.getSize());
 	}
 }

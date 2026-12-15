@@ -21,6 +21,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import ga.lephilo.smartstay.access.Perm;
 import ga.lephilo.smartstay.activity.ActivityKind;
@@ -282,7 +283,7 @@ public class BillingService {
 		}
 		long balance = Math.max(0, folios.summary(r).balance());
 		notifier.send(r.getGuestId(), Template.PAYMENT_RECEIPT, Map.of("ref", r.getRef(), "payRef", p.getRef(), "amount", Money.fcfa(p.getAmount()),
-				"method", GuestNotifier.text(p.getMethod().en(), p.getMethod().fr()), "balance", Money.fcfa(balance)));
+				"method", GuestNotifier.text(StringUtils.capitalize(p.getMethod().en()), StringUtils.capitalize(p.getMethod().fr())), "balance", Money.fcfa(balance)));
 		live.changed(Topic.BILLING, Topic.RESERVATIONS);
 	}
 

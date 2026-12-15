@@ -218,7 +218,7 @@ public class ReportScheduleService {
 				vars.put("report", s.getReport().title(lang));
 				vars.put("period", ReportDocuments.period(period[0], period[1], lang));
 				vars.put("file", file.fileName());
-				notifications.email(u.getEmail(), lang, Template.REPORT, vars, List.of(file));
+				notifications.send(u.getEmail(), lang, Template.REPORT, vars, null, List.of(file));
 				sent++;
 			}
 			catch (RuntimeException ex) {

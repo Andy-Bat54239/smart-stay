@@ -22,7 +22,6 @@ import ga.lephilo.smartstay.ApiTestSupport;
 import ga.lephilo.smartstay.access.Role;
 import ga.lephilo.smartstay.auth.AppUser;
 import ga.lephilo.smartstay.common.HotelClock;
-import ga.lephilo.smartstay.messaging.Channel;
 import ga.lephilo.smartstay.messaging.OutboundMessage;
 import ga.lephilo.smartstay.rooms.Room;
 import ga.lephilo.smartstay.rooms.RoomStatus;
@@ -128,17 +127,17 @@ class NotificationsTest extends ApiTestSupport {
 		Cookie me = session(guest);
 		mvc.perform(get("/api/me/notification-prefs").cookie(me))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.booking.email").value(true))
-			.andExpect(jsonPath("$.promos.email").value(false)); // no marketing consent yet
+			.andExpect(jsonPath("$.booking").value(true))
+			.andExpect(jsonPath("$.promos").value(false)); // no marketing consent yet
 
 		mvc.perform(put("/api/me/notification-prefs").with(csrf()).cookie(me).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"booking\":{\"email\":false,\"sms\":true},\"promos\":{\"email\":true}}"))
+				.content("{\"reminders\":false,\"promos\":true}"))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.booking.email").value(false))
-			.andExpect(jsonPath("$.promos.email").value(true));
+			.andExpect(jsonPath("$.reminders").value(false))
+			.andExpect(jsonPath("$.promos").value(true));
 		assertThat(guests.findById(guest.getGuestId()).orElseThrow().isMarketing()).as("promotions = marketing consent").isTrue();
 
-		// The booking confirmation now goes by SMS, and shows in the guest's message history.
+		// The booking confirmation goes by email, and shows in the guest's message history.
 		room(RoomType.DUO, RoomStatus.AVAILABLE);
 		LocalDate in = clock.today().plusDays(30);
 		MvcResult booked = mvc.perform(postJson("/api/reservations", """
@@ -146,19 +145,18 @@ class NotificationsTest extends ApiTestSupport {
 		assertThat(booked.getResponse().getStatus()).as(booked.getResponse().getContentAsString()).isEqualTo(201);
 		OutboundMessage sent = messages.findAll().stream()
 				.filter(m -> guest.getGuestId().equals(m.getGuestId())).findFirst().orElseThrow();
-		assertThat(sent.getChannel()).isEqualTo(Channel.SMS);
+		assertThat(sent.getRecipient()).isEqualTo(guest.getEmail());
 
 		Cookie desk = session(user(Role.RECEPTIONIST, false));
 		mvc.perform(get("/api/messages").param("guestId", guest.getGuestId().toString()).cookie(desk))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.items[0].template").value("booking-confirmation"))
-			.andExpect(jsonPath("$.items[0].channel").value("sms"))
 			.andExpect(jsonPath("$.items[0].body").isNotEmpty());
 		String ref = read(booked, "$.ref");
 		assertThat(notices(desk, "New web booking " + ref)).hasSize(1);
 
 		mvc.perform(get("/api/guests/" + guest.getGuestId() + "/notification-prefs").cookie(desk))
-			.andExpect(status().isOk()).andExpect(jsonPath("$.booking.sms").value(true));
+			.andExpect(status().isOk()).andExpect(jsonPath("$.booking").value(true));
 		mvc.perform(get("/api/guests/" + guest.getGuestId() + "/notification-prefs").cookie(session(user(Role.HOUSEKEEPING, false))))
 			.andExpect(status().isForbidden());
 	}
@@ -168,7 +166,7 @@ class NotificationsTest extends ApiTestSupport {
 		AppUser staff = user(Role.RECEPTIONIST, true);
 		login(staff.getEmail(), PASSWORD);
 		Cookie manager = session(user(Role.MANAGER, false));
-		MvcResult r = mvc.perform(get("/api/messages").param("channel", "sms").param("size", "200").cookie(manager))
+		MvcResult r = mvc.perform(get("/api/messages").param("size", "200").cookie(manager))
 			.andExpect(status().isOk()).andReturn();
 		List<Map<String, Object>> items = read(r, "$.items");
 		assertThat(items).filteredOn(m -> "login-code".equals(m.get("template"))).isNotEmpty()
@@ -176,8 +174,8 @@ class NotificationsTest extends ApiTestSupport {
 
 		mvc.perform(get("/api/messaging/status").cookie(manager))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.channels[?(@.channel=='sms')].provider").value("log"))
-			.andExpect(jsonPath("$.channels[?(@.channel=='whatsapp')].live").value(false));
+			.andExpect(jsonPath("$.email.provider").value("log"))
+			.andExpect(jsonPath("$.email.live").value(false));
 		mvc.perform(get("/api/messages").cookie(session(user(Role.HOUSEKEEPING, false)))).andExpect(status().isForbidden());
 		mvc.perform(get("/api/messaging/status").cookie(session(user(Role.GUEST, false)))).andExpect(status().isForbidden());
 	}

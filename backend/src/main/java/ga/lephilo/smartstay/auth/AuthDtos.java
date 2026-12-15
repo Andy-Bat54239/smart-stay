@@ -8,7 +8,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import ga.lephilo.smartstay.access.Role;
 import ga.lephilo.smartstay.guests.IdType;
-import ga.lephilo.smartstay.messaging.Channel;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -35,7 +34,7 @@ public final class AuthDtos {
 	}
 
 	/** Where a one-time code was sent ({@code destination} is masked). */
-	public record CodeSent(UUID challengeId, Channel channel, String destination) {
+	public record CodeSent(UUID challengeId, String destination) {
 	}
 
 	/** {@code status} is {@code signed-in} (with {@code user}) or {@code mfa} (with {@code challenge}). */
@@ -68,7 +67,6 @@ public final class AuthDtos {
 			@Size(max = 40) String idNumber,
 			List<@Size(max = 60) String> preferences,
 			Boolean marketing,
-			Channel verifyBy,
 			Lang lang) {
 	}
 

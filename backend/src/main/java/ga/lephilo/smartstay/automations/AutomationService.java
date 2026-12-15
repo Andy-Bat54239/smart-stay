@@ -3,7 +3,6 @@ package ga.lephilo.smartstay.automations;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -27,7 +26,6 @@ import ga.lephilo.smartstay.common.HotelProperties;
 import ga.lephilo.smartstay.common.Money;
 import ga.lephilo.smartstay.events.Live;
 import ga.lephilo.smartstay.events.Topic;
-import ga.lephilo.smartstay.messaging.Channel;
 import ga.lephilo.smartstay.messaging.GuestNotifier;
 import ga.lephilo.smartstay.reservations.ResStatus;
 import ga.lephilo.smartstay.reservations.Reservation;
@@ -35,14 +33,14 @@ import ga.lephilo.smartstay.reservations.ReservationRepository;
 import ga.lephilo.smartstay.rooms.RoomRepository;
 
 /**
- * Automated guest messages: the rules (on/off, channels) and sending one rule's message for one
- * booking, at most once ({@link AutoSends}), on the first of the rule's channels the guest accepts.
+ * Automated guest messages: the rules (on/off) and sending one rule's message for one
+ * booking, by email, at most once ({@link AutoSends}).
  */
 @Service
 public class AutomationService {
 
 	/** Frontend {@code AutoRule}. */
-	public record RuleDto(RuleId id, String en, String fr, When when, List<String> channels, boolean on, int sent30) {
+	public record RuleDto(RuleId id, String en, String fr, When when, boolean on, int sent30) {
 
 		public record When(String en, String fr) {
 		}
@@ -77,34 +75,17 @@ public class AutomationService {
 		return rules.findAllByOrderById().stream().map(r -> toDto(r, sent)).toList();
 	}
 
-	/** Switches a rule on or off and/or sets its channels (in the order they are tried). Managers and admins. */
+	/** Switches a rule on or off. Managers and admins. */
 	@Transactional
-	public RuleDto update(RuleId id, Boolean on, List<Channel> channels) {
+	public RuleDto update(RuleId id, Boolean on) {
 		SessionUser me = requireManager();
 		AutoRule r = rules.findById(id).orElseThrow(() -> ApiException.notFound("Automation"));
-		StringBuilder en = new StringBuilder();
-		StringBuilder fr = new StringBuilder();
 		if (on != null && on != r.isEnabled()) {
 			r.setEnabled(on);
-			en.append(on ? "switched on" : "paused");
-			fr.append(on ? "activée" : "suspendue");
-		}
-		if (channels != null) {
-			List<String> names = new LinkedHashSet<>(channels).stream().map(Channel::name).toList();
-			if (names.isEmpty()) {
-				throw ApiException.badRequest("channels-required", "Choose at least one channel");
-			}
-			if (!names.equals(r.getChannels())) {
-				r.setChannels(names);
-				String list = String.join(" → ", channels.stream().map(Channel::wire).distinct().toList());
-				en.append(en.isEmpty() ? "" : ", ").append("channels ").append(list);
-				fr.append(fr.isEmpty() ? "" : ", ").append("canaux ").append(list);
-			}
-		}
-		if (!en.isEmpty()) {
 			r.touched(me.name());
 			audit.record(AuditCat.SETTINGS, "automation.update", id.name(),
-					new Text("Automation “" + id.en + "”: " + en, "Automatisation « " + id.fr + " » : " + fr), Risk.LOW);
+					new Text("Automation “" + id.en + "”: " + (on ? "switched on" : "paused"),
+							"Automatisation « " + id.fr + " » : " + (on ? "activée" : "suspendue")), Risk.LOW);
 			live.changed(Topic.MESSAGING);
 		}
 		return toDto(r, sends.sentSince(Instant.now().minus(Duration.ofDays(30))));
@@ -128,15 +109,15 @@ public class AutomationService {
 	 * is still in a state the rule applies to (and, for the deposit reminder, that nothing is paid yet).
 	 */
 	@Transactional
-	public Channel remind(RuleId id, UUID reservationId) {
+	public boolean remind(RuleId id, UUID reservationId) {
 		Reservation r = reservations.findById(reservationId).orElse(null);
 		if (r == null || !STATUSES.getOrDefault(id, Set.of()).contains(r.getStatus())) {
-			return null;
+			return false;
 		}
 		if (id == RuleId.R6) {
 			Summary s = folios.summary(r);
 			if (s.paid() > 0 || s.total() <= 0) {
-				return null;
+				return false;
 			}
 		}
 		return deliver(id, r, Map.of());
@@ -144,24 +125,23 @@ public class AutomationService {
 
 	/**
 	 * Sends the rule's message for this booking unless it already did (or the rule is off). Must run in a
-	 * transaction: the message goes out after it commits. Returns the channel used (null: none accepted
-	 * or nothing to do).
+	 * transaction: the message goes out after it commits. Returns whether an email goes out
+	 * (false: refused, no address, or nothing to do).
 	 */
 	@Transactional
-	public Channel deliver(RuleId id, Reservation r, Map<String, String> extra) {
+	public boolean deliver(RuleId id, Reservation r, Map<String, String> extra) {
 		AutoRule rule = rules.findById(id).orElse(null);
 		if (rule == null || !rule.isEnabled() || !sends.claim(id, r.getId())) {
-			return null;
+			return false;
 		}
 		Map<String, String> vars = new HashMap<>(vars(r));
 		vars.putAll(extra);
-		List<Channel> order = rule.getChannels().stream().map(Channel::valueOf).toList();
-		Channel used = notifier.send(r.getGuestId(), id.template, vars, order);
-		sends.used(id, r.getId(), used);
-		if (used != null) {
-			live.changed(Topic.MESSAGING);
+		if (!notifier.send(r.getGuestId(), id.template, vars)) {
+			return false;
 		}
-		return used;
+		sends.sent(id, r.getId());
+		live.changed(Topic.MESSAGING);
+		return true;
 	}
 
 	/** Variables every reminder can use. */
@@ -182,8 +162,7 @@ public class AutomationService {
 
 	private static RuleDto toDto(AutoRule r, Map<RuleId, Integer> sent) {
 		RuleId id = r.getId();
-		return new RuleDto(id, id.en, id.fr, new RuleDto.When(id.whenEn, id.whenFr),
-				r.getChannels().stream().map(c -> Channel.valueOf(c).wire()).toList(), r.isEnabled(), sent.getOrDefault(id, 0));
+		return new RuleDto(id, id.en, id.fr, new RuleDto.When(id.whenEn, id.whenFr), r.isEnabled(), sent.getOrDefault(id, 0));
 	}
 
 	/** Staff only: guests have a notification centre but no automations or broadcasts. */

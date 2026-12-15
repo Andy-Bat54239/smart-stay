@@ -12,7 +12,6 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-import ga.lephilo.smartstay.messaging.Channel;
 
 /** {@code auto_send}: each rule acts at most once per booking. */
 @Repository
@@ -30,10 +29,9 @@ public class AutoSends {
 			.params(rule.name(), reservationId).update() == 1;
 	}
 
-	/** The channel used, or null: the guest accepts none of the rule's channels. */
-	public void used(RuleId rule, UUID reservationId, Channel channel) {
-		jdbc.sql("UPDATE auto_send SET channel = ? WHERE rule_id = ? AND reservation_id = ?")
-			.params(channel == null ? null : channel.name(), rule.name(), reservationId).update();
+	/** The email goes out. Not called when the guest refuses these messages or has no address. */
+	public void sent(RuleId rule, UUID reservationId) {
+		jdbc.sql("UPDATE auto_send SET sent = true WHERE rule_id = ? AND reservation_id = ?").params(rule.name(), reservationId).update();
 	}
 
 	/** Bookings among these the rule already acted on. */
@@ -48,15 +46,9 @@ public class AutoSends {
 	/** Messages actually sent per rule since {@code from}. */
 	public Map<RuleId, Integer> sentSince(Instant from) {
 		Map<RuleId, Integer> out = new EnumMap<>(RuleId.class);
-		jdbc.sql("SELECT rule_id, count(*) FROM auto_send WHERE channel IS NOT NULL AND at >= ? GROUP BY rule_id")
+		jdbc.sql("SELECT rule_id, count(*) FROM auto_send WHERE sent AND at >= ? GROUP BY rule_id")
 			.params(Timestamp.from(from))
 			.query((rs, n) -> out.put(RuleId.valueOf(rs.getString(1)), rs.getInt(2))).list();
 		return out;
-	}
-
-	/** The channel a rule used for a booking: empty if it hasn't acted, null inside if no channel was accepted. */
-	public java.util.Optional<String> channel(RuleId rule, UUID reservationId) {
-		return jdbc.sql("SELECT coalesce(channel, '') FROM auto_send WHERE rule_id = ? AND reservation_id = ?")
-			.params(rule.name(), reservationId).query(String.class).optional();
 	}
 }

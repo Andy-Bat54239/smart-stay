@@ -2,7 +2,6 @@ package ga.lephilo.smartstay.messaging;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -16,14 +15,12 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import ga.lephilo.smartstay.auth.AppUser;
 import ga.lephilo.smartstay.auth.AppUserRepository;
 import ga.lephilo.smartstay.auth.Lang;
-import ga.lephilo.smartstay.common.HotelProperties;
 import ga.lephilo.smartstay.guests.Guest;
 import ga.lephilo.smartstay.guests.GuestRepository;
 
 /**
- * Booking confirmations and payment receipts for guests. Sent once, on the first channel (email, SMS,
- * WhatsApp) the guest accepts for that kind of message ({@link ContactPrefs}) and has details for; in
- * the language of the guest's account, or French for guests without an account.
+ * Booking confirmations and payment receipts for guests. Sent by email, once, if the guest accepts that
+ * kind of message ({@link ContactPrefs}) and has an address; in the language of the guest's account, or French for guests without an account.
  *
  * <p>Messages go out only after the change is committed, and a failed send never undoes a booking
  * or a payment (it is logged in {@code outbound_message}).
@@ -39,63 +36,42 @@ public class GuestNotifier {
 	private final GuestRepository guests;
 	private final AppUserRepository users;
 	private final ContactPrefs prefs;
-	private final HotelProperties hotel;
 
-	public GuestNotifier(NotificationService notifications, GuestRepository guests, AppUserRepository users, ContactPrefs prefs,
-			HotelProperties hotel) {
-		this.hotel = hotel;
+	public GuestNotifier(NotificationService notifications, GuestRepository guests, AppUserRepository users, ContactPrefs prefs) {
 		this.notifications = notifications;
 		this.guests = guests;
 		this.users = users;
 		this.prefs = prefs;
 	}
 
-	public void send(UUID guestId, Template template, Map<String, String> vars) {
-		send(guestId, template, vars, ContactPrefs.CHANNELS);
-	}
-
 	/**
-	 * Sends on the first of {@code order} the guest accepts for this kind of message and has contact
-	 * details for. Returns that channel, or null when there is none (nothing is sent).
+	 * Emails the guest, unless they refuse this kind of message or have no address. Returns whether an email goes out.
 	 */
-	public Channel send(UUID guestId, Template template, Map<String, String> vars, List<Channel> order) {
+	public boolean send(UUID guestId, Template template, Map<String, String> vars) {
 		Guest g = guests.findById(guestId).orElse(null);
-		if (g == null) {
-			return null;
+		if (g == null || !accepts(g, template.category())) {
+			return false;
 		}
-		Channel channel = firstAccepted(g, template.category(), order);
-		if (channel == null) {
-			return null;
-		}
-		String to = address(g, channel);
 		Lang lang = lang(guestId);
 		Map<String, String> all = new java.util.HashMap<>(vars);
 		all.putIfAbsent("name", g.getName());
-		all.putIfAbsent("phone", hotel.phone());
 		all.replaceAll((k, v) -> v.startsWith("date:") ? date(LocalDate.parse(v.substring(5)), lang)
 				: v.startsWith(BOTH) ? v.substring(BOTH.length()).split("\u0000", 2)[lang == Lang.FR ? 1 : 0] : v);
+		String to = g.getEmail();
 		afterCommit(() -> {
 			try {
-				notifications.send(channel, to, lang, template, all, guestId);
+				notifications.send(to, lang, template, all, guestId);
 			}
 			catch (RuntimeException ex) {
 				log.warn("{} for guest {} not sent: {}", template, guestId, ex.getMessage());
 			}
 		});
-		return channel;
+		return true;
 	}
 
-	/** The first channel of {@code order} the guest accepts for {@code category} (any, if null) and has details for. */
-	public Channel firstAccepted(Guest g, PrefCategory category, List<Channel> order) {
-		return order.stream()
-				.filter(ch -> address(g, ch) != null)
-				.filter(ch -> category == null || prefs.allows(g, category, ch))
-				.findFirst().orElse(null);
-	}
-
-	public static String address(Guest g, Channel ch) {
-		String a = ch.usesPhone() ? g.getPhone() : g.getEmail();
-		return a == null || a.isBlank() ? null : a;
+	/** The guest has an email address and accepts this kind of message (any, if null). */
+	public boolean accepts(Guest g, PrefCategory category) {
+		return g.getEmail() != null && !g.getEmail().isBlank() && (category == null || prefs.allows(g, category));
 	}
 
 	/** The language of the guest's account, French for guests without one. */

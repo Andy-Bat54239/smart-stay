@@ -2,7 +2,7 @@ package ga.lephilo.smartstay.messaging;
 
 import ga.lephilo.smartstay.common.WireEnum;
 
-/** Kinds of guest messages a guest can opt in or out of, per channel. */
+/** Kinds of guest messages a guest can opt in or out of. */
 public enum PrefCategory implements WireEnum {
 	/** Booking confirmations, changes and payment receipts. */
 	BOOKING,

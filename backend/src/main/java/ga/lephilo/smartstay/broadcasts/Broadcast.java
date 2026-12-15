@@ -1,14 +1,9 @@
 package ga.lephilo.smartstay.broadcasts;
 
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.UUID;
 
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
-import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -30,10 +25,6 @@ public class Broadcast {
 	private BroadcastKind kind;
 	@Enumerated(EnumType.STRING)
 	private Audience audience;
-	/** Channel names, in the order they are tried; empty for staff. */
-	@JdbcTypeCode(SqlTypes.ARRAY)
-	@Column(nullable = false)
-	private List<String> channels = new ArrayList<>();
 	private Instant scheduledAt;
 	@Enumerated(EnumType.STRING)
 	private BroadcastStatus status = BroadcastStatus.SCHEDULED;
@@ -47,13 +38,12 @@ public class Broadcast {
 	protected Broadcast() {
 	}
 
-	public Broadcast(String title, String body, BroadcastKind kind, Audience audience, List<String> channels, Instant scheduledAt, UUID byId,
+	public Broadcast(String title, String body, BroadcastKind kind, Audience audience, Instant scheduledAt, UUID byId,
 			String byName) {
 		this.title = title;
 		this.body = body;
 		this.kind = kind;
 		this.audience = audience;
-		this.channels = new ArrayList<>(channels);
 		this.scheduledAt = scheduledAt;
 		this.byId = byId;
 		this.byName = byName;
@@ -65,7 +55,6 @@ public class Broadcast {
 	public String getBody() { return body; }
 	public BroadcastKind getKind() { return kind; }
 	public Audience getAudience() { return audience; }
-	public List<String> getChannels() { return channels; }
 	public Instant getScheduledAt() { return scheduledAt; }
 	public BroadcastStatus getStatus() { return status; }
 	public void setStatus(BroadcastStatus status) { this.status = status; }

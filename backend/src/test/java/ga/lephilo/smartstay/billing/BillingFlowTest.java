@@ -120,7 +120,7 @@ class BillingFlowTest extends ApiTestSupport {
 
 		// guests without an account get French messages, method included
 		assertThat(messages.findAll()).anyMatch(m -> guest.getEmail().equals(m.getRecipient()) && m.getTemplate() == Template.PAYMENT_RECEIPT
-				&& m.getBody().contains("par espèces"));
+				&& m.getBody().contains("Payé par: Espèces"));
 	}
 
 	@Test

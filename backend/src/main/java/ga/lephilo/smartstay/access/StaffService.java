@@ -22,7 +22,6 @@ import ga.lephilo.smartstay.auth.OtpService;
 import ga.lephilo.smartstay.auth.SessionRevoker;
 import ga.lephilo.smartstay.auth.UserStatus;
 import ga.lephilo.smartstay.common.ApiException;
-import ga.lephilo.smartstay.messaging.Channel;
 
 /** Staff accounts (Security → Staff). Staff are never self-registered: an admin invites them. */
 @Service
@@ -58,7 +57,7 @@ public class StaffService {
 		u.setShift(r.shift());
 		u.setMfaEnabled(r.mfa() == null || r.mfa());
 		u = users.save(u);
-		otp.issue(u, OtpPurpose.INVITE, Channel.EMAIL, false);
+		otp.issue(u, OtpPurpose.INVITE, false);
 		audit.record(AuditCat.USER, "user.create", u.getId().toString(),
 				new Text("Created staff account " + u.getEmail() + " (" + u.getRole().wire() + ")",
 						"Compte " + u.getEmail() + " créé (" + u.getRole().wire() + ")"), null);
@@ -135,7 +134,7 @@ public class StaffService {
 		if (u.getStatus() != UserStatus.INVITED) {
 			throw ApiException.badRequest("invalid-status", "This account is already activated");
 		}
-		otp.issue(u, OtpPurpose.INVITE, Channel.EMAIL, false);
+		otp.issue(u, OtpPurpose.INVITE, false);
 		audit.record(AuditCat.USER, "user.reinvite", u.getId().toString(),
 				new Text("Re-sent invitation to " + u.getEmail(), "Invitation renvoyée à " + u.getEmail()), null);
 	}

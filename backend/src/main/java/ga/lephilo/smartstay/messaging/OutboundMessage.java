@@ -23,9 +23,6 @@ public class OutboundMessage {
 	private UUID id;
 	@Column(nullable = false)
 	private Instant at = Instant.now();
-	@Enumerated(EnumType.STRING)
-	@Column(nullable = false)
-	private Channel channel;
 	@Column(nullable = false)
 	private String recipient;
 	@Enumerated(EnumType.STRING)
@@ -47,9 +44,8 @@ public class OutboundMessage {
 	protected OutboundMessage() {
 	}
 
-	OutboundMessage(Channel channel, String recipient, Template template, Lang lang, String body, String provider, UUID guestId) {
+	OutboundMessage(String recipient, Template template, Lang lang, String body, String provider, UUID guestId) {
 		this.guestId = guestId;
-		this.channel = channel;
 		this.recipient = recipient;
 		this.template = template;
 		this.lang = lang;
@@ -69,7 +65,6 @@ public class OutboundMessage {
 
 	public UUID getId() { return id; }
 	public Instant getAt() { return at; }
-	public Channel getChannel() { return channel; }
 	public String getRecipient() { return recipient; }
 	public Template getTemplate() { return template; }
 	public Lang getLang() { return lang; }

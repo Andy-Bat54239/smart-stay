@@ -10,15 +10,13 @@ import org.springframework.web.bind.annotation.RestController;
 
 import ga.lephilo.smartstay.access.Module;
 import ga.lephilo.smartstay.access.RequiresPermission;
-import ga.lephilo.smartstay.messaging.Channel;
 
 /** The automated guest messages: staff can read them, managers and administrators change them. */
 @RestController
 @RequiresPermission(module = Module.NOTIFICATIONS)
 public class AutomationController {
 
-	/** Either or both; {@code channels} in the order they are tried. */
-	public record RulePatch(Boolean on, List<Channel> channels) {
+	public record RulePatch(Boolean on) {
 	}
 
 	private final AutomationService automations;
@@ -35,6 +33,6 @@ public class AutomationController {
 
 	@PatchMapping("/api/automations/{id}")
 	public AutomationService.RuleDto update(@PathVariable RuleId id, @RequestBody RulePatch patch) {
-		return automations.update(id, patch.on(), patch.channels());
+		return automations.update(id, patch.on());
 	}
 }

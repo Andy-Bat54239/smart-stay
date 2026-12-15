@@ -41,17 +41,16 @@ class AuthFlowTest extends ApiTestSupport {
 	}
 
 	@Test
-	void staffWithMfaNeedTheSmsCode() throws Exception {
+	void staffWithMfaNeedTheCodeSentByEmail() throws Exception {
 		AppUser marc = user(Role.RECEPTIONIST, true);
 		MvcResult r = login(marc.getEmail(), PASSWORD);
 
 		assertThat((String) read(r, "$.status")).isEqualTo("mfa");
-		assertThat((String) read(r, "$.challenge.channel")).isEqualTo("sms");
-		assertThat((String) read(r, "$.challenge.destination")).startsWith("•• ");
+		assertThat((String) read(r, "$.challenge.destination")).isEqualTo(marc.getEmail().charAt(0) + "•••@test.ga");
 		assertThat(r.getResponse().getCookie(SESSION_COOKIE)).isNull();
 		String challengeId = read(r, "$.challenge.challengeId");
 
-		String code = lastCode(marc.getPhone());
+		String code = lastCode(marc.getEmail());
 		String wrong = code.equals("000000") ? "111111" : "000000";
 		mvc.perform(postJson("/api/auth/mfa", "{\"challengeId\":\"%s\",\"code\":\"%s\"}".formatted(challengeId, wrong)))
 			.andExpect(status().isBadRequest())
@@ -72,7 +71,7 @@ class AuthFlowTest extends ApiTestSupport {
 	void aCodeWorksOnlyOnce() throws Exception {
 		AppUser u = user(Role.MANAGER, true);
 		String challengeId = read(login(u.getEmail(), PASSWORD), "$.challenge.challengeId");
-		String body = "{\"challengeId\":\"%s\",\"code\":\"%s\"}".formatted(challengeId, lastCode(u.getPhone()));
+		String body = "{\"challengeId\":\"%s\",\"code\":\"%s\"}".formatted(challengeId, lastCode(u.getEmail()));
 
 		mvc.perform(postJson("/api/auth/mfa", body)).andExpect(status().isOk());
 		mvc.perform(postJson("/api/auth/mfa", body))
@@ -84,7 +83,7 @@ class AuthFlowTest extends ApiTestSupport {
 	void fiveWrongCodesBurnTheChallenge() throws Exception {
 		AppUser u = user(Role.FINANCE, true);
 		String challengeId = read(login(u.getEmail(), PASSWORD), "$.challenge.challengeId");
-		String code = lastCode(u.getPhone());
+		String code = lastCode(u.getEmail());
 		String wrong = code.equals("123456") ? "654321" : "123456";
 
 		for (int i = 0; i < 4; i++) {
@@ -111,14 +110,14 @@ class AuthFlowTest extends ApiTestSupport {
 	void signingInAgainRightAfterASuccessfulSignInSendsANewCode() throws Exception {
 		AppUser u = user(Role.MANAGER, true);
 		String first = read(login(u.getEmail(), PASSWORD), "$.challenge.challengeId");
-		mvc.perform(postJson("/api/auth/mfa", "{\"challengeId\":\"%s\",\"code\":\"%s\"}".formatted(first, lastCode(u.getPhone()))))
+		mvc.perform(postJson("/api/auth/mfa", "{\"challengeId\":\"%s\",\"code\":\"%s\"}".formatted(first, lastCode(u.getEmail()))))
 			.andExpect(status().isOk());
 
 		MvcResult again = login(u.getEmail(), PASSWORD);
 		assertThat(again.getResponse().getStatus()).as(again.getResponse().getContentAsString()).isEqualTo(200);
 		String second = read(again, "$.challenge.challengeId");
 		assertThat(second).isNotEqualTo(first);
-		mvc.perform(postJson("/api/auth/mfa", "{\"challengeId\":\"%s\",\"code\":\"%s\"}".formatted(second, lastCode(u.getPhone()))))
+		mvc.perform(postJson("/api/auth/mfa", "{\"challengeId\":\"%s\",\"code\":\"%s\"}".formatted(second, lastCode(u.getEmail()))))
 			.andExpect(status().isOk());
 	}
 
@@ -126,7 +125,7 @@ class AuthFlowTest extends ApiTestSupport {
 	void signingInAgainAfterABurntCodeWaitsForTheCooldownWithAClearAnswer() throws Exception {
 		AppUser u = user(Role.FINANCE, true);
 		String challengeId = read(login(u.getEmail(), PASSWORD), "$.challenge.challengeId");
-		String wrong = lastCode(u.getPhone()).equals("123456") ? "654321" : "123456";
+		String wrong = lastCode(u.getEmail()).equals("123456") ? "654321" : "123456";
 		for (int i = 0; i < 5; i++) {
 			mvc.perform(postJson("/api/auth/mfa", "{\"challengeId\":\"%s\",\"code\":\"%s\"}".formatted(challengeId, wrong)));
 		}
@@ -171,20 +170,20 @@ class AuthFlowTest extends ApiTestSupport {
 		String phone = "+241 06 55 44 33";
 		String body = """
 				{"name":"Awa Nguema","email":"%s","phone":"%s","password":"Philo-2026x","nationality":"Gabon",
-				 "idType":"CNI","idNumber":"GA123","preferences":["Sea view"],"verifyBy":"sms","lang":"fr"}""".formatted(email, phone);
+				 "idType":"CNI","idNumber":"GA123","preferences":["Sea view"],"lang":"fr"}""".formatted(email, phone);
 
 		MvcResult reg = mvc.perform(postJson("/api/auth/register", body))
 			.andExpect(status().isCreated())
-			.andExpect(jsonPath("$.channel").value("sms"))
+			.andExpect(jsonPath("$.destination").value("n•••@test.ga"))
 			.andReturn();
 		String challengeId = read(reg, "$.challengeId");
-		assertThat(messages.findFirstByRecipientOrderByAtDesc(phone).orElseThrow().getBody()).startsWith("Bienvenue Awa");
+		assertThat(messages.findFirstByRecipientOrderByAtDesc(email).orElseThrow().getBody()).startsWith("Bienvenue Awa");
 
 		MvcResult early = login(email, "Philo-2026x");
 		assertThat((String) read(early, "$.code")).isEqualTo("account-not-verified");
 
 		MvcResult done = mvc.perform(postJson("/api/auth/register/verify",
-				"{\"challengeId\":\"%s\",\"code\":\"%s\"}".formatted(challengeId, lastCode(phone))))
+				"{\"challengeId\":\"%s\",\"code\":\"%s\"}".formatted(challengeId, lastCode(email))))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.role").value("guest"))
 			.andExpect(jsonPath("$.lang").value("fr"))
