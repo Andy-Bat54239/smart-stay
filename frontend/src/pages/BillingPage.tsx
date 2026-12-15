@@ -25,8 +25,10 @@ import { BillingSettings, type PromoDto } from '@/components/billing/BillingSett
 import { PAY_FAILURES, useApiError } from '@/api/errors';
 import { apiMode } from '@/api/mode';
 import { requestMobileMoney, useIntent } from '@/api/payments';
-import type { IntentDto, PaymentDto, ReconciliationDto } from '@/api/types';
-import { isoDay, toPayment } from '@/api/mappers';
+import type { GuestDto, IntentDto, PaymentDto, ReconciliationDto } from '@/api/types';
+import { isoDay, stubGuest, toGuest, toPayment } from '@/api/mappers';
+import { canView } from '@/components/layout/nav';
+import { useOldFolio, type FolioRecord } from '@/api/history';
 import { useApiGet, useLocalPage, usePaged } from '@/api/paged';
 import { Pager } from '@/components/ui/Pager';
 
@@ -55,13 +57,18 @@ function usePromos(version: number): Promos {
 
 type Panel = null | 'charge' | 'discount' | 'pay' | 'refund' | 'split';
 
-function FolioView({ r, promos }: { r: Reservation; promos: Promos }) {
+/** {@code old}: the money of a folio outside the store's working set (API mode). */
+function FolioView({ r, promos, old }: { r: Reservation; promos: Promos; old?: FolioRecord }) {
   const PROMOS = promos;
   const { t, lang } = useLanguage();
   const store = useStore();
   const { session } = useSession();
-  const f = folio(r, store);
-  const g = store.guest(r.guestId);
+  const f = folio(r, old ? { rooms: store.rooms, charges: old.charges, payments: old.payments } : store);
+  const known = store.guest(r.guestId);
+  // An old booking's guest may be outside the store too; finance only gets the name.
+  const seesGuests = !!session && canView(store.permissions, session.role, 'guests');
+  const fetched = useApiGet<GuestDto>(old && !known && seesGuests ? `/guests/${r.guestId}` : null);
+  const g = known ?? (fetched ? toGuest(fetched) : r.guestName ? stubGuest(r.guestId, r.guestName) : undefined);
   const [panel, setPanel] = useState<Panel>(null);
   const [chg, setChg] = useState({ kind: 'service' as Charge['kind'], desc: '', amount: '' });
   const [disc, setDisc] = useState({ code: '', pct: '' });
@@ -414,11 +421,15 @@ export default function BillingPage() {
     .filter(({ r }) => filter === 'all' || (filter === 'open' && r.status !== 'checked-out') || (filter === 'paid' && folios.find((x) => x.r.id === r.id)!.f.balance <= 0) || (filter === 'due' && folios.find((x) => x.r.id === r.id)!.f.balance > 0))
     .filter(({ r }) => !q || `${store.guest(r.guestId)?.name} ${r.ref}`.toLowerCase().includes(q.toLowerCase()));
   const folioPage = useLocalPage(list, [q, filter]);
-  const selected = list.find((x) => x.r.id === params.get('folio')) ?? list[0];
+  // The folio in the address is the one shown, whatever the filter; never another guest's bill in its place.
+  const wanted = params.get('folio');
+  const inStore = store.reservations.find((r) => r.id === wanted);
+  const { record: old, failed } = useOldFolio(wanted && !inStore ? wanted : null);
+  const selected = wanted ? inStore ?? old?.r : list[0]?.r;
   // pin the selection so it doesn't jump when balances re-sort the list
   useEffect(() => {
-    if (selected && params.get('folio') !== selected.r.id) setParams({ folio: selected.r.id }, { replace: true });
-  }, [selected?.r.id]); // eslint-disable-line
+    if (!wanted && selected) setParams({ folio: selected.id }, { replace: true });
+  }, [wanted, selected?.id]); // eslint-disable-line
 
   const fail = useApiError();
   // API mode: the store holds recent money only, so all-time and today's totals come from the server.
@@ -479,7 +490,7 @@ export default function BillingPage() {
             </div>
             <div className="max-h-[640px] overflow-y-auto p-2 scrollbar-thin">
               {folioPage.items.map(({ r, f }) => (
-                <button key={r.id} onClick={() => setParams({ folio: r.id }, { replace: true })} className={cn('w-full rounded-xl px-3 py-2.5 text-left', selected?.r.id === r.id ? 'bg-accent-soft' : 'hover:bg-surface-2')}>
+                <button key={r.id} onClick={() => setParams({ folio: r.id }, { replace: true })} className={cn('w-full rounded-xl px-3 py-2.5 text-left', selected?.id === r.id ? 'bg-accent-soft' : 'hover:bg-surface-2')}>
                   <div className="flex items-center justify-between"><span className="text-[13px] font-semibold text-foreground">{store.guest(r.guestId)?.name}</span><span className={cn('text-xs font-bold tabular', f.balance > 0 ? 'text-warn' : 'text-ok')}>{f.balance > 0 ? compact(f.balance) : '✓'}</span></div>
                   <div className="flex justify-between text-[11px] text-muted"><span className="font-mono">{r.ref}</span><span>{fmtDate(r.checkIn, lang)} → {fmtDate(r.checkOut, lang)}</span></div>
                 </button>
@@ -488,7 +499,13 @@ export default function BillingPage() {
             </div>
             <Pager paged={folioPage} />
           </Card>
-          {selected ? <FolioView key={selected.r.id} r={selected.r} promos={promos} /> : <Card className="p-10 text-center text-muted">{t('Select a folio', 'Choisissez une facture')}</Card>}
+          {selected ? (
+            <FolioView key={selected.id} r={selected} promos={promos} old={inStore ? undefined : old ?? undefined} />
+          ) : (
+            <Card className="p-10 text-center text-muted">
+              {!wanted ? t('Select a folio', 'Choisissez une facture') : failed ? t('This folio couldn’t be opened. Choose one in the list.', 'Impossible d’ouvrir cette facture. Choisissez-en une dans la liste.') : t('Loading the folio…', 'Chargement de la facture…')}
+            </Card>
+          )}
         </div>
       )}
       {tab === 'recon' && <Reconciliation />}

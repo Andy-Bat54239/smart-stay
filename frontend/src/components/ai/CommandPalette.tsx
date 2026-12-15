@@ -2,12 +2,14 @@ import { Command } from 'cmdk';
 import { useNavigate } from 'react-router';
 import { AnimatePresence, motion } from 'motion/react';
 import { useState } from 'react';
-import { BedDouble, CalendarPlus, CornerDownLeft, Languages, LogOut, Moon, Search, Sun, User } from 'lucide-react';
+import { BedDouble, CalendarPlus, CalendarRange, CornerDownLeft, Languages, LogOut, Moon, Search, Sun, User } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useSession } from '@/context/SessionContext';
 import { useTheme } from '@/context/ThemeContext';
 import { useStore } from '@/data/store';
-import { canSee, NAV } from '../layout/nav';
+import { useHistorySearch } from '@/api/history';
+import type { Module } from '@/data/seed2';
+import { canSee, canView, NAV } from '../layout/nav';
 import { RoomStatusBadge, ResStatusBadge } from '../ui/status';
 import { Kbd } from '../ui/misc';
 import { useAI } from './AIContext';
@@ -27,6 +29,12 @@ export function CommandPalette() {
   const [q, setQ] = useState('');
   const role = session?.role;
   const staff = role && role !== 'guest';
+  const sees = (m: Module) => !!role && canView(store.permissions, role, m);
+  // Finance opens bookings as folios.
+  const seesReservations = sees('reservations');
+  const seesBookings = seesReservations || sees('billing');
+  // API mode: the store only holds recent bookings, so the server searches the whole history.
+  const found = useHistorySearch(paletteOpen ? q : '');
 
   const close = () => {
     setPaletteOpen(false);
@@ -115,17 +123,29 @@ export function CommandPalette() {
                         </Command.Item>
                       ))}
                     </Command.Group>
-                    <Command.Group heading={t('Guests & bookings', 'Clients & réservations')} className={group}>
-                      {store.reservations.slice(0, 30).map((r) => {
-                        const g = store.guest(r.guestId);
-                        return (
-                          <Command.Item key={r.id} value={`${g?.name} ${r.ref} ${g?.email}`} onSelect={run(() => navigate(`/reservations?res=${r.id}`))} className={item}>
-                            <User /> <span className="flex-1">{g?.name} <span className="text-muted">· {r.ref} · {fmtDate(r.checkIn, lang)}</span></span>
-                            <ResStatusBadge status={r.status} />
+                    {seesBookings && (
+                      <Command.Group heading={t('Bookings', 'Réservations')} className={group}>
+                        {(found?.bookings ?? store.reservations).map((r) => {
+                          const g = store.guest(r.guestId);
+                          const name = g?.name ?? r.guestName;
+                          return (
+                            <Command.Item key={r.id} value={`${name} ${r.ref} ${g?.email ?? ''}`} keywords={found ? [found.q] : undefined} onSelect={run(() => navigate(seesReservations ? `/reservations?res=${r.id}` : `/billing?folio=${r.id}`))} className={item}>
+                              <CalendarRange /> <span className="flex-1">{name} <span className="text-muted">· {r.ref} · {fmtDate(r.checkIn, lang, 'd MMM yyyy')}</span></span>
+                              <ResStatusBadge status={r.status} />
+                            </Command.Item>
+                          );
+                        })}
+                      </Command.Group>
+                    )}
+                    {sees('guests') && (
+                      <Command.Group heading={t('Guests', 'Clients')} className={group}>
+                        {(found?.guests ?? store.guests).map((g) => (
+                          <Command.Item key={g.id} value={`guest client ${g.name} ${g.email} ${g.phone} ${g.id}`} keywords={found ? [found.q] : undefined} onSelect={run(() => navigate(`/guests?guest=${g.id}`))} className={item}>
+                            <User /> <span className="flex-1">{g.name} <span className="text-muted">· {g.email || g.phone}</span></span>
                           </Command.Item>
-                        );
-                      })}
-                    </Command.Group>
+                        ))}
+                      </Command.Group>
+                    )}
                   </>
                 )}
               </Command.List>

@@ -66,3 +66,47 @@ test('finance pages through the whole payment ledger', async ({ page }) => {
   await page.getByRole('button', { name: 'Next page' }).click();
   await expect(page.getByText(`11–20 of ${total}`)).toBeVisible();
 });
+
+test('a link to an old folio opens that folio, not another guest\'s', async ({ page }) => {
+  const old = await oldPaidStay();
+  await signInStaff(page, STAFF.finance);
+  await page.goto(`/billing?folio=${old.id}`);
+  const invoice = page.locator('.print-area');
+  await expect(invoice.getByText(old.ref, { exact: true })).toBeVisible();
+  await expect(invoice.getByText(old.name, { exact: true })).toBeVisible();
+  await expect(invoice.getByText('No payments yet.')).toBeHidden(); // its payments came with it
+  await expect(invoice.getByText('Paid', { exact: true }).first()).toBeVisible();
+
+  // An unknown folio says so instead of showing the first open one.
+  await page.goto('/billing?folio=00000000-0000-0000-0000-000000000000');
+  await expect(page.getByText('This folio couldn’t be opened.')).toBeVisible();
+  await expect(invoice).toBeHidden();
+});
+
+test('the command palette finds bookings and guests from last year', async ({ page }) => {
+  const old = await oldPaidStay();
+  await signInStaff(page, STAFF.marc);
+  const search = page.getByPlaceholder('Search or ask Philo AI anything…');
+
+  await page.keyboard.press('ControlOrMeta+k');
+  await search.fill(old.ref);
+  await page.getByRole('option', { name: new RegExp(`${old.name}.*${old.ref}`) }).click();
+  await expect(page).toHaveURL(new RegExp(`/reservations\\?res=${old.id}`));
+  await expect(page.getByRole('dialog').getByText(old.name)).toBeVisible();
+
+  await page.goto('/dashboard');
+  await page.keyboard.press('ControlOrMeta+k');
+  await search.fill(old.name);
+  await page.getByRole('group', { name: 'Guests' }).getByRole('option', { name: old.name }).first().click();
+  await expect(page).toHaveURL(/\/guests\?guest=/);
+});
+
+test('finance opens an old booking from the palette as a folio', async ({ page }) => {
+  const old = await oldPaidStay();
+  await signInStaff(page, STAFF.finance);
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.getByPlaceholder('Search or ask Philo AI anything…').fill(old.ref);
+  await page.getByRole('option', { name: new RegExp(old.ref) }).filter({ hasText: old.name }).click();
+  await expect(page).toHaveURL(new RegExp(`/billing\\?folio=${old.id}`));
+  await expect(page.locator('.print-area').getByText(old.ref, { exact: true })).toBeVisible();
+});
