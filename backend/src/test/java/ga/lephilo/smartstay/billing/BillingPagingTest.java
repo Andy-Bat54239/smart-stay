@@ -85,6 +85,34 @@ class BillingPagingTest extends ApiTestSupport {
 	}
 
 	@Test
+	void anOldFolioIsFoundAndOpenedWithItsMoneyButNotItsNote() throws Exception {
+		Guest g = guestRecord("Ancien Dossier");
+		Reservation old = new Reservation("PB-" + UUID.randomUUID().toString().substring(0, 8), g.getId(), RoomType.SOLO, today.minusDays(300),
+				today.minusDays(299), 1, BookingChannel.DIRECT, 49995, "Private note");
+		old.setStatus(ResStatus.CHECKED_OUT);
+		old = reservations.save(old);
+		Charge charge = charges.save(new Charge(old.getId(), Instant.now(), "Minibar", "Minibar", 1000, ChargeKind.FNB, null, null));
+		Payment paid = pay(old, folios.summary(old).total(), Instant.now());
+
+		MvcResult found = get200("/api/billing/folios/page?size=5&q=" + old.getRef());
+		assertThat((List<String>) read(found, "$.items[*].ref")).containsExactly(old.getRef());
+		assertThat((Object) read(found, "$.items[0].note")).isNull();
+
+		MvcResult one = get200("/api/billing/folios/" + old.getId());
+		assertThat((String) read(one, "$.reservation.guestName")).isEqualTo("Ancien Dossier");
+		assertThat((Object) read(one, "$.reservation.note")).isNull();
+		assertThat((Integer) read(one, "$.reservation.balance")).isZero();
+		assertThat((List<String>) read(one, "$.charges[*].id")).containsExactly(charge.getId().toString());
+		assertThat((List<String>) read(one, "$.payments[*].id")).containsExactly(paid.getId().toString());
+
+		Cookie housekeeping = session(user(Role.HOUSEKEEPING, false));
+		for (String path : List.of("/api/billing/folios/" + old.getId(), "/api/billing/folios/page")) {
+			assertThat(mvc.perform(get(path).cookie(housekeeping)).andReturn().getResponse().getStatus()).isEqualTo(403);
+		}
+		assertThat(mvc.perform(get("/api/billing/folios/" + UUID.randomUUID()).cookie(finance)).andReturn().getResponse().getStatus()).isEqualTo(404);
+	}
+
+	@Test
 	void theLedgerComesAPageAtATimeNewestFirst() throws Exception {
 		Guest g = guestRecord("Ledger Pages");
 		Reservation r = stay(g, today.minusDays(2), ResStatus.CHECKED_OUT);

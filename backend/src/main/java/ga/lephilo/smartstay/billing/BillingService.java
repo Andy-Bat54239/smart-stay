@@ -31,6 +31,7 @@ import ga.lephilo.smartstay.auth.CurrentUser;
 import ga.lephilo.smartstay.auth.SessionUser;
 import ga.lephilo.smartstay.billing.BillingDtos.ChargeDto;
 import ga.lephilo.smartstay.billing.BillingDtos.FolioDto;
+import ga.lephilo.smartstay.billing.BillingDtos.FolioRecord;
 import ga.lephilo.smartstay.billing.BillingDtos.MethodTotal;
 import ga.lephilo.smartstay.billing.BillingDtos.NewCharge;
 import ga.lephilo.smartstay.billing.BillingDtos.NewDiscount;
@@ -107,11 +108,28 @@ public class BillingService {
 	@Transactional(readOnly = true)
 	public List<ReservationDto> folios(boolean current) {
 		access.requireStaff(CurrentUser.require(), Perm.VIEW);
-		return reservationService.list(null, null, null, null, current).stream()
-				.map(r -> new ReservationDto(r.id(), r.ref(), r.guestId(), r.guestName(), r.roomId(), r.roomNumber(), r.roomType(), r.checkIn(),
-						r.checkOut(), r.nights(), r.adults(), r.status(), r.channel(), r.addOns(), r.nightlyRate(), r.total(), r.paid(), r.balance(),
-						null, r.createdAt(), r.vatRate(), r.serviceRate()))
-				.toList();
+		return reservationService.list(null, null, null, null, current).stream().map(BillingService::withoutNote).toList();
+	}
+
+	/** The whole history of {@link #folios}, one page at a time, newest first; {@code q} matches ref, guest name and room number. */
+	@Transactional(readOnly = true)
+	public PageOf<ReservationDto> folioPage(String q, int page, int size) {
+		access.requireStaff(CurrentUser.require(), Perm.VIEW);
+		ReservationService.ReservationPage found = reservationService.page(q, null, null, null, null, null, page, size);
+		return new PageOf<>(found.items().stream().map(BillingService::withoutNote).toList(), found.total(), found.page(), found.size());
+	}
+
+	/** One booking with its charges and payments, however old: what the billing page needs for a folio outside its store. */
+	@Transactional(readOnly = true)
+	public FolioRecord folioRecord(UUID reservationId) {
+		access.requireStaff(CurrentUser.require(), Perm.VIEW);
+		return new FolioRecord(withoutNote(reservationService.get(reservationId)), charges(reservationId, false), folio(reservationId).payments());
+	}
+
+	private static ReservationDto withoutNote(ReservationDto r) {
+		return new ReservationDto(r.id(), r.ref(), r.guestId(), r.guestName(), r.roomId(), r.roomNumber(), r.roomType(), r.checkIn(),
+				r.checkOut(), r.nights(), r.adults(), r.status(), r.channel(), r.addOns(), r.nightlyRate(), r.total(), r.paid(), r.balance(),
+				null, r.createdAt(), r.vatRate(), r.serviceRate());
 	}
 
 	@Transactional(readOnly = true)

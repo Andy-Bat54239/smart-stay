@@ -26,6 +26,7 @@ import ga.lephilo.smartstay.access.RequiresPermission;
 import ga.lephilo.smartstay.common.PageOf;
 import ga.lephilo.smartstay.billing.BillingDtos.ChargeDto;
 import ga.lephilo.smartstay.billing.BillingDtos.FolioDto;
+import ga.lephilo.smartstay.billing.BillingDtos.FolioRecord;
 import ga.lephilo.smartstay.billing.BillingDtos.NewCharge;
 import ga.lephilo.smartstay.billing.BillingDtos.NewDiscount;
 import ga.lephilo.smartstay.billing.BillingDtos.NewPayment;
@@ -122,6 +123,20 @@ public class BillingController {
 	@RequiresPermission(module = Module.BILLING)
 	public List<ReservationDto> folios(@RequestParam(required = false) String scope) {
 		return billing.folios("current".equals(scope));
+	}
+
+	@GetMapping("/api/billing/folios/page")
+	@RequiresPermission(module = Module.BILLING)
+	public PageOf<ReservationDto> folioPage(@RequestParam(required = false) String q, @RequestParam(defaultValue = "0") int page,
+			@RequestParam(defaultValue = "" + PageOf.DEFAULT_SIZE) int size) {
+		return billing.folioPage(q, page, size);
+	}
+
+	/** One folio with its charges and payments, also when it is too old for {@code scope=current}. */
+	@GetMapping("/api/billing/folios/{id}")
+	@RequiresPermission(module = Module.BILLING)
+	public FolioRecord folioRecord(@PathVariable UUID id) {
+		return billing.folioRecord(id);
 	}
 
 	@GetMapping("/api/reservations/{id}/invoice.pdf")

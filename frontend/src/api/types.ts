@@ -80,6 +80,13 @@ export interface ReservationDto {
   serviceRate: number;
 }
 
+/** GET /billing/folios/{id}: one booking with its money, however old. */
+export interface FolioRecordDto {
+  reservation: ReservationDto;
+  charges: ChargeDto[];
+  payments: PaymentDto[];
+}
+
 export interface ChargeDto {
   id: string;
   resId: string;

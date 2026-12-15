@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.UUID;
 
 import ga.lephilo.smartstay.pricing.Taxes.TaxAmount;
+import ga.lephilo.smartstay.reservations.ReservationDtos.ReservationDto;
 import ga.lephilo.smartstay.reservations.ResStatus;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -47,6 +48,10 @@ public final class BillingDtos {
 	/** A whole bill. {@code taxRate}: all tax lines together; {@code status}: paid, partial or unpaid. */
 	public record FolioDto(UUID resId, String ref, String invoiceNo, String guestName, ResStatus reservationStatus, List<FolioLine> lines,
 			long subtotal, double taxRate, List<TaxAmount> taxes, long tax, long total, List<PaymentDto> payments, long paid, long balance, String status) {
+	}
+
+	/** One booking (without its note) and its money, in the shapes of the billing lists. */
+	public record FolioRecord(ReservationDto reservation, List<ChargeDto> charges, List<PaymentDto> payments) {
 	}
 
 	/** An extra charge. {@code fr} defaults to {@code en}. */

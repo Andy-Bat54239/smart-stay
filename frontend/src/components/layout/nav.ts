@@ -12,6 +12,7 @@ export interface NavItem {
 }
 
 /** Visibility is driven by the editable permission matrix (Security → Permissions). */
+export const canView = (perms: Record<Role, Record<Module, Perm>>, role: Role, module: Module) => perms[role]?.[module] !== 'none';
 export const canSee = (perms: Record<Role, Record<Module, Perm>>, role: Role, item: NavItem) => perms[role]?.[item.module] !== 'none';
 
 export const NAV: NavItem[] = [
