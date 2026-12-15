@@ -30,10 +30,12 @@ import ga.lephilo.smartstay.audit.AuditService;
 import ga.lephilo.smartstay.audit.AuditService.Text;
 import ga.lephilo.smartstay.auth.CurrentUser;
 import ga.lephilo.smartstay.billing.FolioBalance;
+import ga.lephilo.smartstay.billing.FolioFilter;
 import ga.lephilo.smartstay.billing.FolioService;
 import ga.lephilo.smartstay.common.Csv;
 import ga.lephilo.smartstay.common.PageOf;
 import ga.lephilo.smartstay.audit.Risk;
+import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
 import ga.lephilo.smartstay.common.Money;
@@ -176,6 +178,28 @@ public class ReservationService {
 			counts.put(s.wire(), reservations.count(base.and(hasStatus(s))));
 		}
 		return new ReservationPage(toDtos(result.getContent()), result.getTotalElements(), result.getNumber(), result.getSize(), counts);
+	}
+
+	/** One page of the billing page's folio list: bookings not cancelled, the largest balance first, then the newest. */
+	@Transactional(readOnly = true)
+	public PageOf<ReservationDto> folioPage(String q, FolioFilter folios, int page, int size) {
+		Specification<Reservation> spec = filter(null, null, null, q).and((r, query, cb) -> {
+			Subquery<Long> balance = query.subquery(Long.class);
+			Root<FolioBalance> f = balance.from(FolioBalance.class);
+			balance.select(f.get("balance")).where(cb.equal(f.get("reservationId"), r.get("id")));
+			if (query.getResultType() == Reservation.class) { // not the count query
+				query.orderBy(cb.desc(balance), cb.desc(r.get("checkIn")), cb.desc(r.get("ref")));
+			}
+			Predicate kept = cb.notEqual(r.get("status"), ResStatus.CANCELLED);
+			return switch (folios) {
+				case OPEN -> cb.and(kept, cb.notEqual(r.get("status"), ResStatus.CHECKED_OUT));
+				case DUE -> cb.and(kept, cb.greaterThan(balance, 0L));
+				case PAID -> cb.and(kept, cb.lessThanOrEqualTo(balance, 0L));
+				case ALL -> kept;
+			};
+		});
+		Page<Reservation> result = reservations.findAll(spec, PageOf.request(page, size, Sort.unsorted()));
+		return PageOf.of(result, toDtos(result.getContent()));
 	}
 
 	/** Every reservation matching the history filters, as CSV (newest first); the export is audited. */

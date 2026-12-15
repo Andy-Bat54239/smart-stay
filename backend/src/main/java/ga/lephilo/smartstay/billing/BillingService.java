@@ -111,10 +111,17 @@ public class BillingService {
 		return reservationService.list(null, null, null, null, current).stream().map(BillingService::withoutNote).toList();
 	}
 
-	/** The whole history of {@link #folios}, one page at a time, newest first; {@code q} matches ref, guest name and room number. */
+	/**
+	 * The whole history of {@link #folios}, one page at a time; {@code q} matches ref, guest name and room number.
+	 * Without a filter: every booking, newest first. With one: the billing page's list, largest balance first.
+	 */
 	@Transactional(readOnly = true)
-	public PageOf<ReservationDto> folioPage(String q, int page, int size) {
+	public PageOf<ReservationDto> folioPage(String q, FolioFilter filter, int page, int size) {
 		access.requireStaff(CurrentUser.require(), Perm.VIEW);
+		if (filter != null) {
+			PageOf<ReservationDto> list = reservationService.folioPage(q, filter, page, size);
+			return new PageOf<>(list.items().stream().map(BillingService::withoutNote).toList(), list.total(), list.page(), list.size());
+		}
 		ReservationService.ReservationPage found = reservationService.page(q, null, null, null, null, null, page, size);
 		return new PageOf<>(found.items().stream().map(BillingService::withoutNote).toList(), found.total(), found.page(), found.size());
 	}
