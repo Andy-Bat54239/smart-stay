@@ -83,6 +83,27 @@ test('a link to an old folio opens that folio, not another guest\'s', async ({ p
   await expect(invoice).toBeHidden();
 });
 
+test('the billing search finds a paid folio from last year', async ({ page }) => {
+  const old = await oldPaidStay();
+  await signInStaff(page, STAFF.finance);
+  await page.goto('/billing');
+  const search = page.getByRole('textbox', { name: 'Search folios' });
+  await search.fill(old.ref);
+  await page.getByRole('button', { name: new RegExp(`${old.name}.*${old.ref}`) }).click();
+  await expect(page).toHaveURL(new RegExp(`folio=${old.id}`));
+  await expect(page.locator('.print-area').getByText(old.ref, { exact: true })).toBeVisible();
+
+  // The chips still narrow the results, and the Paid list is the whole history.
+  await page.getByRole('button', { name: 'Balance due' }).click();
+  await expect(page.getByText('No folios.')).toBeVisible();
+  await search.fill('');
+  await page.getByRole('button', { name: 'Paid', exact: true }).click();
+  const { n } = await one<{ n: string }>(
+    `SELECT count(*) AS n FROM reservation r JOIN folio_balance f ON f.reservation_id = r.id WHERE r.status <> 'CANCELLED' AND f.balance <= 0`,
+  );
+  await expect(page.getByText(`1–10 of ${n}`)).toBeVisible();
+});
+
 test('the command palette finds bookings and guests from last year', async ({ page }) => {
   const old = await oldPaidStay();
   await signInStaff(page, STAFF.marc);
