@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { signInStaff, STAFF } from './support/auth';
 import { one } from './support/db';
@@ -102,6 +103,22 @@ test('the billing search finds a paid folio from last year', async ({ page }) =>
     `SELECT count(*) AS n FROM reservation r JOIN folio_balance f ON f.reservation_id = r.id WHERE r.status <> 'CANCELLED' AND f.balance <= 0`,
   );
   await expect(page.getByText(`1–10 of ${n}`)).toBeVisible();
+});
+
+test('the billing export holds folios and payments from last year', async ({ page }) => {
+  const old = await oldPaidStay();
+  await signInStaff(page, STAFF.finance);
+  await page.goto('/billing');
+  const { n } = await one<{ n: string }>(`SELECT count(*) AS n FROM reservation WHERE status <> 'CANCELLED'`);
+  const saved = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  const file = await saved;
+  expect(file.suggestedFilename()).toMatch(/^financial-report-\d{4}-\d{2}-\d{2}\.csv$/);
+  const [folios, payments] = readFileSync(await file.path(), 'utf8').split('Date,Ref,Method');
+  expect(folios).toContain(`"${old.ref}","${old.name}"`);
+  expect(payments).toContain(`"${old.ref}"`);
+  // Every folio and the header; other tests may add a booking meanwhile.
+  expect(folios.trim().split('\n').length).toBeGreaterThan(Number(n));
 });
 
 test('the command palette finds bookings and guests from last year', async ({ page }) => {

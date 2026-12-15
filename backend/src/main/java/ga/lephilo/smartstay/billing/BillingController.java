@@ -1,5 +1,6 @@
 package ga.lephilo.smartstay.billing;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -23,6 +24,7 @@ import ga.lephilo.smartstay.access.Module;
 import ga.lephilo.smartstay.reservations.ReservationDtos.ReservationDto;
 import ga.lephilo.smartstay.access.Perm;
 import ga.lephilo.smartstay.access.RequiresPermission;
+import ga.lephilo.smartstay.common.HotelClock;
 import ga.lephilo.smartstay.common.PageOf;
 import ga.lephilo.smartstay.billing.BillingDtos.ChargeDto;
 import ga.lephilo.smartstay.billing.BillingDtos.FolioDto;
@@ -49,8 +51,11 @@ public class BillingController {
 
 	private final PriceSettings settings;
 	private final Invoices invoices;
+	private final HotelClock clock;
 
-	public BillingController(BillingService billing, MobileMoneyService mobileMoney, PriceSettings settings, Invoices invoices) {
+	public BillingController(BillingService billing, MobileMoneyService mobileMoney, PriceSettings settings, Invoices invoices,
+			HotelClock clock) {
+		this.clock = clock;
 		this.invoices = invoices;
 		this.settings = settings;
 		this.billing = billing;
@@ -137,6 +142,15 @@ public class BillingController {
 	@RequiresPermission(module = Module.BILLING)
 	public FolioRecord folioRecord(@PathVariable UUID id) {
 		return billing.folioRecord(id);
+	}
+
+	/** The financial report: every folio and the whole payment ledger, as CSV (audited). */
+	@GetMapping("/api/billing/export.csv")
+	@RequiresPermission(module = Module.BILLING)
+	public ResponseEntity<byte[]> export() {
+		return ResponseEntity.ok()
+				.header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"financial-report-" + clock.today() + ".csv\"")
+				.contentType(new MediaType("text", "csv", StandardCharsets.UTF_8)).body(billing.exportCsv());
 	}
 
 	@GetMapping("/api/reservations/{id}/invoice.pdf")
