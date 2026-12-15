@@ -21,7 +21,7 @@ export interface MeDto {
 /** Extra access approved for the signed-in person, until the end of `until` (or until revoked). */
 export type MyGrantDto = { module: Module; level: 'view' | 'edit'; until: string | null };
 
-export type CodeSentDto = { challengeId: string; channel: 'sms' | 'email'; destination: string };
+export type CodeSentDto = { challengeId: string; destination: string };
 export type LoginDto = { status: 'signed-in'; user: MeDto } | { status: 'mfa'; challenge: CodeSentDto };
 
 export interface RoomDto {
@@ -222,29 +222,25 @@ export interface LiveNotice {
 /** Live stream event `change`: what to reload. */
 export type LiveTopic = 'rooms' | 'reservations' | 'guests' | 'billing' | 'housekeeping' | 'stock' | 'lost' | 'messaging' | 'reports' | 'forecast' | 'assistant' | 'security';
 
-export type ContactChannel = 'email' | 'sms' | 'whatsapp';
-export type ContactPrefsDto = Record<'booking' | 'reminders' | 'promos', Record<ContactChannel, boolean>>;
-
-export interface ChannelStatusDto {
-  channel: ContactChannel;
-  /** "log" = written to the server log: nothing leaves the server yet. */
-  provider: string;
-  live: boolean;
-  sent30: number;
-  failed30: number;
-  lastError: string | null;
-  lastErrorAt: string | null;
-}
+/** Which emails a guest wants. */
+export type ContactPrefsDto = Record<'booking' | 'reminders' | 'promos', boolean>;
 
 export interface MessagingStatusDto {
-  channels: ChannelStatusDto[];
+  email: {
+    /** "log" = written to the server log: nothing leaves the server yet. */
+    provider: string;
+    live: boolean;
+    sent30: number;
+    failed30: number;
+    lastError: string | null;
+    lastErrorAt: string | null;
+  };
   liveConnections: number;
 }
 
 export interface MessageDto {
   id: string;
   at: string;
-  channel: ContactChannel;
   recipient: string;
   template: string;
   lang: 'en' | 'fr';
@@ -313,7 +309,6 @@ export interface RuleDto {
   en: string;
   fr: string;
   when: { en: string; fr: string };
-  channels: ContactChannel[];
   on: boolean;
   sent30: number;
 }
@@ -326,7 +321,6 @@ export interface BroadcastDto {
   body: string;
   kind: Broadcast['kind'];
   audience: Audience;
-  channels: ContactChannel[];
   status: Broadcast['status'];
   scheduledAt: string | null;
   sentAt: string | null;

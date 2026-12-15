@@ -68,9 +68,9 @@ class AutomationsTest extends ApiTestSupport {
 		return reservations.save(r);
 	}
 
-	/** template:channel of every message sent to this guest, oldest first. */
+	/** The template of every email sent to this guest, oldest first. */
 	private List<String> sent(Guest g) {
-		return jdbc.sql("SELECT template || ':' || channel FROM outbound_message WHERE guest_id = ? ORDER BY at")
+		return jdbc.sql("SELECT template FROM outbound_message WHERE guest_id = ? ORDER BY at")
 			.params(g.getId()).query(String.class).list();
 	}
 
@@ -91,7 +91,7 @@ class AutomationsTest extends ApiTestSupport {
 	// ── Scheduled reminders ──────────────────────────────────────────────────
 
 	@Test
-	void eachReminderGoesOnceInsideItsWindowOnTheFirstAcceptedChannel() {
+	void eachReminderGoesOnceInsideItsWindow() {
 		Guest soon = guestRecord("Arriving soon");
 		Guest later = guestRecord("Arriving later");
 		Reservation r = booking(soon, today.plusDays(2), today.plusDays(4), ResStatus.CONFIRMED);
@@ -100,8 +100,7 @@ class AutomationsTest extends ApiTestSupport {
 		reminders.run(at(today, 10, 0));
 		reminders.run(at(today, 10, 15));
 
-		// R2 tries WhatsApp then email; reminders are on for WhatsApp by default.
-		assertThat(sent(soon)).containsExactly("PRE_ARRIVAL:WHATSAPP");
+		assertThat(sent(soon)).containsExactly("PRE_ARRIVAL");
 		assertThat(lastBody(soon)).contains(r.getRef()).contains("37 km");
 		assertThat(sent(later)).isEmpty();
 	}
@@ -116,7 +115,7 @@ class AutomationsTest extends ApiTestSupport {
 		assertThat(sent(g)).isEmpty();
 
 		reminders.run(at(today, 8, 0));
-		assertThat(sent(g)).containsExactly("CHECKOUT_REMINDER:SMS");
+		assertThat(sent(g)).containsExactly("CHECKOUT_REMINDER");
 
 		Guest arriving = guestRecord("Arriving tomorrow late");
 		booking(arriving, today.plusDays(1), today.plusDays(2), ResStatus.PENDING);
@@ -127,13 +126,13 @@ class AutomationsTest extends ApiTestSupport {
 	@Test
 	void aGuestWhoRefusesRemindersGetsNoneAndIsNotAskedAgain() throws Exception {
 		Guest g = guestRecord("No reminders");
-		jdbc.sql("INSERT INTO contact_pref (guest_id, category, channel, enabled) VALUES (?, 'REMINDERS', 'SMS', false), (?, 'REMINDERS', 'WHATSAPP', false)")
-			.params(g.getId(), g.getId()).update();
+		jdbc.sql("INSERT INTO contact_pref (guest_id, category, enabled) VALUES (?, 'REMINDERS', false)")
+			.params(g.getId()).update();
 		Reservation r = booking(g, today, today.plusDays(1), ResStatus.CONFIRMED);
 
 		reminders.run(at(today, 9, 0));
 		assertThat(sent(g)).isEmpty();
-		assertThat(jdbc.sql("SELECT count(*) FROM auto_send WHERE reservation_id = ? AND rule_id = 'R3' AND channel IS NULL")
+		assertThat(jdbc.sql("SELECT count(*) FROM auto_send WHERE reservation_id = ? AND rule_id = 'R3' AND NOT sent")
 			.params(r.getId()).query(Integer.class).single()).isEqualTo(1);
 	}
 
@@ -146,7 +145,7 @@ class AutomationsTest extends ApiTestSupport {
 
 		reminders.run(at(today, 11, 0));
 
-		assertThat(sent(recent)).containsExactly("POST_STAY:WHATSAPP");
+		assertThat(sent(recent)).containsExactly("POST_STAY");
 		assertThat(sent(old)).isEmpty();
 	}
 
@@ -164,7 +163,7 @@ class AutomationsTest extends ApiTestSupport {
 		rule("R6", "{\"on\":true}");
 		try {
 			reminders.run(at(today, 12, 0));
-			assertThat(sent(unpaid)).containsExactly("DEPOSIT_REMINDER:SMS");
+			assertThat(sent(unpaid)).containsExactly("DEPOSIT_REMINDER");
 			assertThat(lastBody(unpaid)).contains(r.getRef()).contains("FCFA");
 			assertThat(sent(fresh)).isEmpty();
 		}
@@ -189,13 +188,12 @@ class AutomationsTest extends ApiTestSupport {
 			assertThat(sent(g)).isEmpty();
 		}
 		finally {
-			rule("R1", "{\"on\":true,\"channels\":[\"sms\",\"email\"]}");
+			rule("R1", "{\"on\":true}");
 		}
 		String later = """
 				{"guestId":"%s","roomType":"Solo","checkIn":"%s","checkOut":"%s","adults":1}""".formatted(g.getId(), today.plusDays(40), today.plusDays(41));
 		book(desk, later);
-		rule("R1", "{\"channels\":[\"email\",\"sms\"]}");
-		assertThat(sent(g)).containsExactly("BOOKING_CONFIRMATION:SMS");
+		assertThat(sent(g)).containsExactly("BOOKING_CONFIRMATION");
 	}
 
 	@Test
@@ -203,16 +201,14 @@ class AutomationsTest extends ApiTestSupport {
 		Cookie desk = session(user(Role.RECEPTIONIST, false));
 		mvc.perform(get("/api/automations").cookie(desk)).andExpect(status().isOk())
 			.andExpect(jsonPath("$[1].id").value("R2"))
-			.andExpect(jsonPath("$[1].channels[0]").value("whatsapp"))
+			.andExpect(jsonPath("$[1].on").value(true))
 			.andExpect(jsonPath("$[1].when.fr").exists());
 		mvc.perform(patch("/api/automations/R3").with(csrf()).cookie(desk).contentType(MediaType.APPLICATION_JSON).content("{\"on\":false}"))
 			.andExpect(status().isForbidden());
 		mvc.perform(get("/api/automations").cookie(session(user(Role.GUEST, false)))).andExpect(status().isForbidden());
-		mvc.perform(patch("/api/automations/R3").with(csrf()).cookie(manager).contentType(MediaType.APPLICATION_JSON).content("{\"channels\":[]}"))
-			.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("channels-required"));
 
-		rule("R3", "{\"channels\":[\"whatsapp\",\"sms\"]}");
-		rule("R3", "{\"channels\":[\"sms\"]}");
+		rule("R3", "{\"on\":false}");
+		rule("R3", "{\"on\":true}");
 		assertThat(jdbc.sql("SELECT count(*) FROM audit_entry WHERE action = 'automation.update' AND target = 'R3'").query(Integer.class).single())
 			.isGreaterThanOrEqualTo(2);
 	}
@@ -253,18 +249,18 @@ class AutomationsTest extends ApiTestSupport {
 		guests.save(banned);
 
 		MvcResult promo = broadcast(manager, """
-				{"title":"Fête des pères","body":"Dîner à 49 990 FCFA","kind":"promo","audience":"inhouse","channels":["email","sms"]}""");
+				{"title":"Fête des pères","body":"Dîner à 49 990 FCFA","kind":"promo","audience":"inhouse"}""");
 		assertThat(promo.getResponse().getStatus()).isEqualTo(200);
 		assertThat((String) read(promo, "$.status")).isEqualTo("sending");
 		awaitSent(promo);
-		assertThat(sent(yes)).containsExactly("BROADCAST:EMAIL");
+		assertThat(sent(yes)).containsExactly("BROADCAST");
 		assertThat(lastBody(yes)).contains("Fête des pères").contains("49 990");
 		assertThat(sent(no)).isEmpty();
 
 		awaitSent(broadcast(manager, """
-				{"title":"Coupure d'eau","body":"De 14h à 15h","kind":"notice","audience":"inhouse","channels":["sms"]}"""));
-		assertThat(sent(no)).containsExactly("BROADCAST:SMS");
-		assertThat(sent(yes)).containsExactly("BROADCAST:EMAIL", "BROADCAST:SMS");
+				{"title":"Coupure d'eau","body":"De 14h à 15h","kind":"notice","audience":"inhouse"}"""));
+		assertThat(sent(no)).containsExactly("BROADCAST");
+		assertThat(sent(yes)).as("the promotion, then the notice").containsExactly("BROADCAST", "BROADCAST");
 		assertThat(sent(banned)).isEmpty();
 	}
 
@@ -273,9 +269,9 @@ class AutomationsTest extends ApiTestSupport {
 		Guest g = inHouse("Scheduled", false);
 		Instant inAnHour = Instant.now().plus(1, ChronoUnit.HOURS);
 		MvcResult kept = broadcast(manager, """
-				{"title":"Soirée","body":"Ce soir au bar","kind":"notice","audience":"inhouse","channels":["whatsapp"],"scheduledAt":"%s"}""".formatted(inAnHour));
+				{"title":"Soirée","body":"Ce soir au bar","kind":"notice","audience":"inhouse","scheduledAt":"%s"}""".formatted(inAnHour));
 		MvcResult dropped = broadcast(manager, """
-				{"title":"Annulée","body":"Rien","kind":"notice","audience":"inhouse","channels":["sms"],"scheduledAt":"%s"}""".formatted(inAnHour));
+				{"title":"Annulée","body":"Rien","kind":"notice","audience":"inhouse","scheduledAt":"%s"}""".formatted(inAnHour));
 		assertThat((String) read(kept, "$.status")).isEqualTo("scheduled");
 		assertThat(sent(g)).isEmpty();
 
@@ -288,7 +284,7 @@ class AutomationsTest extends ApiTestSupport {
 		assertThat(sent(g)).as("not yet").isEmpty();
 		broadcasts.sendDue(inAnHour.plusSeconds(60));
 		broadcasts.sendDue(inAnHour.plusSeconds(120));
-		assertThat(sent(g)).containsExactly("BROADCAST:WHATSAPP");
+		assertThat(sent(g)).containsExactly("BROADCAST");
 
 		mvc.perform(get("/api/broadcasts").cookie(manager)).andExpect(status().isOk())
 			.andExpect(jsonPath("$[?(@.id == '" + read(kept, "$.id") + "')].status").value("sent"));
@@ -308,13 +304,13 @@ class AutomationsTest extends ApiTestSupport {
 		assertThat(notices).anyMatch(n -> ((String) n.get("en")).startsWith(title));
 
 		assertThat(broadcast(desk, """
-				{"title":"x","body":"y","audience":"all","channels":["sms"]}""").getResponse().getStatus()).isEqualTo(403);
+				{"title":"x","body":"y","audience":"all"}""").getResponse().getStatus()).isEqualTo(403);
 		assertThat(broadcast(manager, """
-				{"title":"x","body":"y","audience":"all","channels":[]}""").getResponse().getStatus()).isEqualTo(400);
+				{"title":"x","body":" ","audience":"all"}""").getResponse().getStatus()).isEqualTo(400);
 		assertThat(broadcast(manager, """
-				{"title":"x","body":"y","audience":"all","channels":["sms"],"scheduledAt":"2020-01-01T10:00:00Z"}""").getResponse().getStatus())
+				{"title":"x","body":"y","audience":"all","scheduledAt":"2020-01-01T10:00:00Z"}""").getResponse().getStatus())
 			.isEqualTo(400);
-		mvc.perform(get("/api/broadcasts/reach").param("kind", "promo").param("channels", "email").cookie(manager))
+		mvc.perform(get("/api/broadcasts/reach").param("kind", "promo").cookie(manager))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.inhouse").isNumber()).andExpect(jsonPath("$.staff").isNumber());
 	}
 }

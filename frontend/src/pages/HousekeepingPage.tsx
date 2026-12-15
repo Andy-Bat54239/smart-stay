@@ -227,7 +227,7 @@ function LostFound() {
                 const item: LostItem = { id: `LF${Date.now()}`, found: new Date(), room: f.room, en: f.desc, fr: f.desc, by: session?.name ?? '—', status: 'stored' };
                 // Demo only: a hint about the room's last guest (the API sends no message to them yet).
                 const res = apiMode ? undefined : store.reservations.find((r) => store.room(r.roomId)?.number === f.room && r.status === 'checked-out');
-                store.dispatch({ type: 'lost-add', item }).then((ok) => ok && toast.success(t('Item logged', 'Objet enregistré'), { description: res ? t(`Last guest: ${store.guest(res.guestId)?.name} — WhatsApp sent`, `Dernier client : ${store.guest(res.guestId)?.name} — WhatsApp envoyé`) : undefined }));
+                store.dispatch({ type: 'lost-add', item }).then((ok) => ok && toast.success(t('Item logged', 'Objet enregistré'), { description: res ? t(`Last guest: ${store.guest(res.guestId)?.name} — email sent`, `Dernier client : ${store.guest(res.guestId)?.name} — email envoyé`) : undefined }));
                 setF({ room: '', desc: '' });
                 setOpen(false);
               }}

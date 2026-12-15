@@ -82,7 +82,6 @@ const MESSAGES: Record<string, Text> = {
   'invalid-quantity': { en: 'A restock adds, a use removes, and neither can be zero.', fr: 'Un réappro ajoute, une utilisation retire, et aucun ne peut être nul.' },
   'not-enough-stock': { en: 'There isn’t that much left in stock.', fr: 'Il n’en reste pas autant en stock.' },
   // automated messages and broadcasts
-  'channels-required': { en: 'Choose at least one channel.', fr: 'Choisissez au moins un canal.' },
   'broadcast-text-required': { en: 'A broadcast needs a title and a message.', fr: 'Une diffusion doit avoir un titre et un message.' },
   'broadcast-too-long': { en: 'The title is 120 characters at most and the message 1 000.', fr: 'Le titre fait 120 caractères au plus et le message 1 000.' },
   'schedule-in-past': { en: 'Choose a time in the future.', fr: 'Choisissez une heure dans le futur.' },

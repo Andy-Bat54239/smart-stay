@@ -50,7 +50,6 @@ export default function RegisterPage() {
   const [f, setF] = useState({ name: '', email: '', phone: '', address: '', nationality: 'Gabon', idType: 'CNI' as 'CNI' | 'Passport', idNumber: '', pw: '', pw2: '' });
   const [prefs, setPrefs] = useState<string[]>([]);
   const [roomPref, setRoomPref] = useState('');
-  const [verifyBy, setVerifyBy] = useState<'email' | 'sms'>('sms');
   const [show, setShow] = useState(false);
   const [touched, setTouched] = useState(false);
   const [otp, setOtp] = useState('');
@@ -81,7 +80,7 @@ export default function RegisterPage() {
           body: {
             name: f.name.trim(), email: f.email.trim(), phone: f.phone.trim(), password: f.pw,
             nationality: f.nationality, address: f.address || undefined, idType: f.idType, idNumber: f.idNumber,
-            preferences: [...prefs, ...(roomPref ? [`${roomPref} room`] : [])], verifyBy, lang,
+            preferences: [...prefs, ...(roomPref ? [`${roomPref} room`] : [])], lang,
           },
         });
         setChallenge(sent);
@@ -231,10 +230,6 @@ export default function RegisterPage() {
                     </div>
                   </div>
 
-                  <div className="mt-5 flex items-center justify-between gap-3 text-xs">
-                    <span className="text-muted">{t('Verify by', 'Vérifier par')}</span>
-                    <div className="flex gap-1.5"><Chip active={verifyBy === 'sms'} onClick={() => setVerifyBy('sms')}>SMS</Chip><Chip active={verifyBy === 'email'} onClick={() => setVerifyBy('email')}>Email</Chip></div>
-                  </div>
                   <label className="mt-4 flex items-start gap-2.5 text-xs text-muted">
                     <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5 size-4 accent-[var(--gold-500)]" />
                     {t('I agree to the terms and to Le Philo storing my ID details for check-in.', 'J’accepte les conditions et la conservation de ma pièce d’identité pour l’enregistrement.')}
@@ -247,7 +242,7 @@ export default function RegisterPage() {
                   <div className="grid size-12 place-items-center rounded-2xl bg-accent-soft text-ink"><MailCheck className="size-6" /></div>
                   <h1 className="mt-5 font-display text-3xl font-semibold text-ink">{t('Verify your account', 'Vérifiez votre compte')}</h1>
                   <p className="mt-2 text-sm text-muted">
-                    {(challenge?.channel ?? verifyBy) === 'sms' ? t(`We sent a 6-digit code to ${challenge?.destination ?? f.phone}.`, `Nous avons envoyé un code à 6 chiffres au ${challenge?.destination ?? f.phone}.`) : t(`We sent a 6-digit code to ${challenge?.destination ?? f.email}.`, `Nous avons envoyé un code à 6 chiffres à ${challenge?.destination ?? f.email}.`)}
+                    {t(`We sent a 6-digit code to ${challenge?.destination ?? f.email}.`, `Nous avons envoyé un code à 6 chiffres à ${challenge?.destination ?? f.email}.`)}
                   </p>
                   <OTPInput aria-label={t('6-digit code', 'Code à 6 chiffres')} maxLength={6} value={otp} onChange={setOtp} onComplete={apiMode ? verifyApi : verify} autoFocus containerClassName="mt-7 flex items-center gap-2" render={({ slots }) => <>{slots.map((s, i) => <Slot key={i} {...s} />)}</>} />
                   {!apiMode && <p className="mt-3 text-[11px] text-muted">{t('Demo: type any 6 digits.', 'Démo : saisissez 6 chiffres.')}</p>}

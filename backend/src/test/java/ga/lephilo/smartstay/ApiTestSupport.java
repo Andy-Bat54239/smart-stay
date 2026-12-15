@@ -65,7 +65,7 @@ public abstract class ApiTestSupport {
 		return prefix + "-" + UUID.randomUUID().toString().substring(0, 8) + "@test.ga";
 	}
 
-	/** An active account with {@link #PASSWORD}; staff get a phone so SMS codes can be sent. */
+	/** An active account with {@link #PASSWORD}. */
 	protected AppUser user(Role role, boolean mfa) {
 		AppUser u = new AppUser(role.wire() + " tester", uniqueEmail(role.wire()), "+241 07 00 00 " + (10 + (int) (Math.random() * 89)), role,
 				UserStatus.ACTIVE);
@@ -107,7 +107,7 @@ public abstract class ApiTestSupport {
 		return r.getResponse().getCookie(SESSION_COOKIE);
 	}
 
-	/** The 6-digit code in the last message sent to this phone or email. */
+	/** The 6-digit code in the last email sent to this address. */
 	protected String lastCode(String recipient) {
 		String body = messages.findFirstByRecipientOrderByAtDesc(recipient).orElseThrow().getBody();
 		Matcher m = CODE.matcher(body);

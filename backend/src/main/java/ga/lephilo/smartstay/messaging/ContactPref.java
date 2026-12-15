@@ -16,7 +16,7 @@ import jakarta.persistence.Table;
 @IdClass(ContactPref.Key.class)
 public class ContactPref {
 
-	public record Key(UUID guestId, PrefCategory category, Channel channel) implements Serializable {
+	public record Key(UUID guestId, PrefCategory category) implements Serializable {
 	}
 
 	@Id
@@ -24,25 +24,20 @@ public class ContactPref {
 	@Id
 	@Enumerated(EnumType.STRING)
 	private PrefCategory category;
-	@Id
-	@Enumerated(EnumType.STRING)
-	private Channel channel;
 	@Column(nullable = false)
 	private boolean enabled;
 
 	protected ContactPref() {
 	}
 
-	ContactPref(UUID guestId, PrefCategory category, Channel channel, boolean enabled) {
+	ContactPref(UUID guestId, PrefCategory category, boolean enabled) {
 		this.guestId = guestId;
 		this.category = category;
-		this.channel = channel;
 		this.enabled = enabled;
 	}
 
 	public UUID getGuestId() { return guestId; }
 	public PrefCategory getCategory() { return category; }
-	public Channel getChannel() { return channel; }
 	public boolean isEnabled() { return enabled; }
 	void setEnabled(boolean enabled) { this.enabled = enabled; }
 }

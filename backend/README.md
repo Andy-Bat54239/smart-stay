@@ -22,24 +22,23 @@ password in `smartstay.dev.password` (`application-dev.yml`).
 
 | Email | Role | Notes |
 |---|---|---|
-| admin@lephilo.ga | admin | SMS code at sign-in |
-| sophie@lephilo.ga | manager | SMS code |
-| marc@lephilo.ga, nadege@lephilo.ga | receptionist | SMS code |
-| amina@lephilo.ga, rodrigue@lephilo.ga | housekeeping | SMS code |
+| admin@lephilo.ga | admin | code by email at sign-in |
+| sophie@lephilo.ga | manager | code by email |
+| marc@lephilo.ga, nadege@lephilo.ga | receptionist | code by email |
+| amina@lephilo.ga, rodrigue@lephilo.ga | housekeeping | code by email |
 | estelle@lephilo.ga | housekeeping | no MFA |
-| pierre@lephilo.ga | finance | SMS code |
+| pierre@lephilo.ga | finance | code by email |
 | herve@lephilo.ga | receptionist | suspended |
 | client@lephilo.ga | guest (Jean Amvam) | no code |
 
-There is no SMS provider yet. With the `dev` profile every SMS (sign-in codes) arrives as an email in Mailpit at
-http://localhost:8025, subject `SMS to <phone>` (`MailpitSmsSender`, `smartstay.messaging.sms.provider: mailpit`), and
-emails (staff invitations, guest codes) go there too. Without `dev` the SMS is only written to the API log (`SMS to …`).
+Every message leaves by email. With the `dev` profile they all arrive in Mailpit, http://localhost:8025: sign-in
+codes, invitations, confirmations, receipts, reports.
 
 ## Sign-in and access
 
 - Call `GET /api/auth/csrf` first: it sets the `XSRF-TOKEN` cookie. Every POST/PUT/PATCH/DELETE sends it back in the `X-XSRF-TOKEN` header.
-- `POST /api/auth/login` → `{"status":"signed-in","user":…}` or, for staff with MFA, `{"status":"mfa","challenge":{challengeId, channel, destination}}`, then `POST /api/auth/mfa` with the 6-digit code. Codes expire after 5 min, work once, and burn after 5 wrong tries; `POST /api/auth/resend` sends a new one (30 s cooldown).
-- Guests sign up with `POST /api/auth/register` (code by SMS or email) and `POST /api/auth/register/verify`.
+- `POST /api/auth/login` → `{"status":"signed-in","user":…}` or, for staff with MFA, `{"status":"mfa","challenge":{challengeId, destination}}`, then `POST /api/auth/mfa` with the 6-digit code. Codes expire after 5 min, work once, and burn after 5 wrong tries; `POST /api/auth/resend` sends a new one (30 s cooldown).
+- Guests sign up with `POST /api/auth/register` (code by email) and `POST /api/auth/register/verify`.
 - Staff are invited by an admin (`POST /api/staff`, activation code by email) and choose a password with `POST /api/auth/activate`.
 - Wrong passwords suspend the account after the number set in Security → settings (default 5). Suspending someone or changing their role signs them out everywhere.
 - The session is the `SMARTSTAY_SESSION` cookie (HttpOnly, SameSite=Lax), stored in PostgreSQL by Spring Session.
@@ -141,9 +140,8 @@ Sandbox callbacks are signed: header `X-Sandbox-Signature` = hex HMAC-SHA256 of 
 `smartstay.payments.sandbox.secret`. Body: `{"providerRef":"…","status":"succeeded|failed","reason":"…","operatorRef":"…"}`.
 A real provider's callbacks need a public URL, so testing one locally will need a tunnel.
 
-Guests get a booking confirmation and a receipt for each payment, sent once after the change commits, on the
-first channel (email, SMS, WhatsApp) their contact preferences allow and they have details for; a failed send
-never undoes the change. The language is the guest's account language, or French without an account.
+Guests get a booking confirmation and a receipt for each payment, sent once after the change commits, by
+email if they have an address and their contact preferences allow it; a failed send never undoes the change. The language is the guest's account language, or French without an account.
 
 In dev, `DevBillingSeeder` adds the frontend's demo payments and charges to bookings LP-4810…LP-4825.
 
@@ -193,10 +191,10 @@ message when they earn points, and points can't be redeemed or removed yet.
 | `GET /api/events` | signed in | Server-Sent Events: `ready`, `change` (`{topics}`), `notice` (`{notice, mine}`), a comment every 25 s |
 | `GET /api/notices` | signed in | notices for my role (or me), last 30 days, newest first, with `read` per person |
 | `POST /api/notices/{id}/read`, `POST /api/notices/read-all` | signed in | |
-| `GET`/`PUT /api/me/notification-prefs` | guests | `{booking, reminders, promos} × {email, sms, whatsapp}` |
+| `GET`/`PUT /api/me/notification-prefs` | guests | `{booking, reminders, promos}`, each true or false |
 | `GET`/`PUT /api/guests/{id}/notification-prefs` | guests view / edit (staff) | same; audited |
-| `GET /api/messaging/status` | notifications view (staff) | provider per channel, sent/failed in 30 days, open live streams |
-| `GET /api/messages` | notifications edit (staff) | messages sent, `guestId`/`channel` filters, paged; sign-in codes never shown |
+| `GET /api/messaging/status` | notifications view (staff) | email provider, sent/failed in 30 days, open live streams |
+| `GET /api/messages` | notifications edit (staff) | messages sent, `guestId` filter, paged; sign-in codes never shown |
 
 Live updates: services call `Live.changed(Topic…)` inside the change's transaction; after the commit
 `LiveHub` sends each open stream the topics its role can view (guests also get `reservations` and `billing`
@@ -209,25 +207,31 @@ clean, housekeeping), room ready / back in service (front desk), maintenance wit
 housekeeping, urgent), low stock (housekeeping), mobile-money requests that failed or expired (front desk and finance), gateway payments received
 (finance), accounts locked after 5 wrong passwords (admins, urgent).
 
-Contact preferences: unset pairs default to booking messages on every channel, reminders by SMS and WhatsApp,
-offers by email. Offers also need marketing consent: saving any offer channel on gives it, all off withdraws it.
-WhatsApp goes through `WhatsappSender`; `smartstay.messaging.whatsapp.provider: log` (the default) only writes it
-to the log.
+Contact preferences: everything is on until the guest says otherwise. Offers also need marketing consent: saving
+offers on gives it, off withdraws it.
+
+### Emails
+
+`messaging/Template` holds the texts (EN/FR: subject, heading, body); `EmailRenderer` lays them out in
+`resources/email/layout.html`, the auberge's colours and logo, and writes the same content as plain text. A line of
+the body is a paragraph, or a block by its first characters: `== ` a code, `- label | value` a line of the details
+table (`* ` the highlighted one), `~ ` a note. Styles are inline because many mail programs ignore the rest, the
+logo is embedded (`cid:logo`), and every value is escaped. `SmtpEmailSender` sends both versions, with any files.
 
 ## Automated messages and broadcasts
 
 | Endpoint | Who | Notes |
 |---|---|---|
-| `GET /api/automations` | notifications view (staff) | rules R1–R6: `on`, `channels` in the order they are tried, `sent30` |
-| `PATCH /api/automations/{id}` | managers and admins | `{on?, channels?}`; audited |
+| `GET /api/automations` | notifications view (staff) | rules R1–R6: `on`, `sent30` |
+| `PATCH /api/automations/{id}` | managers and admins | `{on}`; audited |
 | `GET /api/broadcasts` | notifications view (staff) | last 100, newest first: `kind`, `audience`, `status`, `sent` (recipients), `delivered`, `failed` |
-| `GET /api/broadcasts/reach?kind&channels` | managers and admins | recipients per audience for that kind and those channels |
-| `POST /api/broadcasts` | managers and admins | `{title, body, kind: promo\|notice, audience, channels, scheduledAt?}`; audited |
+| `GET /api/broadcasts/reach?kind` | managers and admins | recipients per audience for that kind |
+| `POST /api/broadcasts` | managers and admins | `{title, body, kind: promo\|notice, audience, scheduledAt?}`; audited |
 | `DELETE /api/broadcasts/{id}` | managers and admins | cancels a scheduled broadcast; audited |
 
-Automated messages (`automations/`): each rule sends at most once per booking (`auto_send`), one message on the
-first of its channels the guest accepts for that kind of message and has details for, in the guest's language.
-A guest who accepts none of them is marked done for that rule and isn't asked again. R1 (booking confirmation) goes out with the
+Automated messages (`automations/`): each rule sends at most once per booking (`auto_send`), by
+email, in the guest's language, if they accept that kind of message and have an address.
+Otherwise the booking is marked done for that rule and isn't asked again. R1 (booking confirmation) goes out with the
 booking. `Reminders` runs the others every 15 minutes (`MessagingSchedule`), only between 07:00 and 21:00 hotel
 time, and each sends only while it is still useful, so a missed run catches up but nothing goes out late:
 
@@ -242,12 +246,12 @@ time, and each sends only while it is still useful, so a missed run catches up b
 The hotel phone, the directions and the 30 % deposit are `smartstay.hotel.*` in `application.yml` (to confirm
 with the client). `smartstay.automations.enabled: false` stops both schedules (tests call the passes directly).
 
-Broadcasts (`broadcasts/`): a `promo` goes only to guests who accept offers (marketing consent) on their offer
-channels; a `notice` to everyone in the audience on their booking-message channels. Audiences: `all`, `past`
+Broadcasts (`broadcasts/`): a `promo` goes only to guests who accept offers (marketing consent) ; a
+`notice` to everyone in the audience who accepts booking messages. Audiences: `all`, `past`
 (checked out in the last 12 months), `upcoming` (arriving in the next 7 days), `inhouse`, `staff` (a notice in
 the app for every staff role). Blacklisted guests are never included. Sent now, a broadcast comes back `sending`
 with the expected recipients and goes out in the background; scheduled ones are sent by a check every minute
-(taken `SCHEDULED` → `SENDING` first, so never twice). Opens can't be tracked with SMS/SMTP senders, so the
+(taken `SCHEDULED` → `SENDING` first, so never twice). Opens can't be tracked over SMTP, so the
 history shows delivered (accepted by the provider) and failed.
 
 ## Reports
@@ -445,4 +449,4 @@ Tests run against a real PostgreSQL 18 started by Testcontainers, so Docker must
 - A change other pages show calls `Live.changed(...)` (and `NoticeService.post(...)` if someone should be told) inside its transaction.
 - Enums implement `WireEnum`: JSON and query parameters use the frontend's lower-case values (`checked-in`, `guest-data`); the database stores the enum name.
 - Record changes in the audit log with `AuditService.record(...)` inside the same transaction as the change. Methods that must save a failed attempt (wrong password, wrong code) use `@Transactional(noRollbackFor = ApiException.class)`.
-- SMS and email go through `NotificationService` with EN/FR `Template`s; providers are chosen with `smartstay.messaging.sms.provider` (`log`, `mailpit` in dev) / `email.provider`.
+- Emails go through `NotificationService` with EN/FR `Template`s; the provider is `smartstay.messaging.email.provider` (`smtp`, or `log` in the tests).

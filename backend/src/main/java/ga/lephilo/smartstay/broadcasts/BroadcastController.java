@@ -15,7 +15,6 @@ import org.springframework.web.bind.annotation.RestController;
 import ga.lephilo.smartstay.access.Module;
 import ga.lephilo.smartstay.access.RequiresPermission;
 import ga.lephilo.smartstay.automations.AutomationService;
-import ga.lephilo.smartstay.messaging.Channel;
 
 /** Broadcasts: staff can read the history, managers and administrators send, schedule and cancel. */
 @RestController
@@ -34,13 +33,12 @@ public class BroadcastController {
 		return broadcasts.list();
 	}
 
-	/** Recipients per audience for a broadcast of this kind on these channels. */
+	/** Recipients per audience for a broadcast of this kind. */
 	@GetMapping("/api/broadcasts/reach")
-	public Map<String, Integer> reach(@RequestParam(defaultValue = "notice") BroadcastKind kind,
-			@RequestParam(required = false) List<Channel> channels) {
+	public Map<String, Integer> reach(@RequestParam(defaultValue = "notice") BroadcastKind kind) {
 		AutomationService.requireManager();
 		Map<String, Integer> out = new java.util.LinkedHashMap<>();
-		broadcasts.reach(kind, channels).forEach((a, n) -> out.put(a.wire(), n));
+		broadcasts.reach(kind).forEach((a, n) -> out.put(a.wire(), n));
 		return out;
 	}
 

@@ -13,7 +13,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import ga.lephilo.smartstay.common.HotelClock;
-import ga.lephilo.smartstay.messaging.Channel;
 import ga.lephilo.smartstay.reservations.ReservationRepository;
 
 /**
@@ -71,8 +70,7 @@ public class Reminders {
 					continue;
 				}
 				try {
-					Channel used = automations.remind(rule.getId(), id);
-					if (used != null) {
+					if (automations.remind(rule.getId(), id)) {
 						sent++;
 					}
 				}

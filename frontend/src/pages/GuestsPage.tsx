@@ -26,7 +26,7 @@ import { useApiGet, usePaged } from '@/api/paged';
 import type { GuestDto, GuestRowDto, GuestSummaryDto, Page, ReservationDto } from '@/api/types';
 import { Pager } from '@/components/ui/Pager';
 import { LoyaltyHistory, useLoyalty, type LoyaltyHistoryDto } from '@/components/LoyaltyHistory';
-import { ContactPrefsTable, templateLabel, useGuestMessages } from '@/components/messaging';
+import { ContactPrefs, templateLabel, useGuestMessages } from '@/components/messaging';
 
 function useGuestStats() {
   const store = useStore();
@@ -76,7 +76,7 @@ function Profile({ guest, onClose }: { guest: Guest | null; onClose: () => void 
   const comms = [
     ...stays.flatMap((r) => [
       { at: addDays(r.checkIn, -6), ch: 'email', en: `Booking confirmation ${r.ref}`, fr: `Confirmation de réservation ${r.ref}` },
-      ...(r.checkIn <= addDays(today(), 2) ? [{ at: addDays(r.checkIn, -2), ch: 'whatsapp', en: 'Pre-arrival message + directions', fr: 'Message de pré-arrivée + itinéraire' }] : []),
+      ...(r.checkIn <= addDays(today(), 2) ? [{ at: addDays(r.checkIn, -2), ch: 'email', en: 'Pre-arrival message + directions', fr: 'Message de pré-arrivée + itinéraire' }] : []),
     ]),
     ...seedTranscripts.filter((x) => x.guest === g.name).map((x) => ({ at: x.at, ch: 'chat', en: `Assistant chat: ${x.topic.en}`, fr: `Chat assistant : ${x.topic.fr}` })),
   ]
@@ -214,8 +214,8 @@ function Profile({ guest, onClose }: { guest: Guest | null; onClose: () => void 
 
           {apiMode && (
             <div>
-              <p className="mb-2 text-xs font-semibold text-muted">{t('How they want to be contacted', 'Comment le contacter')}</p>
-              <div className="rounded-2xl border"><ContactPrefsTable path={`/guests/${g.id}/notification-prefs`} canEdit={canEdit} /></div>
+              <p className="mb-2 text-xs font-semibold text-muted">{t('Emails they accept', 'Emails acceptés')}</p>
+              <div className="rounded-2xl border"><ContactPrefs path={`/guests/${g.id}/notification-prefs`} canEdit={canEdit} /></div>
             </div>
           )}
 
@@ -228,8 +228,8 @@ function Profile({ guest, onClose }: { guest: Guest | null; onClose: () => void 
                   const label = templateLabel(m.template);
                   return (
                     <div key={m.id} className="flex items-center gap-3 px-1 py-1.5 text-xs" title={m.body ?? undefined}>
-                      <span className="grid size-6 place-items-center rounded-lg bg-surface-2 text-muted">{m.channel === 'email' ? <Mail className="size-3" /> : <MessageCircle className="size-3" />}</span>
-                      <span className="flex-1 text-foreground">{t(label.en, label.fr)} <span className="text-muted">· {m.channel === 'sms' ? 'SMS' : m.channel === 'email' ? 'Email' : 'WhatsApp'}</span></span>
+                      <span className="grid size-6 place-items-center rounded-lg bg-surface-2 text-muted"><Mail className="size-3" /></span>
+                      <span className="flex-1 text-foreground">{t(label.en, label.fr)}</span>
                       {m.status === 'failed' && <Badge tone="bad">{t('Failed', 'Échec')}</Badge>}
                       <span className="text-muted">{fmtDate(new Date(m.at), lang)}</span>
                     </div>

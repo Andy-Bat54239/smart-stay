@@ -4,7 +4,7 @@ import ga.lephilo.smartstay.messaging.Template;
 
 /**
  * The automated guest messages (frontend {@code seedRules}). What they say and when they go is fixed
- * here; whether they are on and on which channels is in {@code auto_rule}.
+ * here; whether they are on is in {@code auto_rule}.
  */
 public enum RuleId {
 	R1("Booking confirmation", "Confirmation de réservation", "Immediately after booking", "Juste après la réservation", Template.BOOKING_CONFIRMATION),

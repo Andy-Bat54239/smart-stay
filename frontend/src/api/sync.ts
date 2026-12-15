@@ -193,7 +193,7 @@ export async function send(a: Action, data: StoreData): Promise<void> {
     case 'stock':
       return void (await api(`/stock/${a.id}/movements`, { method: 'POST', body: { delta: a.delta, reason: a.delta > 0 ? 'restock' : 'use' } }));
     case 'rule':
-      return void (await api(`/automations/${a.id}`, { method: 'PATCH', body: { on: a.on, channels: a.channels } }));
+      return void (await api(`/automations/${a.id}`, { method: 'PATCH', body: { on: a.on } }));
     case 'broadcast-cancel':
       return void (await api(`/broadcasts/${a.id}`, { method: 'DELETE' }));
     case 'schedule-add':

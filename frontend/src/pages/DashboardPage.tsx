@@ -314,7 +314,7 @@ function FinanceView() {
                   <td className="px-3 py-2.5 text-right tabular">{fcfa(total)}</td>
                   <td className="px-3 py-2.5 text-right tabular text-muted">{fcfa(r.paid)}</td>
                   <td className="px-3 py-2.5 text-right font-bold tabular text-foreground">{fcfa(total - r.paid)}</td>
-                  <td className="px-3 py-2.5 text-right"><Button size="sm" variant="outline" onClick={() => toast.success(t('Airtel/Moov payment link sent by SMS', 'Lien de paiement Airtel/Moov envoyé par SMS'))}>{t('Send link', 'Envoyer lien')}</Button></td>
+                  <td className="px-3 py-2.5 text-right"><Button size="sm" variant="outline" onClick={() => toast.success(t('Airtel/Moov payment link sent by email', 'Lien de paiement Airtel/Moov envoyé par email'))}>{t('Send link', 'Envoyer lien')}</Button></td>
                 </tr>
               ))}
             </tbody>

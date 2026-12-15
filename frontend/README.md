@@ -20,11 +20,11 @@ Build with `npm run build`; type-check with `npm run typecheck`; end-to-end test
 | Command | Data | Sign-in |
 |---|---|---|
 | `npm run dev` (and the Vercel build) | `mock`: demo data in `src/data/seed.ts` / `seed2.ts`, in memory; a reload resets it | pick a role, any 6-digit code |
-| `npm run dev:api` (loads `.env.api`) | `api`: the Spring Boot backend, through the `/api` proxy to `http://localhost:8088` (`VITE_API_TARGET` to change it) | real accounts; staff get an SMS code |
+| `npm run dev:api` (loads `.env.api`) | `api`: the Spring Boot backend, through the `/api` proxy to `http://localhost:8088` (`VITE_API_TARGET` to change it) | real accounts; staff get a code by email |
 
 For API mode, start the backend first (see `../backend/README.md`). The demo accounts use the dev password from
-`backend/src/main/resources/application-dev.yml`; with no SMS provider yet, codes are in the API log and in the
-`outbound_message` table.
+`backend/src/main/resources/application-dev.yml`; sign-in codes arrive by
+email in Mailpit, http://localhost:8025.
 
 In API mode:
 
@@ -108,7 +108,7 @@ The first time, download the browser with `npx playwright install chromium`.
   | File | What it checks |
   |---|---|
   | `demo.spec.ts` | Demo data (the Vercel build): the landing page's availability check and wizard; every page in each role's menu opens without console errors |
-  | `booking.spec.ts` | Staff sign-in with the SMS code; a guest signs up with the code sent by email, books in the wizard and pays the deposit with Airtel (sandbox); a failed deposit keeps the booking |
+  | `booking.spec.ts` | Staff sign-in with the code sent by email; a guest signs up with the code sent by email, books in the wizard and pays the deposit with Airtel (sandbox); a failed deposit keeps the booking |
   | `front-desk.spec.ts` | Check-in, cash payment and check-out; the room appears live on the housekeeping board (second browser), is cleaned and inspected; reception gets "clean and ready" |
   | `security.spec.ts` | An access request from the no-access screen, approved and revoked live; lockout after wrong passwords with an alert and an audit entry; Back up now |
 
@@ -131,7 +131,7 @@ The store (`src/data/store.tsx`) holds the data in memory, from the demo seed or
 | Area | Route | Highlights |
 |---|---|---|
 | Landing | `/` | Live availability search, ask-the-AI box, 2-night packages, experiences, events, getting there |
-| Login / Register | `/login`, `/register` | Guest/staff login, SMS 2-step code for staff; guest sign-up with password strength meter, ID details, preferences and SMS/email verification |
+| Login / Register | `/login`, `/register` | Guest/staff login, 2-step code by email for staff; guest sign-up with password strength meter, ID details, preferences and email verification |
 | Dashboards | `/dashboard` | A separate view for each of the 6 roles, including the what-if forecast simulator |
 | Reservations | `/reservations` | 14-day room timeline, list view, filters, detail drawer with AI room match, CSV export |
 | Rooms | `/rooms` | Floor plan for floors 1–4, drag or tap to assign, 30-day heat map, 3D stack view |
@@ -141,7 +141,7 @@ The store (`src/data/store.tsx`) holds the data in memory, from the demo seed or
 | AI Forecasting | `/forecasting` | What-if simulator, demand heat map by room type, dynamic pricing recommendations, local events that update the forecast, staffing plan, overbooking alerts, accuracy tracking |
 | Reports & BI | `/reports` | Occupancy, ADR, RevPAR and GOPPAR; revenue by day/week/month/year; channels; nationalities; length of stay; custom report builder; scheduled reports; AI executive summary |
 | Assistant | `/assistant` | Guests: full-page chat (EN/FR). Staff: inbox for chats handed to a person (take over, reply, hand back, close), a chat with Philo, the FAQ it answers from and its unanswered questions |
-| Notifications | `/notifications` | Notification center, broadcast composer with WhatsApp preview and AI draft, automated messages, integration status; guests set their contact preferences here |
+| Notifications | `/notifications` | Notification center, broadcast composer with email preview and AI draft, automated messages, integration status; guests set their contact preferences here |
 | Security & Access | `/security` | Staff accounts (create, change role, suspend), access requests, guest CSV import/export, editable permission matrix, audit log with filters and export, sessions, anomaly alerts, MFA and data-retention settings |
 
 On every page:

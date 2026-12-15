@@ -19,7 +19,6 @@ async function signUpGuest(page: Page, phoneEnding: string) {
   await page.getByPlaceholder('GA…').fill(`GA${id.slice(-7)}`);
   await page.getByLabel('Password', { exact: true }).fill(DEV_PASSWORD);
   await page.getByLabel('Confirm password').fill(DEV_PASSWORD);
-  await page.getByRole('button', { name: 'Email', exact: true }).click();
   await page.getByRole('checkbox').check();
   const since = new Date(Date.now() - 1000);
   await page.getByRole('button', { name: 'Create account' }).click();
@@ -47,7 +46,7 @@ async function bookWithAirtel(page: Page, from: number, to: number) {
 /** The guest dashboard's card for this booking under Upcoming stays. */
 const upcoming = (page: Page, ref: string) => page.locator('div.rounded-2xl', { has: page.getByText(ref, { exact: true }) }).last();
 
-test('reception signs in with the SMS code', async ({ page }) => {
+test('reception signs in with the code sent by email', async ({ page }) => {
   await signInStaff(page, STAFF.marc);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Marc');
 });

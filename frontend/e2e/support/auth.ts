@@ -7,14 +7,14 @@ export const API_BASE = 'http://localhost:5176';
 export const STAFF = {
   admin: 'admin@lephilo.ga',
   manager: 'sophie@lephilo.ga',
-  marc: 'marc@lephilo.ga', // reception, SMS code
-  amina: 'amina@lephilo.ga', // housekeeping, SMS code
+  marc: 'marc@lephilo.ga', // reception, email code
+  amina: 'amina@lephilo.ga', // housekeeping, email code
   rodrigue: 'rodrigue@lephilo.ga', // housekeeping
-  estelle: 'estelle@lephilo.ga', // housekeeping, no SMS code
+  estelle: 'estelle@lephilo.ga', // housekeeping, no code
   finance: 'pierre@lephilo.ga',
 } as const;
 
-/** Signs a staff member in through the login page: password, then the SMS code read from the database. */
+/** Signs a staff member in through the login page: password, then the emailed code read from the database. */
 export async function signInStaff(page: Page, email: string, password = DEV_PASSWORD) {
   await page.goto('/login');
   await page.getByRole('tab', { name: 'Staff' }).click();

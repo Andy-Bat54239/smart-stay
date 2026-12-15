@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { enGB, fr } from 'date-fns/locale';
-import { CalendarCheck, CheckCheck, CircleAlert, CreditCard, Mail, Megaphone, MessageCircle, Plug, Send, Smartphone, Wrench, Zap, LogIn, Settings2, Bell, SprayCan } from 'lucide-react';
+import { CalendarCheck, CheckCheck, CircleAlert, CreditCard, Megaphone, Plug, Send, Wrench, Zap, LogIn, Settings2, Bell, SprayCan } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppShell } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/button';
@@ -12,11 +12,12 @@ import { Chip, Field, Input, Select, Switch, Textarea, td, th } from '@/componen
 import { useLanguage } from '@/context/LanguageContext';
 import { useSession } from '@/context/SessionContext';
 import { useStore } from '@/data/store';
-import { AUDIENCES, integrations, type Audience, type AutoRule, type Broadcast, type Channel, type Notice } from '@/data/seed2';
+import { AUDIENCES, integrations, type Audience, type AutoRule, type Broadcast, type Notice } from '@/data/seed2';
+import { Wordmark } from '@/components/Logo';
 import { cn, fmtDate } from '@/lib/utils';
 import { useLocalPage } from '@/api/paged';
 import { Pager } from '@/components/ui/Pager';
-import { ContactPrefsTable } from '@/components/messaging';
+import { ContactPrefs } from '@/components/messaging';
 import { api } from '@/api/client';
 import { useApiError } from '@/api/errors';
 import { apiMode } from '@/api/mode';
@@ -25,11 +26,6 @@ import { toBroadcast } from '@/api/mappers';
 
 const KIND_ICON: Record<Notice['kind'], typeof Bell> = { booking: CalendarCheck, checkin: LogIn, housekeeping: SprayCan, maintenance: Wrench, payment: CreditCard, promo: Megaphone, system: Settings2, ai: Zap };
 const KIND_TONE: Record<Notice['kind'], string> = { booking: 'bg-accent-soft text-ink', checkin: 'bg-info-soft text-info', housekeeping: 'bg-ai-soft text-ai', maintenance: 'bg-bad-soft text-bad', payment: 'bg-ok-soft text-ok', promo: 'bg-warn-soft text-warn', system: 'bg-surface-2 text-muted', ai: 'bg-ai-soft text-ai' };
-const CH: { id: Channel; en: string; fr: string; icon: typeof Mail }[] = [
-  { id: 'sms', en: 'SMS', fr: 'SMS', icon: Smartphone },
-  { id: 'whatsapp', en: 'WhatsApp', fr: 'WhatsApp', icon: MessageCircle },
-  { id: 'email', en: 'Email', fr: 'Email', icon: Mail },
-];
 
 function Center() {
   const { t, lang } = useLanguage();
@@ -83,15 +79,14 @@ const STATUS_TEXT: Record<Broadcast['status'], { en: string; fr: string }> = {
 };
 
 /** Recipients per audience: from the API (who would really get it), or demo counts. */
-function useReach(kind: Broadcast['kind'], channels: Channel[]): Record<Audience, number | undefined> {
+function useReach(kind: Broadcast['kind']): Record<Audience, number | undefined> {
   const store = useStore();
   const fail = useApiError();
   const [live, setLive] = useState<Record<Audience, number> | null>(null);
-  const key = channels.join(',');
   useEffect(() => {
     if (!apiMode) return;
-    api<Record<Audience, number>>('/broadcasts/reach', { query: { kind, ...(key ? { channels: key } : {}) } }).then(setLive).catch(fail);
-  }, [kind, key, fail]);
+    api<Record<Audience, number>>('/broadcasts/reach', { query: { kind } }).then(setLive).catch(fail);
+  }, [kind, fail]);
   if (apiMode) return { all: live?.all, past: live?.past, upcoming: live?.upcoming, inhouse: live?.inhouse, staff: live?.staff };
   const week = new Date(Date.now() + 7 * 86400000);
   return {
@@ -111,13 +106,11 @@ function Composer() {
   const fail = useApiError();
   const blank = { title: '', body: '', audience: 'all' as Audience, kind: 'promo' as Broadcast['kind'], when: 'now', at: '' };
   const [f, setF] = useState(blank);
-  const [ch, setCh] = useState<Channel[]>(['sms', 'whatsapp']);
   const [busy, setBusy] = useState(false);
   const staff = f.audience === 'staff';
-  const reach = useReach(f.kind, ch);
-  const smsParts = Math.ceil((f.title.length + f.body.length + 2) / 160) || 1;
+  const reach = useReach(f.kind);
   const scheduledAt = f.when === 'later' && f.at ? new Date(f.at) : undefined;
-  const ready = !!f.title.trim() && !!f.body.trim() && (staff || ch.length > 0) && (f.when !== 'later' || !!scheduledAt);
+  const ready = !!f.title.trim() && !!f.body.trim() && (f.when !== 'later' || !!scheduledAt);
   const draftAI = () => setF({ ...f, title: t('Weekend escape at Le Philo 🌴', 'Week-end évasion au Philo 🌴'), body: t('Book a Duo Stay this weekend and get a free estuary boat tour. Code PHILO10 for 10% off. Call +241 074 10 60 80.', 'Réservez un Séjour Duo ce week-end et profitez d’une balade en bateau offerte. Code PHILO10 : -10 %. Appelez le +241 074 10 60 80.') });
   const done = (b: Pick<Broadcast, 'status' | 'sent' | 'scheduledAt'>) => {
     toast.success(b.status === 'scheduled'
@@ -129,11 +122,10 @@ function Composer() {
   };
   const send = async () => {
     const kind = staff ? 'notice' : f.kind;
-    const channels = staff ? [] : ch;
     if (apiMode) {
       setBusy(true);
       try {
-        const b = await api<BroadcastDto>('/broadcasts', { method: 'POST', body: { title: f.title, body: f.body, kind, audience: f.audience, channels, scheduledAt: scheduledAt?.toISOString() } });
+        const b = await api<BroadcastDto>('/broadcasts', { method: 'POST', body: { title: f.title, body: f.body, kind, audience: f.audience, scheduledAt: scheduledAt?.toISOString() } });
         done(toBroadcast(b));
         await store.reload();
       } catch (e) {
@@ -146,7 +138,7 @@ function Composer() {
     const at = f.when === 'best' ? nextThursday1830() : scheduledAt;
     const later = !!at && at > new Date();
     const sent = later ? 0 : (reach[f.audience] ?? 0);
-    const b: Broadcast = { id: `BC${Date.now()}`, at: new Date(), title: f.title, body: f.body, kind, channels, audience: f.audience, status: later ? 'scheduled' : 'sent', scheduledAt: later ? at : undefined, sent, delivered: sent, failed: 0, by: session?.name ?? '' };
+    const b: Broadcast = { id: `BC${Date.now()}`, at: new Date(), title: f.title, body: f.body, kind, audience: f.audience, status: later ? 'scheduled' : 'sent', scheduledAt: later ? at : undefined, sent, delivered: sent, failed: 0, by: session?.name ?? '' };
     store.dispatch({ type: 'broadcast', b });
     if (staff && !later) store.dispatch({ type: 'notice-add', notice: { id: `N${Date.now()}`, at: new Date(), en: `${f.title} — ${f.body}`, fr: `${f.title} — ${f.body}`, kind: 'system', roles: ['receptionist', 'housekeeping', 'finance', 'manager', 'admin'], read: false } });
     done(b);
@@ -178,20 +170,15 @@ function Composer() {
             <Field label={t('Date and time', 'Date et heure')}><Input type="datetime-local" value={f.at} min={localInput(new Date())} onChange={(e) => setF({ ...f, at: e.target.value })} /></Field>
           )}
           <Field label={t('Title', 'Titre')} className="sm:col-span-2"><Input value={f.title} maxLength={120} onChange={(e) => setF({ ...f, title: e.target.value })} /></Field>
-          <Field label={t('Message', 'Message')} className="sm:col-span-2" hint={!staff && ch.includes('sms') ? t(`${f.title.length + f.body.length} chars · ${smsParts} SMS part(s) per recipient`, `${f.title.length + f.body.length} car. · ${smsParts} SMS par destinataire`) : undefined}><Textarea value={f.body} maxLength={1000} onChange={(e) => setF({ ...f, body: e.target.value })} /></Field>
-          {staff ? (
+          <Field label={t('Message', 'Message')} className="sm:col-span-2"><Textarea value={f.body} maxLength={1000} onChange={(e) => setF({ ...f, body: e.target.value })} /></Field>
+          {staff && (
             <p className="text-[11px] text-muted sm:col-span-2">{t('Staff get it as a notice in the app.', 'Le personnel la reçoit comme notification dans l’application.')}</p>
-          ) : (
-            <div className="sm:col-span-2">
-              <p className="mb-2 text-xs font-semibold text-muted">{t('Channels — each guest gets one message, on the first they accept', 'Canaux — un seul message par client, sur le premier qu’il accepte')}</p>
-              <div className="flex flex-wrap gap-1.5">{CH.map((c) => <Chip key={c.id} active={ch.includes(c.id)} onClick={() => setCh(ch.includes(c.id) ? ch.filter((x) => x !== c.id) : [...ch, c.id])}>{ch.includes(c.id) && <span className="tabular text-[10px] font-bold">{ch.indexOf(c.id) + 1}</span>}<c.icon className="size-3.5" /> {t(c.en, c.fr)}</Chip>)}</div>
-            </div>
           )}
           <div className="flex items-center justify-between gap-3 sm:col-span-2">
             <p className="text-[11px] text-muted">
               {staff ? '' : f.kind === 'promo'
-                ? t('Only guests who accept promotions receive it. Blacklisted guests never do.', 'Seuls les clients qui acceptent les promotions la reçoivent. Jamais les clients sur liste noire.')
-                : t('Goes to every guest of the audience, on the channels they accept for booking messages.', 'Va à tous les clients de l’audience, sur les canaux acceptés pour les messages de réservation.')}
+                ? t('Sent by email, only to guests who accept promotions. Blacklisted guests never do.', 'Envoyée par email, seulement aux clients qui acceptent les promotions. Jamais les clients sur liste noire.')
+                : t('Goes by email to every guest of the audience who accepts booking messages.', 'Envoyée par email à tous les clients de l’audience qui acceptent les messages de réservation.')}
             </p>
             <Button disabled={!ready || busy} onClick={send}><Send /> {f.when === 'now' ? t('Send', 'Envoyer') : t('Schedule', 'Programmer')}</Button>
           </div>
@@ -199,27 +186,33 @@ function Composer() {
       </Card>
       <div>
         <p className="mb-2 text-xs font-semibold text-muted">{t('Preview', 'Aperçu')}</p>
-        <div className="mx-auto w-[260px] rounded-[36px] border-[6px] border-forest-900 bg-forest-950 p-3 shadow-pop">
-          <div className="mx-auto mb-3 h-1.5 w-16 rounded-full bg-cream-100/20" />
-          <div className="rounded-2xl bg-[#e7ffd9] p-3 text-[12px] leading-snug text-[#111] shadow">
-            <p className="font-bold">{f.title || t('Your title', 'Votre titre')}</p>
-            <p className="mt-1 whitespace-pre-line">{f.body || t('Your message appears here…', 'Votre message apparaît ici…')}</p>
-            <p className="mt-1 text-right text-[10px] text-black/50">{fmtDate(new Date(), lang, 'HH:mm')} ✓✓</p>
+        {staff ? (
+          <div className="flex items-start gap-3 rounded-2xl border bg-surface p-4 text-[13px] text-foreground shadow-card">
+            <span className={cn('grid size-9 shrink-0 place-items-center rounded-xl', KIND_TONE.system)}><Bell className="size-4" /></span>
+            <p className="min-w-0 flex-1 whitespace-pre-line">{f.title || t('Your title', 'Votre titre')} — {f.body || t('Your message appears here…', 'Votre message apparaît ici…')}</p>
           </div>
-          <p className="mt-3 text-center text-[10px] text-cream-100/50">Auberge Le Philo · WhatsApp</p>
-        </div>
+        ) : (
+          /* The email as guests get it (backend resources/email/layout.html): always on light colours. */
+          <div className="overflow-hidden rounded-2xl border bg-white shadow-pop">
+            <div className="border-b-[3px] border-gold-500 bg-forest-800 px-4 py-3"><Wordmark compact light /></div>
+            <div className="px-4 py-4 text-[13px] leading-relaxed text-[#1a1a18]">
+              <p className="font-display text-lg font-semibold leading-tight text-forest-800">{f.title || t('Your title', 'Votre titre')}</p>
+              <p className="mt-2 whitespace-pre-line">{f.body || t('Your message appears here…', 'Votre message apparaît ici…')}</p>
+            </div>
+            <p className="border-t border-cream-200 bg-cream-50 px-4 py-2.5 text-[10px] text-[#6b6459]">Auberge Le Philo · Ozouri, Port-Gentil</p>
+          </div>
+        )}
       </div>
       <Card className="xl:col-span-2">
         <CardHeader icon={<Send />} title={t('Broadcast history', 'Historique des diffusions')} />
         <div className="overflow-x-auto p-3">
           <table className="w-full min-w-[720px] text-[13px]">
-            <thead><tr><th className={th}>{t('Date', 'Date')}</th><th className={th}>{t('Title', 'Titre')}</th><th className={th}>{t('Channels', 'Canaux')}</th><th className={th}>{t('Audience', 'Audience')}</th><th className={th}>{t('Status', 'Statut')}</th><th className={cn(th, 'text-right')}>{t('Recipients', 'Destinataires')}</th><th className={cn(th, 'text-right')}>{t('Delivered', 'Remis')}</th><th className={th} /></tr></thead>
+            <thead><tr><th className={th}>{t('Date', 'Date')}</th><th className={th}>{t('Title', 'Titre')}</th><th className={th}>{t('Audience', 'Audience')}</th><th className={th}>{t('Status', 'Statut')}</th><th className={cn(th, 'text-right')}>{t('Recipients', 'Destinataires')}</th><th className={cn(th, 'text-right')}>{t('Delivered', 'Remis')}</th><th className={th} /></tr></thead>
             <tbody>
               {broadcastPage.items.map((b) => (
                 <tr key={b.id} className="border-t">
                   <td className={cn(td, 'text-muted')}>{fmtDate(b.status === 'scheduled' && b.scheduledAt ? b.scheduledAt : b.at, lang, 'd MMM HH:mm')}</td>
                   <td className={cn(td, 'font-semibold text-foreground')}>{b.title}<span className="block text-[11px] font-normal text-muted">{b.kind === 'promo' ? t('Promotion', 'Promotion') : t('Notice', 'Annonce')} · {b.by}</span></td>
-                  <td className={td}><div className="flex gap-1">{b.channels.length ? b.channels.map((c) => <Badge key={c} tone="neutral">{c}</Badge>) : <Badge tone="neutral">{t('in-app', 'in-app')}</Badge>}</div></td>
                   <td className={cn(td, 'text-muted')}>{audienceText(b.audience)}</td>
                   <td className={td}><Badge tone={STATUS_TONE[b.status]}>{t(STATUS_TEXT[b.status].en, STATUS_TEXT[b.status].fr)}</Badge></td>
                   <td className={cn(td, 'text-right tabular')}>{b.status === 'sent' || b.status === 'sending' ? b.sent : '—'}</td>
@@ -227,7 +220,7 @@ function Composer() {
                   <td className={cn(td, 'text-right')}>{b.status === 'scheduled' && <Button size="sm" variant="ghost" onClick={() => cancel(b)}>{t('Cancel', 'Annuler')}</Button>}</td>
                 </tr>
               ))}
-              {!store.broadcasts.length && <tr><td colSpan={8} className="py-8 text-center text-sm text-muted">{t('No broadcasts yet.', 'Aucune diffusion pour l’instant.')}</td></tr>}
+              {!store.broadcasts.length && <tr><td colSpan={7} className="py-8 text-center text-sm text-muted">{t('No broadcasts yet.', 'Aucune diffusion pour l’instant.')}</td></tr>}
             </tbody>
           </table>
         </div>
@@ -256,28 +249,16 @@ function Automations() {
   const toggle = async (r: AutoRule, on: boolean) => {
     if (await store.dispatch({ type: 'rule', id: r.id, on })) toast(on ? t('Automation on', 'Automatisation activée') : t('Automation paused', 'Automatisation suspendue'));
   };
-  const channel = async (r: AutoRule, c: Channel) => {
-    const next = r.channels.includes(c) ? r.channels.filter((x) => x !== c) : [...r.channels, c];
-    if (!next.length) return void toast.error(t('Keep at least one channel', 'Gardez au moins un canal'));
-    if (await store.dispatch({ type: 'rule', id: r.id, channels: next })) toast(t('Channels saved', 'Canaux enregistrés'));
-  };
   return (
     <div className="grid gap-5 xl:grid-cols-[1fr_340px]">
       <Card>
-        <CardHeader icon={<Zap />} title={t('Automated guest messages', 'Messages automatiques')} subtitle={t('One message per guest, in their language, on the first channel they accept (numbers show the order). Sent between 07:00 and 21:00.', 'Un message par client, dans sa langue, sur le premier canal accepté (les numéros montrent l’ordre). Envoyés entre 7h et 21h.')} />
+        <CardHeader icon={<Zap />} title={t('Automated guest messages', 'Messages automatiques')} subtitle={t('Sent once by email, in the guest’s language, between 07:00 and 21:00.', 'Envoyés une fois par email, dans la langue du client, entre 7h et 21h.')} />
         <div className="space-y-2 p-5">
           {store.rules.map((r) => (
             <div key={r.id} className={cn('flex flex-wrap items-center gap-3 rounded-xl border p-3', !r.on && 'opacity-60')}>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-foreground">{t(r.en, r.fr)}</p>
                 <p className="text-[11px] text-muted">{t(r.when.en, r.when.fr)} · {t(`${r.sent30} sent in 30 days`, `${r.sent30} envoyés en 30 jours`)}</p>
-              </div>
-              <div className="flex flex-wrap gap-1">
-                {CH.map((c) => (
-                  <Chip key={c.id} active={r.channels.includes(c.id)} onClick={() => channel(r, c.id)}>
-                    {r.channels.includes(c.id) && <span className="tabular text-[10px] font-bold">{r.channels.indexOf(c.id) + 1}</span>}<c.icon className="size-3.5" /> {t(c.en, c.fr)}
-                  </Chip>
-                ))}
               </div>
               <Switch on={r.on} label={r.en} onChange={(v) => toggle(r, v)} />
             </div>
@@ -290,13 +271,7 @@ function Automations() {
   );
 }
 
-const CHANNEL_NAME: Record<string, { en: string; fr: string }> = {
-  email: { en: 'Email', fr: 'Email' },
-  sms: { en: 'SMS gateway', fr: 'Passerelle SMS' },
-  whatsapp: { en: 'WhatsApp', fr: 'WhatsApp' },
-};
-
-/** API mode: what each channel really uses and how sending went over 30 days. Mock mode: the demo list. */
+/** API mode: what sends the emails and how it went over 30 days. Mock mode: the demo list. */
 function Integrations() {
   const { t } = useLanguage();
   const fail = useApiError();
@@ -305,29 +280,27 @@ function Integrations() {
     if (apiMode) api<MessagingStatusDto>('/messaging/status').then(setStatus).catch(fail);
   }, [fail]);
   if (apiMode) {
+    const mail = status?.email;
+    const tone = !mail?.live ? 'warn' : mail.failed30 > 0 ? 'bad' : 'ok';
     return (
       <Card>
         <CardHeader icon={<Plug />} title={t('Integrations', 'Intégrations')} subtitle={t('Last 30 days', '30 derniers jours')} />
         <div className="space-y-2 p-5">
           {!status && <p className="text-xs text-muted">{t('Loading…', 'Chargement…')}</p>}
-          {status?.channels.map((c) => {
-            const name = CHANNEL_NAME[c.channel];
-            const tone = c.failed30 > 0 ? 'bad' : c.live ? 'ok' : 'warn';
-            return (
-              <div key={c.channel} className="flex items-center gap-3 rounded-xl border px-3 py-2.5">
-                <span className={cn('size-2.5 rounded-full', tone === 'ok' ? 'bg-ok' : tone === 'bad' ? 'bg-bad' : 'bg-warn')} />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[13px] font-semibold text-foreground">{t(name.en, name.fr)}</p>
-                  <p className="truncate text-[11px] text-muted">
-                    {c.live ? c.provider.toUpperCase() : t('Test mode: written to the server log', 'Mode test : écrit dans le journal du serveur')} · {t(`${c.sent30} sent`, `${c.sent30} envoyés`)}
-                    {c.failed30 > 0 && ` · ${t(`${c.failed30} failed`, `${c.failed30} en échec`)}`}
-                  </p>
-                  {c.lastError && c.failed30 > 0 && <p className="truncate text-[11px] text-bad">{c.lastError}</p>}
-                </div>
-                <Badge tone={tone}>{c.live ? t('Connected', 'Connecté') : t('Test mode', 'Mode test')}</Badge>
+          {mail && (
+            <div className="flex items-center gap-3 rounded-xl border px-3 py-2.5">
+              <span className={cn('size-2.5 rounded-full', tone === 'ok' ? 'bg-ok' : tone === 'bad' ? 'bg-bad' : 'bg-warn')} />
+              <div className="min-w-0 flex-1">
+                <p className="text-[13px] font-semibold text-foreground">{t('Email', 'Email')}</p>
+                <p className="truncate text-[11px] text-muted">
+                  {mail.live ? mail.provider.toUpperCase() : t('Test mode: written to the server log', 'Mode test : écrit dans le journal du serveur')} · {t(`${mail.sent30} sent`, `${mail.sent30} envoyés`)}
+                  {mail.failed30 > 0 && ` · ${t(`${mail.failed30} failed`, `${mail.failed30} en échec`)}`}
+                </p>
+                {mail.lastError && mail.failed30 > 0 && <p className="truncate text-[11px] text-bad">{mail.lastError}</p>}
               </div>
-            );
-          })}
+              <Badge tone={tone}>{mail.live ? t('Connected', 'Connecté') : t('Test mode', 'Mode test')}</Badge>
+            </div>
+          )}
           {status && (
             <div className="flex items-center gap-3 rounded-xl border px-3 py-2.5">
               <span className="size-2.5 rounded-full bg-ok" />
@@ -353,7 +326,7 @@ function Integrations() {
               <Badge tone={i.ok ? 'ok' : 'bad'}>{i.ok ? t('Connected', 'Connecté') : t('Offline', 'Hors ligne')}</Badge>
             </div>
           ))}
-          <Button size="sm" variant="outline" className="w-full" onClick={() => toast.success(t('Test message sent to +241 074 10 60 80', 'Message test envoyé au +241 074 10 60 80'))}>{t('Send test message', 'Envoyer un test')}</Button>
+          <Button size="sm" variant="outline" className="w-full" onClick={() => toast.success(t('Test email sent to contact@lephilo.ga', 'Email test envoyé à contact@lephilo.ga'))}>{t('Send test email', 'Envoyer un test')}</Button>
         </div>
       </Card>
   );
@@ -363,8 +336,8 @@ function GuestPrefs() {
   const { t } = useLanguage();
   return (
     <Card>
-      <CardHeader icon={<Settings2 />} title={t('How we contact you', 'Comment vous contacter')} subtitle={t('You can change this anytime', 'Modifiable à tout moment')} />
-      <div className="p-3"><ContactPrefsTable path="/me/notification-prefs" /></div>
+      <CardHeader icon={<Settings2 />} title={t('Emails you receive', 'Emails que vous recevez')} subtitle={t('You can change this anytime', 'Modifiable à tout moment')} />
+      <div className="p-3"><ContactPrefs path="/me/notification-prefs" /></div>
     </Card>
   );
 }

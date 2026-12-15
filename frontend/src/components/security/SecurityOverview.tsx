@@ -138,7 +138,7 @@ export function SecurityOverview({ canEdit }: { canEdit: boolean }) {
             <Switch on={draft.newDeviceAlerts} label="new-device" onChange={(v) => canEdit && set('newDeviceAlerts', v)} />
           </div>
           <div className="flex items-center justify-between gap-3 rounded-xl bg-surface-2 px-3 py-2 text-xs">
-            <span className="text-foreground">{t('SMS code at sign-in (MFA)', 'Code SMS à la connexion (MFA)')}</span>
+            <span className="text-foreground">{t('Email code at sign-in (MFA)', 'Code par email à la connexion (MFA)')}</span>
             {status.staffWithoutMfa === 0
               ? <Badge tone="ok">{t('Every active staff account', 'Tous les comptes actifs')}</Badge>
               : <Link to="/security" className="font-semibold text-warn hover:underline">{t(`${status.staffWithoutMfa} staff account(s) without it`, `${status.staffWithoutMfa} compte(s) sans`)}</Link>}

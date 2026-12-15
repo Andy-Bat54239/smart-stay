@@ -29,12 +29,11 @@ import ga.lephilo.smartstay.common.ApiException;
 import ga.lephilo.smartstay.guests.Guest;
 import ga.lephilo.smartstay.guests.GuestRepository;
 import ga.lephilo.smartstay.loyalty.LoyaltyService;
-import ga.lephilo.smartstay.messaging.Channel;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
- * Sign-in (password, then an SMS code for staff with MFA), guest self-registration with a
+ * Sign-in (password, then a code by email for staff with MFA), guest self-registration with a
  * verification code, and activation of invited staff accounts.
  *
  * <p>Methods that count failures use {@code noRollbackFor = ApiException.class}: the failed attempt
@@ -106,8 +105,7 @@ public class AuthService {
 		}
 		requireActive(user);
 		if (user.getRole().isStaff() && user.isMfaEnabled()) {
-			Channel channel = user.getPhone() != null ? Channel.SMS : Channel.EMAIL;
-			return LoginResponse.mfa(codeSent(otp.issue(user, OtpPurpose.LOGIN_MFA, channel, true), user));
+			return LoginResponse.mfa(codeSent(otp.issue(user, OtpPurpose.LOGIN_MFA, true), user));
 		}
 		return LoginResponse.signedIn(signIn(user, false, req, res));
 	}
@@ -143,7 +141,7 @@ public class AuthService {
 				.filter(c -> c.getPurpose() != OtpPurpose.INVITE && c.getConsumedAt() == null)
 				.orElseThrow(() -> ApiException.badRequest("code-expired", "Start again to get a new code."));
 		AppUser user = users.findById(old.getUserId()).orElseThrow();
-		return codeSent(otp.issue(user, old.getPurpose(), old.getChannel(), false), user);
+		return codeSent(otp.issue(user, old.getPurpose(), false), user);
 	}
 
 	@Transactional
@@ -177,8 +175,7 @@ public class AuthService {
 		user.setPasswordHash(encoder.encode(r.password()));
 		user.setLang(r.lang());
 		user = users.save(user);
-		Channel channel = r.verifyBy() == null ? Channel.SMS : r.verifyBy();
-		return codeSent(otp.issue(user, OtpPurpose.REGISTER, channel, true), user);
+		return codeSent(otp.issue(user, OtpPurpose.REGISTER, true), user);
 	}
 
 	@Transactional(noRollbackFor = ApiException.class)
@@ -189,8 +186,8 @@ public class AuthService {
 			user.setStatus(UserStatus.ACTIVE);
 			guests.findById(user.getGuestId()).ifPresent(loyalty::welcome);
 			audit.recordAs(user.toSessionUser(), AuditCat.GUEST_DATA, "guest.register", user.getGuestId().toString(),
-					new Text("Guest signed up: " + user.getName() + " (verified by " + c.getChannel().wire() + ")",
-							"Inscription client : " + user.getName() + " (vérifiée par " + c.getChannel().wire() + ")"), null);
+					new Text("Guest signed up: " + user.getName() + " (email verified)",
+							"Inscription client : " + user.getName() + " (email vérifié)"), null);
 		}
 		requireActive(user);
 		return signIn(user, false, req, res);
@@ -252,7 +249,7 @@ public class AuthService {
 	}
 
 	private static CodeSent codeSent(OtpChallenge c, AppUser user) {
-		return new CodeSent(c.getId(), c.getChannel(), OtpService.hint(user, c.getChannel()));
+		return new CodeSent(c.getId(), OtpService.hint(user));
 	}
 
 	private static ApiException invalidCredentials() {

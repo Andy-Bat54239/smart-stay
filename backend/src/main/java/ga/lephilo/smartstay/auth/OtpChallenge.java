@@ -3,7 +3,6 @@ package ga.lephilo.smartstay.auth;
 import java.time.Instant;
 import java.util.UUID;
 
-import ga.lephilo.smartstay.messaging.Channel;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -27,9 +26,6 @@ public class OtpChallenge {
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false)
 	private OtpPurpose purpose;
-	@Enumerated(EnumType.STRING)
-	@Column(nullable = false)
-	private Channel channel;
 	@Column(nullable = false)
 	private String codeHash;
 	private int attempts;
@@ -42,10 +38,9 @@ public class OtpChallenge {
 	protected OtpChallenge() {
 	}
 
-	OtpChallenge(UUID userId, OtpPurpose purpose, Channel channel, String codeHash) {
+	OtpChallenge(UUID userId, OtpPurpose purpose, String codeHash) {
 		this.userId = userId;
 		this.purpose = purpose;
-		this.channel = channel;
 		this.codeHash = codeHash;
 		this.expiresAt = createdAt.plus(purpose.ttl());
 	}
@@ -65,7 +60,6 @@ public class OtpChallenge {
 	public UUID getId() { return id; }
 	public UUID getUserId() { return userId; }
 	public OtpPurpose getPurpose() { return purpose; }
-	public Channel getChannel() { return channel; }
 	String getCodeHash() { return codeHash; }
 	public int getAttempts() { return attempts; }
 	public Instant getCreatedAt() { return createdAt; }

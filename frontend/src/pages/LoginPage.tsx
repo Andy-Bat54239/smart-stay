@@ -253,10 +253,8 @@ export default function LoginPage() {
                   <h1 className="mt-5 font-display text-3xl font-semibold text-ink">{t('Two-step verification', 'Vérification en deux étapes')}</h1>
                   <p className="mt-2 text-sm text-muted">
                     {challenge
-                      ? challenge.channel === 'email'
-                        ? t(`Enter the 6-digit code sent by email to ${challenge.destination}.`, `Saisissez le code à 6 chiffres envoyé par email à ${challenge.destination}.`)
-                        : t(`Enter the 6-digit code sent by SMS to ${challenge.destination}.`, `Saisissez le code à 6 chiffres envoyé par SMS au ${challenge.destination}.`)
-                      : t('Enter the 6-digit code sent by SMS to the phone ending in •• 80.', 'Saisissez le code à 6 chiffres envoyé par SMS au numéro se terminant par •• 80.')}
+                      ? t(`Enter the 6-digit code sent by email to ${challenge.destination}.`, `Saisissez le code à 6 chiffres envoyé par email à ${challenge.destination}.`)
+                      : t('Enter the 6-digit code sent to your email.', 'Saisissez le code à 6 chiffres envoyé à votre adresse email.')}
                   </p>
                   <OTPInput
                     aria-label={t('6-digit code', 'Code à 6 chiffres')}

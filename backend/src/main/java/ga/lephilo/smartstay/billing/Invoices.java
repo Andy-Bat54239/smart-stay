@@ -84,7 +84,7 @@ public class Invoices {
 		Lang lang = notifier.lang(g.getId());
 		FolioDto f = folios.folio(r, g.getName());
 		InvoiceFile file = file(r, g, lang);
-		notifications.email(g.getEmail(), lang, Template.INVOICE,
+		notifications.send(g.getEmail(), lang, Template.INVOICE,
 				Map.of("name", g.getName(), "invoiceNo", f.invoiceNo(), "ref", r.getRef(), "total", Money.fcfa(f.total()),
 						"balance", Money.fcfa(Math.max(0, f.balance())), "file", file.fileName(), "phone", hotel.phone()),
 				g.getId(), List.of(new EmailSender.Attachment(file.fileName(), "application/pdf", file.bytes())));

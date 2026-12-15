@@ -12,7 +12,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import ga.lephilo.smartstay.common.ApiException;
-import ga.lephilo.smartstay.messaging.Channel;
 import ga.lephilo.smartstay.messaging.NotificationService;
 
 /**
@@ -37,7 +36,7 @@ public class OtpService {
 	}
 
 	/**
-	 * Creates a code for the user and sends it on the channel; returns the challenge. Within the
+	 * Creates a code for the user and emails it to them; returns the challenge. Within the
 	 * cooldown, {@code reuseRecent} returns the code just sent (a repeated sign-in) instead of
 	 * failing with {@code resend-too-soon} (an explicit "resend code"). A code already used (or never
 	 * delivered) doesn't hold back the next one: signing out and in again right away gets a new code.
@@ -46,7 +45,7 @@ public class OtpService {
 	 * mark the caller's transaction (sign-in, sign-up) rollback-only.
 	 */
 	@Transactional(noRollbackFor = ApiException.class)
-	public OtpChallenge issue(AppUser user, OtpPurpose purpose, Channel channel, boolean reuseRecent) {
+	public OtpChallenge issue(AppUser user, OtpPurpose purpose, boolean reuseRecent) {
 		var recent = challenges.findFirstByUserIdAndPurposeOrderByCreatedAtDesc(user.getId(), purpose)
 				.filter(last -> last.getConsumedAt() == null)
 				.filter(last -> last.getCreatedAt().isAfter(Instant.now().minus(RESEND_COOLDOWN)));
@@ -59,9 +58,9 @@ public class OtpService {
 		challenges.findByUserIdAndPurposeAndConsumedAtIsNull(user.getId(), purpose).forEach(OtpChallenge::consume);
 
 		String code = String.format("%06d", random.nextInt(1_000_000));
-		OtpChallenge challenge = challenges.save(new OtpChallenge(user.getId(), purpose, channel, encoder.encode(code)));
+		OtpChallenge challenge = challenges.save(new OtpChallenge(user.getId(), purpose, encoder.encode(code)));
 		try {
-			notifications.send(channel, destination(user, channel), user.getLang(), purpose.template(), Map.of(
+			notifications.send(user.getEmail(), user.getLang(), purpose.template(), Map.of(
 					"code", code,
 					"name", user.getName().split(" ")[0],
 					"minutes", String.valueOf(purpose.ttl().toMinutes())));
@@ -99,18 +98,9 @@ public class OtpService {
 		return c;
 	}
 
-	public static String destination(AppUser user, Channel channel) {
-		return channel == Channel.SMS ? user.getPhone() : user.getEmail();
-	}
-
-	/** "•• 80" for phones, "j•••@email.com" for emails, as shown on the code screen. */
-	public static String hint(AppUser user, Channel channel) {
-		String d = destination(user, channel);
-		if (channel == Channel.SMS) {
-			String digits = d.replaceAll("\\D", "");
-			return "•• " + digits.substring(Math.max(0, digits.length() - 2));
-		}
-		int at = d.indexOf('@');
-		return d.charAt(0) + "•••" + d.substring(at);
+	/** "j•••@email.com", as shown on the code screen. */
+	public static String hint(AppUser user) {
+		String email = user.getEmail();
+		return email.charAt(0) + "•••" + email.substring(email.indexOf('@'));
 	}
 }
