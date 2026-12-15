@@ -73,7 +73,7 @@ function Share({ resId, amount, label, phone0, disabled }: { resId: string; amou
 
 /**
  * Splits the balance in 2–4 shares. API mode: each share gets its own Airtel/Moov push to the phone
- * entered (several may wait at once, within the balance). Demo mode: a simulated SMS link.
+ * entered (several may wait at once, within the balance). Demo mode: a simulated link by email.
  */
 export function SplitBill({ resId, balance, guestName, guestPhone }: { resId: string; balance: number; guestName?: string; guestPhone?: string }) {
   const { t } = useLanguage();
@@ -96,7 +96,7 @@ export function SplitBill({ resId, balance, guestName, guestPhone }: { resId: st
             <div key={i} className="rounded-xl border bg-surface p-3 text-xs">
               <p className="font-semibold text-foreground">{i === 0 ? guestName : `${t('Guest', 'Invité')} ${i + 1}`}</p>
               <p className="mt-1 text-lg font-bold text-ink tabular">{fcfa(a)}</p>
-              <button className="mt-1 font-semibold text-gold-600 hover:underline dark:text-gold-300" onClick={() => toast.success(t('Payment link sent by SMS', 'Lien de paiement envoyé par SMS'))}>{t('Send Airtel/Moov link', 'Envoyer lien Airtel/Moov')}</button>
+              <button className="mt-1 font-semibold text-gold-600 hover:underline dark:text-gold-300" onClick={() => toast.success(t('Payment link sent by email', 'Lien de paiement envoyé par email'))}>{t('Send Airtel/Moov link', 'Envoyer lien Airtel/Moov')}</button>
             </div>
           ),
         )}

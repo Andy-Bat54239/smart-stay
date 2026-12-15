@@ -130,7 +130,7 @@ function Users() {
                       {STAFF_ROLES.map((r) => <option key={r} value={r}>{t(ROLE_LABEL[r].en, ROLE_LABEL[r].fr)}</option>)}
                     </Select>
                   </td>
-                  <td className={td}>{u.mfa ? <Badge tone="ok"><ShieldCheck className="size-3" /> {t('On', 'Actif')}</Badge> : <button onClick={() => (apiMode ? store.dispatch({ type: 'user', id: u.id, patch: { mfa: true } }).then((ok) => ok && toast.success(t(`SMS code at sign-in turned on for ${u.name}`, `Code SMS à la connexion activé pour ${u.name}`))) : toast(t(`MFA setup link sent to ${u.email}`, `Lien de configuration MFA envoyé à ${u.email}`)))}><Badge tone="warn">{t('Off — send setup', 'Inactif — envoyer')}</Badge></button>}</td>
+                  <td className={td}>{u.mfa ? <Badge tone="ok"><ShieldCheck className="size-3" /> {t('On', 'Actif')}</Badge> : <button onClick={() => (apiMode ? store.dispatch({ type: 'user', id: u.id, patch: { mfa: true } }).then((ok) => ok && toast.success(t(`Email code at sign-in turned on for ${u.name}`, `Code par email à la connexion activé pour ${u.name}`))) : toast(t(`MFA setup link sent to ${u.email}`, `Lien de configuration MFA envoyé à ${u.email}`)))}><Badge tone="warn">{t('Off — send setup', 'Inactif — envoyer')}</Badge></button>}</td>
                   <td className={cn(td, 'text-xs text-muted')}>{u.lastLogin ? formatDistanceToNowStrict(u.lastLogin, { addSuffix: true, locale: loc }) : t('Never', 'Jamais')}</td>
                   <td className={td}><Badge tone={u.status === 'active' ? 'ok' : u.status === 'invited' ? 'info' : 'bad'} dot>{u.status === 'active' ? t('Active', 'Actif') : u.status === 'invited' ? t('Invited', 'Invité') : t('Suspended', 'Suspendu')}</Badge></td>
                   <td className={cn(td, 'text-right')}>
@@ -332,7 +332,7 @@ function DemoSettings() {
         <CardHeader icon={<KeyRound />} title={t('Authentication', 'Authentification')} />
         <div className="space-y-3 p-5 text-[13px]">
           {[
-            { k: 'mfaStaff' as const, en: 'Require MFA for all staff (SMS or authenticator)', fr: 'MFA obligatoire pour tout le personnel (SMS ou application)', lock: true },
+            { k: 'mfaStaff' as const, en: 'Require MFA for all staff (code by email)', fr: 'MFA obligatoire pour tout le personnel (code par email)', lock: true },
             { k: 'mfaAdminHw' as const, en: 'Require a security key for administrators', fr: 'Clé de sécurité obligatoire pour les administrateurs' },
             { k: 'geoBlock' as const, en: 'Block sign-ins from new countries until confirmed', fr: 'Bloquer les connexions depuis un nouveau pays jusqu’à confirmation' },
           ].map((x) => (

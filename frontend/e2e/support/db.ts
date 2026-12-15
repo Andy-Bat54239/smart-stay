@@ -17,23 +17,22 @@ export async function one<T = Record<string, unknown>>(sql: string, params: unkn
 }
 
 /**
- * The 6-digit code in the newest message sent to this person (by account email, or a phone/email recipient) after
- * `since`. The dev senders store message bodies in outbound_message. Waits up to 10 s for it to arrive.
+ * The 6-digit code in the newest email sent to this address after `since`. The dev profile stores message
+ * bodies in outbound_message. Waits up to 10 s for it to arrive.
  */
-export async function codeFor(who: string, since: Date): Promise<string> {
+export async function codeFor(email: string, since: Date): Promise<string> {
   for (let i = 0; i < 40; i++) {
     const rows = await query<{ body: string }>(
       `SELECT m.body FROM outbound_message m
-         LEFT JOIN app_user u ON u.email = $1
-        WHERE (m.recipient = $1 OR m.recipient = u.phone OR m.recipient = u.email) AND m.at > $2 AND m.body ~ '\\d{6}'
+        WHERE m.recipient = $1 AND m.at > $2 AND m.body ~ '\\d{6}'
         ORDER BY m.at DESC LIMIT 1`,
-      [who, since],
+      [email, since],
     );
     const m = rows[0]?.body.match(/\b(\d{6})\b/);
     if (m) return m[1];
     await new Promise((r) => setTimeout(r, 250));
   }
-  throw new Error(`No code sent to ${who} since ${since.toISOString()}`);
+  throw new Error(`No code sent to ${email} since ${since.toISOString()}`);
 }
 
 /** The demo accounts' password, read from the dev profile (not copied into the tests). */

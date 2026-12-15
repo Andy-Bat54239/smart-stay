@@ -26,7 +26,7 @@ import { nights, today } from '@/lib/utils';
 import { useSession, type Role } from '@/context/SessionContext';
 import {
   seedAudit, seedBroadcasts, seedCharges, seedLost, seedNotices, seedPermissions, seedRules, seedStock, seedTeam, seedUsers,
-  type AuditCat, type AuditEntry, type AutoRule, type Broadcast, type Channel, type Charge, type HkTask, type LostItem, type Module, type Notice,
+  type AuditCat, type AuditEntry, type AutoRule, type Broadcast, type Charge, type HkTask, type LostItem, type Module, type Notice,
   type Payment, type Perm, type ReportSchedule, type ScheduleInput, type StaffUser, type StockItem, type TaskStage, type TeamMember,
 } from './seed2';
 
@@ -94,8 +94,7 @@ export type Action =
   | { type: 'broadcast'; b: Broadcast }
   /** Mock mode only: API mode posts broadcasts directly (the answer carries the recipient counts). */
   | { type: 'broadcast-cancel'; id: string }
-  /** On/off and/or the channels, in the order they are tried. */
-  | { type: 'rule'; id: string; on?: boolean; channels?: Channel[] }
+  | { type: 'rule'; id: string; on: boolean }
   | { type: 'lost-add'; item: LostItem }
   | { type: 'lost'; id: string; status: LostItem['status'] }
   | { type: 'stock'; id: string; delta: number }
@@ -226,7 +225,7 @@ function reducer(state: State, act: Action & Actor): State {
     }
     case 'rule': {
       const r = state.rules.find((x) => x.id === act.id);
-      const what = act.on !== undefined ? (act.on ? ['switched on', 'activée'] : ['paused', 'suspendue']) : [`channels ${act.channels?.join(' → ')}`, `canaux ${act.channels?.join(' → ')}`];
+      const what = act.on ? ['switched on', 'activée'] : ['paused', 'suspendue'];
       return withAudit(s, act, 'settings', `Automation “${r?.en ?? act.id}”: ${what[0]}`, `Automatisation « ${r?.fr ?? act.id} » : ${what[1]}`);
     }
     case 'audit':
@@ -338,7 +337,7 @@ function core(s: State, a: Action & Partial<Actor>): State {
     case 'broadcast-cancel':
       return { ...s, broadcasts: s.broadcasts.map((b) => (b.id === a.id && b.status === 'scheduled' ? { ...b, status: 'cancelled' } : b)) };
     case 'rule':
-      return { ...s, rules: s.rules.map((r) => (r.id === a.id ? { ...r, on: a.on ?? r.on, channels: a.channels ?? r.channels } : r)) };
+      return { ...s, rules: s.rules.map((r) => (r.id === a.id ? { ...r, on: a.on } : r)) };
     case 'lost-add':
       return { ...s, lost: [a.item, ...s.lost] };
     case 'lost':

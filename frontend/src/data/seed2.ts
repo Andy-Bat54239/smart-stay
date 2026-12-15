@@ -207,8 +207,6 @@ export const TAX_LINES = [
 ];
 
 // ── Notifications ───────────────────────────────────────────────────────────
-/** Channels that reach guests (staff get notices in the app instead). */
-export type Channel = 'email' | 'sms' | 'whatsapp';
 export interface Notice {
   id: string;
   at: Date;
@@ -253,7 +251,6 @@ export interface Broadcast {
   title: string;
   body?: string;
   kind: 'promo' | 'notice';
-  channels: Channel[];
   audience: Audience;
   status: 'scheduled' | 'sending' | 'sent' | 'cancelled';
   scheduledAt?: Date;
@@ -286,9 +283,9 @@ export interface ReportSchedule {
 export type ScheduleInput = Pick<ReportSchedule, 'name' | 'report' | 'frequency' | 'time' | 'format'> & { recipients: string[] };
 
 export const seedBroadcasts: Broadcast[] = [
-  { id: 'BC1', at: daysAgo(4, 11), title: 'Grande Tombola — tickets 2 500 FCFA', kind: 'promo', channels: ['sms', 'whatsapp'], audience: 'all', status: 'sent', sent: 412, delivered: 409, failed: 3, by: 'Sophie Nzamba' },
-  { id: 'BC2', at: daysAgo(12, 10), title: 'Fête des pères — 49 990 FCFA', kind: 'promo', channels: ['email', 'sms'], audience: 'past', status: 'sent', sent: 286, delivered: 286, failed: 0, by: 'Sophie Nzamba' },
-  { id: 'BC3', at: daysAgo(30, 15), title: 'Journée portes ouvertes', kind: 'notice', channels: ['whatsapp'], audience: 'all', status: 'sent', sent: 398, delivered: 396, failed: 2, by: 'Admin Le Philo' },
+  { id: 'BC1', at: daysAgo(4, 11), title: 'Grande Tombola — tickets 2 500 FCFA', kind: 'promo', audience: 'all', status: 'sent', sent: 412, delivered: 409, failed: 3, by: 'Sophie Nzamba' },
+  { id: 'BC2', at: daysAgo(12, 10), title: 'Fête des pères — 49 990 FCFA', kind: 'promo', audience: 'past', status: 'sent', sent: 286, delivered: 286, failed: 0, by: 'Sophie Nzamba' },
+  { id: 'BC3', at: daysAgo(30, 15), title: 'Journée portes ouvertes', kind: 'notice', audience: 'all', status: 'sent', sent: 398, delivered: 396, failed: 2, by: 'Admin Le Philo' },
 ];
 
 export interface AutoRule {
@@ -296,24 +293,21 @@ export interface AutoRule {
   en: string;
   fr: string;
   when: { en: string; fr: string };
-  channels: Channel[];
   on: boolean;
   sent30: number;
 }
 
 export const seedRules: AutoRule[] = [
-  { id: 'R1', en: 'Booking confirmation', fr: 'Confirmation de réservation', when: { en: 'Immediately after booking', fr: 'Juste après la réservation' }, channels: ['email', 'sms'], on: true, sent30: 64 },
-  { id: 'R2', en: 'Pre-arrival + directions', fr: 'Pré-arrivée + itinéraire', when: { en: '1–2 days before check-in', fr: '1 à 2 jours avant l’arrivée' }, channels: ['whatsapp', 'email'], on: true, sent30: 58 },
-  { id: 'R3', en: 'Check-in reminder', fr: 'Rappel d’arrivée', when: { en: 'Morning of check-in', fr: 'Matin de l’arrivée' }, channels: ['sms'], on: true, sent30: 57 },
-  { id: 'R4', en: 'Check-out reminder', fr: 'Rappel de départ', when: { en: '08:00 on departure day', fr: '8h le jour du départ' }, channels: ['sms'], on: true, sent30: 55 },
-  { id: 'R5', en: 'Post-stay thank you + review', fr: 'Remerciement + avis', when: { en: '1–3 days after check-out', fr: '1 à 3 jours après le départ' }, channels: ['email', 'whatsapp'], on: true, sent30: 49 },
-  { id: 'R6', en: 'Deposit reminder', fr: 'Rappel d’acompte', when: { en: '24 h after booking if unpaid, before arrival', fr: '24 h après la réservation si impayé, avant l’arrivée' }, channels: ['sms', 'whatsapp'], on: false, sent30: 0 },
+  { id: 'R1', en: 'Booking confirmation', fr: 'Confirmation de réservation', when: { en: 'Immediately after booking', fr: 'Juste après la réservation' }, on: true, sent30: 64 },
+  { id: 'R2', en: 'Pre-arrival + directions', fr: 'Pré-arrivée + itinéraire', when: { en: '1–2 days before check-in', fr: '1 à 2 jours avant l’arrivée' }, on: true, sent30: 58 },
+  { id: 'R3', en: 'Check-in reminder', fr: 'Rappel d’arrivée', when: { en: 'Morning of check-in', fr: 'Matin de l’arrivée' }, on: true, sent30: 57 },
+  { id: 'R4', en: 'Check-out reminder', fr: 'Rappel de départ', when: { en: '08:00 on departure day', fr: '8h le jour du départ' }, on: true, sent30: 55 },
+  { id: 'R5', en: 'Post-stay thank you + review', fr: 'Remerciement + avis', when: { en: '1–3 days after check-out', fr: '1 à 3 jours après le départ' }, on: true, sent30: 49 },
+  { id: 'R6', en: 'Deposit reminder', fr: 'Rappel d’acompte', when: { en: '24 h after booking if unpaid, before arrival', fr: '24 h après la réservation si impayé, avant l’arrivée' }, on: false, sent30: 0 },
 ];
 
 export const integrations = [
   { id: 'email', en: 'Email (SMTP)', fr: 'Email (SMTP)', ok: true, detail: 'contact@lephilo.ga' },
-  { id: 'sms', en: 'SMS gateway', fr: 'Passerelle SMS', ok: true, detail: 'Airtel Gabon · 1 840 credits' },
-  { id: 'whatsapp', en: 'WhatsApp Business', fr: 'WhatsApp Business', ok: true, detail: '+241 074 10 60 80' },
   { id: 'push', en: 'In-app push', fr: 'Notifications in-app', ok: false, detail: 'Mobile app not yet published' },
 ];
 
@@ -323,7 +317,6 @@ export interface Transcript {
   at: Date;
   guest: string;
   lang: 'en' | 'fr';
-  channel: 'web' | 'whatsapp';
   topic: { en: string; fr: string };
   status: 'resolved' | 'escalated' | 'open';
   rating?: 'up' | 'down';
@@ -332,7 +325,7 @@ export interface Transcript {
 
 export const seedTranscripts: Transcript[] = [
   {
-    id: 'T1', at: ago(22), guest: 'Amélie Dubois', lang: 'fr', channel: 'web', topic: { en: 'Airport transfer', fr: 'Transfert aéroport' }, status: 'escalated',
+    id: 'T1', at: ago(22), guest: 'Amélie Dubois', lang: 'fr', topic: { en: 'Airport transfer', fr: 'Transfert aéroport' }, status: 'escalated',
     turns: [
       { from: 'guest', text: 'Bonjour, est-ce que vous pouvez venir me chercher à l’aéroport de Port-Gentil le 15 ?' },
       { from: 'ai', text: 'Notre navette part devant le CECADO Matanda. Pour un transfert depuis l’aéroport, je transmets votre demande à la réception.' },
@@ -340,7 +333,7 @@ export const seedTranscripts: Transcript[] = [
     ],
   },
   {
-    id: 'T2', at: ago(95), guest: 'Website visitor', lang: 'en', channel: 'web', topic: { en: 'Prices & availability', fr: 'Tarifs & disponibilités' }, status: 'resolved', rating: 'up',
+    id: 'T2', at: ago(95), guest: 'Website visitor', lang: 'en', topic: { en: 'Prices & availability', fr: 'Tarifs & disponibilités' }, status: 'resolved', rating: 'up',
     turns: [
       { from: 'guest', text: 'How much is a weekend for two?' },
       { from: 'ai', text: 'Our 2-night Duo Stay is 139 990 FCFA, including restaurant, return transport and games.' },
@@ -348,21 +341,21 @@ export const seedTranscripts: Transcript[] = [
     ],
   },
   {
-    id: 'T3', at: ago(160), guest: 'Kofi Mensah', lang: 'en', channel: 'whatsapp', topic: { en: 'Quad excursion', fr: 'Excursion quad' }, status: 'resolved', rating: 'up',
+    id: 'T3', at: ago(160), guest: 'Kofi Mensah', lang: 'en', topic: { en: 'Quad excursion', fr: 'Excursion quad' }, status: 'resolved', rating: 'up',
     turns: [
       { from: 'guest', text: 'Can I add a quad ride to my booking?' },
       { from: 'ai', text: 'Done — a quad excursion has been added for 2 people on your booking LP-4816.' },
     ],
   },
   {
-    id: 'T4', at: ago(400), guest: 'Website visitor', lang: 'fr', channel: 'web', topic: { en: 'Pets', fr: 'Animaux' }, status: 'resolved', rating: 'down',
+    id: 'T4', at: ago(400), guest: 'Website visitor', lang: 'fr', topic: { en: 'Pets', fr: 'Animaux' }, status: 'resolved', rating: 'down',
     turns: [
       { from: 'guest', text: 'Les chiens sont acceptés ?' },
       { from: 'ai', text: 'Je peux vous renseigner sur les disponibilités, les tarifs, les activités…' },
     ],
   },
   {
-    id: 'T5', at: ago(600), guest: 'Grâce Ndong', lang: 'fr', channel: 'whatsapp', topic: { en: 'Late checkout', fr: 'Départ tardif' }, status: 'open',
+    id: 'T5', at: ago(600), guest: 'Grâce Ndong', lang: 'fr', topic: { en: 'Late checkout', fr: 'Départ tardif' }, status: 'open',
     turns: [{ from: 'guest', text: 'Est-ce possible de partir à 16h demain ?' }],
   },
 ];

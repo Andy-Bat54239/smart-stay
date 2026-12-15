@@ -125,7 +125,7 @@ function StaffInbox() {
               <Avatar name={x.guest} size={32} />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2"><span className="truncate text-[13px] font-semibold text-foreground">{x.guest}</span><span className="shrink-0 text-[10px] text-muted">{formatDistanceToNowStrict(x.at, { locale: loc })}</span></div>
-                <p className="truncate text-[11px] text-muted">{t(x.topic.en, x.topic.fr)} · {x.channel === 'whatsapp' ? 'WhatsApp' : 'Web'} · {x.lang.toUpperCase()}</p>
+                <p className="truncate text-[11px] text-muted">{t(x.topic.en, x.topic.fr)} · {x.lang.toUpperCase()}</p>
               </div>
               <span className={cn('mt-1.5 size-2 shrink-0 rounded-full', x.status === 'escalated' ? 'bg-bad' : x.status === 'open' ? 'bg-warn' : 'bg-ok')} />
             </button>
@@ -136,7 +136,7 @@ function StaffInbox() {
       {cur && (
         <Card className="flex h-[620px] flex-col overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3">
-            <div><p className="font-bold text-foreground">{cur.guest}</p><p className="text-[11px] text-muted">{t(cur.topic.en, cur.topic.fr)} · {cur.channel === 'whatsapp' ? 'WhatsApp' : t('Website chat', 'Chat du site')}</p></div>
+            <div><p className="font-bold text-foreground">{cur.guest}</p><p className="text-[11px] text-muted">{t(cur.topic.en, cur.topic.fr)} · {t('Website chat', 'Chat du site')}</p></div>
             <div className="flex items-center gap-2">
               <Badge tone={tone[cur.status]}>{cur.status === 'escalated' ? t('Needs a human', 'Besoin d’un humain') : cur.status === 'open' ? t('Open', 'Ouverte') : t('Resolved', 'Résolue')}</Badge>
               {cur.rating && <Badge tone={cur.rating === 'up' ? 'ok' : 'bad'}>{cur.rating === 'up' ? '👍' : '👎'}</Badge>}
@@ -161,7 +161,7 @@ function StaffInbox() {
                   <button key={s} onClick={() => setReply(s)} className="shrink-0 rounded-full border px-3 py-1 text-[11px] text-muted hover:text-foreground">{s}</button>
                 ))}
               </div>
-              <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (!reply.trim()) return; setList(list.map((x) => (x.id === cur.id ? { ...x, status: 'open', turns: [...x.turns, { from: 'staff', text: reply }] } : x))); setReply(''); toast.success(t(`Sent via ${cur.channel === 'whatsapp' ? 'WhatsApp' : 'web chat'} as ${session?.name}`, `Envoyé via ${cur.channel === 'whatsapp' ? 'WhatsApp' : 'chat'} par ${session?.name}`)); }}>
+              <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (!reply.trim()) return; setList(list.map((x) => (x.id === cur.id ? { ...x, status: 'open', turns: [...x.turns, { from: 'staff', text: reply }] } : x))); setReply(''); toast.success(t(`Sent via web chat as ${session?.name}`, `Envoyé via chat par ${session?.name}`)); }}>
                 <Input value={reply} onChange={(e) => setReply(e.target.value)} placeholder={t('Reply as staff…', 'Répondre en tant que personnel…')} />
                 <Button type="submit" disabled={!reply.trim()}><Send /></Button>
               </form>
@@ -254,7 +254,7 @@ export default function AssistantPage() {
   return (
     <AppShell
       title={t('Virtual assistant', 'Assistant virtuel')}
-      subtitle={t('Conversations from the website and WhatsApp', 'Conversations du site web et de WhatsApp')}
+      subtitle={t('Conversations from the website', 'Conversations du site web')}
       actions={<Segmented value={tab} onChange={setTab} options={[{ value: 'inbox', label: <span className="flex items-center gap-1.5"><Inbox className="size-3.5" /> {t('Inbox', 'Boîte')}{escalated > 0 && <span className="rounded-full bg-bad px-1.5 text-[10px] text-white">{escalated}</span>}</span> }, { value: 'test', label: t('Test the bot', 'Tester') }, { value: 'knowledge', label: t('Knowledge', 'Connaissances') }]} />}
     >
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">

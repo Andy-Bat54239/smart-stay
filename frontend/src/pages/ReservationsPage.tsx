@@ -129,7 +129,7 @@ function Detail({ res, onClose }: { res: Reservation | null; onClose: () => void
               {(r.status === 'confirmed' || r.status === 'pending') && r.roomId && isSameDay(r.checkIn, today()) && <Button onClick={() => set('checked-in')}>{t('Check in', 'Enregistrer l’arrivée')}</Button>}
               {r.status === 'checked-in' && <Button onClick={() => set('checked-out')}>{t('Check out', 'Départ')}</Button>}
               {r.status !== 'cancelled' && r.status !== 'checked-out' && r.status !== 'checked-in' && <Button variant="outline" className="text-bad" onClick={() => set('cancelled')}>{t('Cancel booking', 'Annuler')}</Button>}
-              <Button variant="ghost" onClick={() => toast.success(t('Confirmation re-sent by email & SMS', 'Confirmation renvoyée par email et SMS'))}>{t('Resend confirmation', 'Renvoyer')}</Button>
+              <Button variant="ghost" onClick={() => toast.success(t('Confirmation re-sent by email', 'Confirmation renvoyée par email'))}>{t('Resend confirmation', 'Renvoyer')}</Button>
             </div>
           )}
         </DialogContent>

@@ -202,7 +202,7 @@ export function BookingWizard() {
                 t(payNote.en, payNote.fr)
               ) : pay === 'airtel' || pay === 'moov'
                 ? t('A payment request was sent to the guest’s phone.', 'Une demande de paiement a été envoyée sur le téléphone du client.')
-                : t('Confirmation sent by email and SMS.', 'Confirmation envoyée par email et SMS.')}
+                : t('Confirmation sent by email.', 'Confirmation envoyée par email.')}
             </p>
             <div className="mt-6 flex justify-center gap-2">
               <Button variant="outline" onClick={reset}>{t('Book another', 'Autre réservation')}</Button>
