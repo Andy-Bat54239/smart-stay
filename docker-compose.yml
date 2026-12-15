@@ -21,6 +21,15 @@ services:
     ports:
       - "1025:1025"   # SMTP
       - "8025:8025"   # web inbox: http://localhost:8025
+    environment:      # real sending, from ./.env (gitignored); without EMAIL_HOST nothing leaves this machine
+      MP_SMTP_RELAY_HOST: ${EMAIL_HOST:-}
+      MP_SMTP_RELAY_PORT: ${EMAIL_PORT:-587}
+      MP_SMTP_RELAY_STARTTLS: ${EMAIL_STARTTLS:-true}
+      MP_SMTP_RELAY_AUTH: ${EMAIL_AUTH:-plain}
+      MP_SMTP_RELAY_USERNAME: ${EMAIL_USERNAME:-}
+      MP_SMTP_RELAY_PASSWORD: ${EMAIL_PASSWORD:-}
+      MP_SMTP_RELAY_OVERRIDE_FROM: ${EMAIL_FROM:-}
+      MP_SMTP_RELAY_MATCHING: (?i)^(${EMAIL_ONLY_TO:-})$$   # only these recipients get real emails; blank: nobody
 
   ai:
     build: ./ai       # Python forecasting + assistant service (FastAPI), called by the API only

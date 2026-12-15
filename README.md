@@ -22,6 +22,14 @@ service with `docker compose up -d ai`). Without one it says it is offline and o
 `npm run dev` keeps the built-in demo data, as on Vercel; `npm run dev:api` uses the backend (see
 [frontend/README.md](frontend/README.md#demo-data-or-the-real-api)).
 
+### Real emails
+
+Every email lands in Mailpit (http://localhost:8025). To also deliver some for real, fill in the `EMAIL_…` lines of
+`.env` (see `.env.example`; with Gmail the password is an [app password](https://myaccount.google.com/apppasswords)),
+then run `docker compose up -d mailpit`. Mailpit keeps its copy and passes on only the emails to the addresses in
+`EMAIL_ONLY_TO`, because the demo guests have made-up addresses that may belong to someone. If the provider refuses an
+email, the app still shows it as sent: the reason is in `docker compose logs mailpit`.
+
 ## Deployment
 
 The frontend deploys to Vercel from `frontend/`. The Vercel project's **Root Directory** must be set to `frontend`.
