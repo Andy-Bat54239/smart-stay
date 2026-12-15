@@ -109,6 +109,8 @@ history and is audited (guest data).
 | `GET /api/payments/intents/{id}` | same | poll until `succeeded`, `failed` or `expired` |
 | `POST /api/payments/callback/{provider}` | public, signed | provider callback; no session or CSRF |
 | `GET /api/billing/folios` | billing view (staff) | every booking with its folio totals, as `/api/reservations` but without notes: finance sees billing, not reservations; the `reservations` live topic also goes to billing viewers |
+| `GET /api/billing/folios/page` | billing view (staff) | the same, one page at a time over the whole history; `q` matches ref, guest name and room number |
+| `GET /api/billing/folios/{id}` | billing view (staff) | one booking (no note) with its charges and payments, also when it is outside `scope=current` |
 | `GET /api/payments`, `GET /api/charges`, `GET /api/billing/reconciliation` | billing view | ledger, extra charges and discounts (`reservationId` optional), totals by method; `scope=current` for the working set |
 | `GET /api/payments/page?method&from&to&page&size` | billing view | the ledger one page at a time, newest first |
 | `GET /api/reservations/{id}/invoice.pdf?lang=en\|fr` | billing view; guests for their own bookings | the invoice PDF (the guest's language by default) |
