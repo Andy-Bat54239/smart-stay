@@ -127,9 +127,9 @@ public class BillingController {
 
 	@GetMapping("/api/billing/folios/page")
 	@RequiresPermission(module = Module.BILLING)
-	public PageOf<ReservationDto> folioPage(@RequestParam(required = false) String q, @RequestParam(defaultValue = "0") int page,
-			@RequestParam(defaultValue = "" + PageOf.DEFAULT_SIZE) int size) {
-		return billing.folioPage(q, page, size);
+	public PageOf<ReservationDto> folioPage(@RequestParam(required = false) String q, @RequestParam(required = false) FolioFilter filter,
+			@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "" + PageOf.DEFAULT_SIZE) int size) {
+		return billing.folioPage(q, filter, page, size);
 	}
 
 	/** One folio with its charges and payments, also when it is too old for {@code scope=current}. */

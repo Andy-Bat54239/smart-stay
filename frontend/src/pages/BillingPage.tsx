@@ -25,11 +25,11 @@ import { BillingSettings, type PromoDto } from '@/components/billing/BillingSett
 import { PAY_FAILURES, useApiError } from '@/api/errors';
 import { apiMode } from '@/api/mode';
 import { requestMobileMoney, useIntent } from '@/api/payments';
-import type { GuestDto, IntentDto, PaymentDto, ReconciliationDto } from '@/api/types';
-import { isoDay, stubGuest, toGuest, toPayment } from '@/api/mappers';
+import type { GuestDto, IntentDto, PaymentDto, ReconciliationDto, ReservationDto } from '@/api/types';
+import { isoDay, stubGuest, toGuest, toPayment, toReservation } from '@/api/mappers';
 import { canView } from '@/components/layout/nav';
 import { useOldFolio, type FolioRecord } from '@/api/history';
-import { useApiGet, useLocalPage, usePaged } from '@/api/paged';
+import { useApiGet, usePaged } from '@/api/paged';
 import { Pager } from '@/components/ui/Pager';
 
 /** "Since the start": the reconciliation endpoint's earliest day for all-time totals. */
@@ -413,19 +413,37 @@ export default function BillingPage() {
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<'open' | 'due' | 'paid' | 'all'>('open');
 
+  const nameOf = (r: Reservation) => r.guestName ?? store.guest(r.guestId)?.name ?? '';
   const folios = useMemo(
     () => store.reservations.filter((r) => r.status !== 'cancelled').map((r) => ({ r, f: folio(r, store) })).sort((a, b) => b.f.balance - a.f.balance),
     [store],
   );
-  const list = folios
-    .filter(({ r }) => filter === 'all' || (filter === 'open' && r.status !== 'checked-out') || (filter === 'paid' && folios.find((x) => x.r.id === r.id)!.f.balance <= 0) || (filter === 'due' && folios.find((x) => x.r.id === r.id)!.f.balance > 0))
-    .filter(({ r }) => !q || `${store.guest(r.guestId)?.name} ${r.ref}`.toLowerCase().includes(q.toLowerCase()));
-  const folioPage = useLocalPage(list, [q, filter]);
+  // The list is every folio, one page at a time (searched on the server in API mode, where the store only holds recent ones).
+  const text = q.trim();
+  const folioPage = usePaged<ReservationDto, { r: Reservation; balance: number }>(
+    '/billing/folios/page',
+    { q: text || undefined, filter },
+    {
+      map: (d) => ({ r: toReservation(d), balance: d.balance }),
+      enabled: tab === 'folios',
+      mock: () => ({
+        items: folios
+          .filter(({ r, f }) => filter === 'all' || (filter === 'open' ? r.status !== 'checked-out' : filter === 'paid' ? f.balance <= 0 : f.balance > 0))
+          .filter(({ r }) => `${nameOf(r)} ${r.ref} ${store.rooms.find((x) => x.id === r.roomId)?.number ?? ''}`.toLowerCase().includes(text.toLowerCase()))
+          .map(({ r, f }) => ({ r, balance: f.balance })),
+      }),
+    },
+  );
+  const search = (value: string) => {
+    // The list opens on "Open"; a search from there looks through every folio.
+    if (!text && value.trim() && filter === 'open') setFilter('all');
+    setQ(value);
+  };
   // The folio in the address is the one shown, whatever the filter; never another guest's bill in its place.
   const wanted = params.get('folio');
   const inStore = store.reservations.find((r) => r.id === wanted);
   const { record: old, failed } = useOldFolio(wanted && !inStore ? wanted : null);
-  const selected = wanted ? inStore ?? old?.r : list[0]?.r;
+  const selected = wanted ? inStore ?? old?.r : folioPage.items[0]?.r;
   // pin the selection so it doesn't jump when balances re-sort the list
   useEffect(() => {
     if (!wanted && selected) setParams({ folio: selected.id }, { replace: true });
@@ -485,17 +503,17 @@ export default function BillingPage() {
         <div className="grid gap-5 xl:grid-cols-[320px_1fr]">
           <Card className="no-print h-fit overflow-hidden">
             <div className="space-y-2 border-b p-3">
-              <div className="flex h-9 items-center gap-2 rounded-xl border bg-surface-2 px-3"><Search className="size-4 text-muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Guest or ref…', 'Client ou réf…')} className="flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted" /></div>
+              <div className="flex h-9 items-center gap-2 rounded-xl border bg-surface-2 px-3"><Search className="size-4 text-muted" /><input value={q} onChange={(e) => search(e.target.value)} placeholder={t('Guest, ref or room…', 'Client, réf. ou chambre…')} aria-label={t('Search folios', 'Rechercher une facture')} className="flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted" /></div>
               <div className="flex flex-wrap gap-1">{([['open', t('Open', 'Ouvertes')], ['due', t('Balance due', 'Solde dû')], ['paid', t('Paid', 'Payées')], ['all', t('All', 'Toutes')]] as const).map(([k, l]) => <Chip key={k} active={filter === k} onClick={() => setFilter(k)}>{l}</Chip>)}</div>
             </div>
             <div className="max-h-[640px] overflow-y-auto p-2 scrollbar-thin">
-              {folioPage.items.map(({ r, f }) => (
+              {folioPage.items.map(({ r, balance }) => (
                 <button key={r.id} onClick={() => setParams({ folio: r.id }, { replace: true })} className={cn('w-full rounded-xl px-3 py-2.5 text-left', selected?.id === r.id ? 'bg-accent-soft' : 'hover:bg-surface-2')}>
-                  <div className="flex items-center justify-between"><span className="text-[13px] font-semibold text-foreground">{store.guest(r.guestId)?.name}</span><span className={cn('text-xs font-bold tabular', f.balance > 0 ? 'text-warn' : 'text-ok')}>{f.balance > 0 ? compact(f.balance) : '✓'}</span></div>
+                  <div className="flex items-center justify-between"><span className="text-[13px] font-semibold text-foreground">{nameOf(r)}</span><span className={cn('text-xs font-bold tabular', balance > 0 ? 'text-warn' : 'text-ok')}>{balance > 0 ? compact(balance) : '✓'}</span></div>
                   <div className="flex justify-between text-[11px] text-muted"><span className="font-mono">{r.ref}</span><span>{fmtDate(r.checkIn, lang)} → {fmtDate(r.checkOut, lang)}</span></div>
                 </button>
               ))}
-              {!list.length && <p className="p-6 text-center text-xs text-muted">{t('No folios.', 'Aucune facture.')}</p>}
+              {!folioPage.total && !folioPage.loading && <p className="p-6 text-center text-xs text-muted">{t('No folios.', 'Aucune facture.')}</p>}
             </div>
             <Pager paged={folioPage} />
           </Card>

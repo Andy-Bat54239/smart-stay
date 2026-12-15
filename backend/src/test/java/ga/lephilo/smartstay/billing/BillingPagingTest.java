@@ -113,6 +113,32 @@ class BillingPagingTest extends ApiTestSupport {
 	}
 
 	@Test
+	void theFolioListIsFilteredAndSortedByBalanceOverTheWholeHistory() throws Exception {
+		String name = "Filtre " + UUID.randomUUID().toString().substring(0, 8);
+		Guest g = guestRecord(name);
+		Reservation oldPaid = stay(g, today.minusDays(300), ResStatus.CHECKED_OUT);
+		pay(oldPaid, folios.summary(oldPaid).total(), Instant.now());
+		Reservation newerPaid = stay(g, today.minusDays(200), ResStatus.CHECKED_OUT);
+		pay(newerPaid, folios.summary(newerPaid).total(), Instant.now());
+		Reservation partlyPaid = stay(g, today.minusDays(250), ResStatus.CHECKED_OUT);
+		pay(partlyPaid, 10000, Instant.now());
+		Reservation upcoming = stay(g, today.plusDays(400), ResStatus.CONFIRMED);
+		stay(g, today.minusDays(100), ResStatus.CANCELLED);
+
+		String url = "/api/billing/folios/page?q=" + name + "&filter=";
+		assertThat((List<String>) read(get200(url + "all"), "$.items[*].ref"))
+				.containsExactly(upcoming.getRef(), partlyPaid.getRef(), newerPaid.getRef(), oldPaid.getRef());
+		assertThat((List<String>) read(get200(url + "open"), "$.items[*].ref")).containsExactly(upcoming.getRef());
+		assertThat((List<String>) read(get200(url + "due"), "$.items[*].ref")).containsExactly(upcoming.getRef(), partlyPaid.getRef());
+		assertThat((List<String>) read(get200(url + "paid"), "$.items[*].ref")).containsExactly(newerPaid.getRef(), oldPaid.getRef());
+
+		MvcResult second = get200(url + "all&size=3&page=1");
+		assertThat((Integer) read(second, "$.total")).isEqualTo(4);
+		assertThat((List<String>) read(second, "$.items[*].ref")).containsExactly(oldPaid.getRef());
+		assertThat(mvc.perform(get(url + "nonsense").cookie(finance)).andReturn().getResponse().getStatus()).isEqualTo(400);
+	}
+
+	@Test
 	void theLedgerComesAPageAtATimeNewestFirst() throws Exception {
 		Guest g = guestRecord("Ledger Pages");
 		Reservation r = stay(g, today.minusDays(2), ResStatus.CHECKED_OUT);
