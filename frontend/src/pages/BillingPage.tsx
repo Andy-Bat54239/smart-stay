@@ -461,22 +461,24 @@ export default function BillingPage() {
   const refunds = allTime?.refunds ?? store.payments.filter((p) => p.amount < 0).reduce((s, p) => s - p.amount, 0);
 
   const exportCsv = async () => {
-    // API mode: the payment section is the whole ledger, not only the store's recent money.
-    let ledger: Payment[] = store.payments;
+    const file = `financial-report-${fmtDate(today(), 'en', 'yyyy-MM-dd')}.csv`;
     if (apiMode) {
+      // The server writes every folio and payment (the store only holds recent ones) and logs the export in the audit trail.
       try {
-        ledger = (await api<PaymentDto[]>('/payments')).map(toPayment);
+        await download('/billing/export.csv', file);
+        toast.success(t('Financial report exported', 'Rapport financier exporté'));
+        store.reload();
       } catch (err) {
         fail(err);
-        return;
       }
+      return;
     }
-    downloadCsv(`financial-report-${fmtDate(today(), 'en', 'yyyy-MM-dd')}.csv`, [
-      ['Ref', 'Guest', 'Check-in', 'Check-out', 'Subtotal', 'VAT', 'Total', 'Paid', 'Balance', 'Status'],
+    downloadCsv(file, [
+      ['Ref', 'Guest', 'Check-in', 'Check-out', 'Subtotal', 'Tax', 'Total', 'Paid', 'Balance', 'Status'],
       ...folios.map(({ r, f }) => [r.ref, store.guest(r.guestId)?.name ?? '', fmtDate(r.checkIn, 'en', 'yyyy-MM-dd'), fmtDate(r.checkOut, 'en', 'yyyy-MM-dd'), f.subtotal, f.tax, f.total, f.paid, f.balance, r.status]),
       [],
       ['Date', 'Ref', 'Method', 'Type', 'Amount', 'Transaction'],
-      ...ledger.map((p) => [fmtDate(p.at, 'en', 'yyyy-MM-dd HH:mm'), p.reservationRef ?? store.reservations.find((r) => r.id === p.resId)?.ref ?? '', p.method, p.kind, p.amount, p.ref]),
+      ...store.payments.map((p) => [fmtDate(p.at, 'en', 'yyyy-MM-dd HH:mm'), p.reservationRef ?? store.reservations.find((r) => r.id === p.resId)?.ref ?? '', p.method, p.kind, p.amount, p.ref]),
     ]);
     toast.success(t('Financial report exported', 'Rapport financier exporté'));
   };
